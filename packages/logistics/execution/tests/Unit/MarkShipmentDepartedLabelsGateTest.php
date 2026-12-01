@@ -77,14 +77,20 @@ function msdEvents(): RecordDomainEvents
 {
     $store = new class implements OutboxStore
     {
-        public function append(OutboxMessage $message): void {}
+        public function append(OutboxMessage $message): void
+        {
+            // stub: el test no necesita persistir mensajes del outbox
+        }
 
         public function pullBatch(int $limit, DateTimeImmutable $now): array
         {
             return [];
         }
 
-        public function save(OutboxMessage $message): void {}
+        public function save(OutboxMessage $message): void
+        {
+            // stub: el test no necesita persistir mensajes del outbox
+        }
     };
 
     $clock = new class implements Clock

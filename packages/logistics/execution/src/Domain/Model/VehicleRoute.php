@@ -316,7 +316,7 @@ final class VehicleRoute extends AggregateRoot
             return;
         }
 
-        $stop->skip($at);
+        $stop->skip();
 
         $this->recordEvent(new DriverRouteStopSkipped(
             $this->id->toString(),

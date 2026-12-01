@@ -39,10 +39,7 @@ final class EmitMissingLabelsCommand extends Command
             return self::SUCCESS;
         }
 
-        $force = $this->option('force') === true;
-        $limit = max(0, (int) $this->option('limit'));
-
-        $orders = $reader->ordersNeedingLabels($limit);
+        $orders = $reader->ordersNeedingLabels(max(0, (int) $this->option('limit')));
 
         if ($orders === []) {
             $this->info('No hay pedidos autorizados sin etiquetas. Todo al día.');
@@ -50,7 +47,7 @@ final class EmitMissingLabelsCommand extends Command
             return self::SUCCESS;
         }
 
-        if (!$force) {
+        if ($this->option('force') !== true) {
             $this->warn(sprintf('Simulación: %d pedido(s) autorizados SIN etiquetas.', count($orders)));
             $this->line('  '.implode(', ', array_slice($orders, 0, 20)).(count($orders) > 20 ? ', …' : ''));
             $this->line('Para emitir: php artisan logistics:labels:emit-sweep --force');
@@ -58,6 +55,12 @@ final class EmitMissingLabelsCommand extends Command
             return self::SUCCESS;
         }
 
+        return $this->emitLabels($orders, $bus);
+    }
+
+    /** @param list<string> $orders */
+    private function emitLabels(array $orders, CommandBus $bus): int
+    {
         $emitted = 0;
         $failed = 0;
         foreach ($orders as $orderNumber) {

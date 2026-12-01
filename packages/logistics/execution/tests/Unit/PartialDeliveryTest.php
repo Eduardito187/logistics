@@ -11,6 +11,8 @@ use Logistics\Execution\Domain\ValueObject\DeviceContext;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery;
 
+const PARTIAL_TEST_AT = '2026-12-01T12:00:00Z';
+
 function partialDelivery(): Delivery
 {
     $d = Delivery::start(DeliveryId::generate(), 'SHIP-PARTIAL', 'VEH-1');
@@ -29,7 +31,7 @@ function partialDelivery(): Delivery
 
 function partialProof(string $confirmation = 'QR-PART'): ProofOfDelivery
 {
-    return ProofOfDelivery::of($confirmation, null, new DateTimeImmutable('2026-12-01T12:00:00Z'));
+    return ProofOfDelivery::of($confirmation, null, new DateTimeImmutable(PARTIAL_TEST_AT));
 }
 
 function partialGeo(): GeoPoint
@@ -52,7 +54,7 @@ it('delivers a partial batch and stays PartiallyDelivered', function (): void {
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -82,7 +84,7 @@ it('accumulates units across batches and completes on the last one', function ()
         partialProof('QR-1'),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -116,7 +118,7 @@ it('closes immediately when totalUnitsInShipment is 0 (legacy)', function (): vo
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-legacy',
         0,
     );
@@ -137,7 +139,7 @@ it('allows failure from PartiallyDelivered (remaining units failed)', function (
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -167,7 +169,7 @@ it('allows vehicle reassignment from PartiallyDelivered', function (): void {
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -188,7 +190,7 @@ it('is idempotent: replaying the same batch key is a no-op', function (): void {
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -199,7 +201,7 @@ it('is idempotent: replaying the same batch key is a no-op', function (): void {
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );
@@ -219,7 +221,7 @@ it('restores deliveredUnitIds on reconstitution', function (): void {
         partialProof(),
         partialGeo(),
         partialDevice(),
-        new DateTimeImmutable('2026-12-01T12:00:00Z'),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
         'k-batch-1',
         3,
     );

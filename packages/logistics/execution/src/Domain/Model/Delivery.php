@@ -660,16 +660,7 @@ final class Delivery extends AggregateRoot
             return;
         }
 
-        $units = [];
-        foreach ($unitIds as $unitId) {
-            $trimmed = trim($unitId);
-            if ($trimmed !== '' && !in_array($trimmed, $units, true)) {
-                $units[] = $trimmed;
-            }
-        }
-        if ($units === []) {
-            throw ExecutionException::because('la prueba de entrega requiere al menos un producto (unitId)');
-        }
+        $units = $this->sanitizeUnitIds($unitIds);
 
         // Acepta también Pending/Prepared además de Loaded/InTransit: en el flujo vigente (sin escaneos de
         // preparación/carga en el app) una entrega abierta puede estar todavía en Pending/Prepared y aun así
@@ -684,16 +675,48 @@ final class Delivery extends AggregateRoot
             $this->appendScan(ScanType::ProofOfDelivery, $unitId, $geo, $device, $occurredAt, $key);
         }
 
-        // Acumular bultos entregados (append-only entre lotes).
+        $this->accumulateDelivered($units);
+        $this->proofOfDelivery = $proof;
+        $this->applyDeliveryOutcome($proof, $units, $occurredAt, $totalUnitsInShipment);
+    }
+
+    /**
+     * @param  list<string> $rawIds
+     * @return list<string>
+     */
+    private function sanitizeUnitIds(array $rawIds): array
+    {
+        $units = [];
+        foreach ($rawIds as $unitId) {
+            $trimmed = trim($unitId);
+            if ($trimmed !== '' && !in_array($trimmed, $units, true)) {
+                $units[] = $trimmed;
+            }
+        }
+        if ($units === []) {
+            throw ExecutionException::because('la prueba de entrega requiere al menos un producto (unitId)');
+        }
+
+        return $units;
+    }
+
+    /** @param list<string> $units */
+    private function accumulateDelivered(array $units): void
+    {
         foreach ($units as $unitId) {
             if (!in_array($unitId, $this->deliveredUnitIds, true)) {
                 $this->deliveredUnitIds[] = $unitId;
             }
         }
+    }
 
-        $this->proofOfDelivery = $proof;
-
-        // Decidir: ¿parcial o completo?
+    /** @param list<string> $batchUnits */
+    private function applyDeliveryOutcome(
+        ProofOfDelivery $proof,
+        array $batchUnits,
+        DateTimeImmutable $occurredAt,
+        int $totalUnitsInShipment,
+    ): void {
         $isPartial = $totalUnitsInShipment > 0 && count($this->deliveredUnitIds) < $totalUnitsInShipment;
 
         if ($isPartial) {
@@ -704,7 +727,7 @@ final class Delivery extends AggregateRoot
                 $proof->confirmation,
                 $proof->photoUrl,
                 $occurredAt,
-                $units,
+                $batchUnits,
                 $this->deliveredUnitIds,
                 $totalUnitsInShipment,
                 $proof->evidenceIds,

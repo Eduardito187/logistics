@@ -42,18 +42,8 @@ final readonly class AlertSupervisorOnDispatchWithoutLabels implements MessageDi
             return;
         }
 
-        $payload = $message->payload();
-        $shipmentId = is_string($payload['shipment_id'] ?? null) ? $payload['shipment_id'] : '';
-        if ($shipmentId === '') {
-            return;
-        }
-
-        if ($this->hasLabels($shipmentId)) {
-            return;
-        }
-
-        // Un solo aviso por envío: si ya se avisó este incidente, no se repite.
-        if ($this->notifications->existsForShipmentAndType($shipmentId, MessageType::SupervisorIncident)) {
+        $shipmentId = $this->extractShipmentId($message);
+        if ($shipmentId === null) {
             return;
         }
 
@@ -67,7 +57,25 @@ final readonly class AlertSupervisorOnDispatchWithoutLabels implements MessageDi
         ));
     }
 
-    /** ¿El pedido del envío tiene alguna etiqueta emitida? Fail-open ante error de lectura. */
+    private function extractShipmentId(OutboxMessage $message): ?string
+    {
+        $payload = $message->payload();
+        $shipmentId = is_string($payload['shipment_id'] ?? null) ? $payload['shipment_id'] : '';
+        if ($shipmentId === '') {
+            return null;
+        }
+
+        if ($this->hasLabels($shipmentId)) {
+            return null;
+        }
+
+        if ($this->notifications->existsForShipmentAndType($shipmentId, MessageType::SupervisorIncident)) {
+            return null;
+        }
+
+        return $shipmentId;
+    }
+
     private function hasLabels(string $shipmentId): bool
     {
         try {

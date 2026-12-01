@@ -168,7 +168,7 @@ final class RouteStop
      * Salta la parada temporalmente: el chofer decide volver más tarde. Solo sobre Pending → Skipped.
      * Solo lo llama el agregado.
      */
-    public function skip(DateTimeImmutable $at): void
+    public function skip(): void
     {
         if ($this->status !== RouteStopStatus::Pending) {
             throw ExecutionException::because("solo una parada pendiente puede saltarse (actual: {$this->status->value})");

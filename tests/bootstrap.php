@@ -19,17 +19,17 @@ declare(strict_types=1);
 */
 
 $forceEnv = [
-    'DB_HOST'              => 'postgres',
-    'DB_PORT'              => '5432',
-    'DB_URL'               => '',
-    'DB_EMULATE_PREPARES'  => 'false',
-    'APP_LOCALE'           => 'en',
+    'DB_HOST' => 'postgres',
+    'DB_PORT' => '5432',
+    'DB_URL' => '',
+    'DB_EMULATE_PREPARES' => 'false',
+    'APP_LOCALE' => 'en',
 ];
 
 foreach ($forceEnv as $key => $value) {
     $_SERVER[$key] = $value;
-    $_ENV[$key]    = $value;
+    $_ENV[$key] = $value;
     putenv("{$key}={$value}");
 }
 
-require __DIR__.'/../vendor/autoload.php';
+require_once __DIR__.'/../vendor/autoload.php';

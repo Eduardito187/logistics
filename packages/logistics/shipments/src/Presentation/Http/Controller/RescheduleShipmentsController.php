@@ -215,36 +215,20 @@ final readonly class RescheduleShipmentsController
     private function accessProblem(Request $request, array $scope, bool $applying): ?JsonResponse
     {
         $user = $request->user();
-        $shipmentIds = [];
-        foreach (is_array($scope['shipment_ids'] ?? null) ? $scope['shipment_ids'] : [] as $id) {
-            if (is_string($id) && $id !== '') {
-                $shipmentIds[] = $id;
-            }
-        }
+        $shipmentIds = $this->extractShipmentIds($scope);
 
         if ($shipmentIds === []) {
-            $allowed = $applying ? [Role::Admin] : [Role::Admin, Role::Supervisor];
-            if ($user instanceof User && $user->hasAnyRole(...$allowed)) {
-                return null;
-            }
-
-            return $this->problem(
-                'insufficient_role',
-                'Rescheduling by vehicle or by city is reserved for administrators. Send the orders one by one or as a list (shipment_ids).',
-                403,
-            );
+            return $this->checkBulkAccess($user, $applying);
         }
 
         // Chofer: solo puede reprogramar pedidos individuales (ya filtra por shipment_ids), y la guarda de
         // alcance (CheckShipmentScope) verificará que sean de su ruta.
-        if ($user instanceof User && $user->hasAnyRole(Role::Chofer) && !$user->hasAnyRole(Role::Admin, Role::Supervisor, Role::Planificador)) {
-            if (count($shipmentIds) > 5) {
-                return $this->problem(
-                    'driver_batch_limit',
-                    'As a driver you can reschedule up to 5 orders per request. Use the supervisor for larger batches.',
-                    403,
-                );
-            }
+        if ($user instanceof User && $user->hasAnyRole(Role::Chofer) && !$user->hasAnyRole(Role::Admin, Role::Supervisor, Role::Planificador) && count($shipmentIds) > 5) {
+            return $this->problem(
+                'driver_batch_limit',
+                'As a driver you can reschedule up to 5 orders per request. Use the supervisor for larger batches.',
+                403,
+            );
         }
 
         /** @var ShipmentScopeDecision $decision */
@@ -254,6 +238,36 @@ final readonly class RescheduleShipmentsController
         }
 
         return $this->problem($decision->code ?? 'forbidden', (string) $decision->message, 403);
+    }
+
+    /**
+     * @param  array<string, mixed> $scope
+     * @return list<string>
+     */
+    private function extractShipmentIds(array $scope): array
+    {
+        $ids = [];
+        foreach (is_array($scope['shipment_ids'] ?? null) ? $scope['shipment_ids'] : [] as $id) {
+            if (is_string($id) && $id !== '') {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
+    }
+
+    private function checkBulkAccess(mixed $user, bool $applying): ?JsonResponse
+    {
+        $allowed = $applying ? [Role::Admin] : [Role::Admin, Role::Supervisor];
+        if ($user instanceof User && $user->hasAnyRole(...$allowed)) {
+            return null;
+        }
+
+        return $this->problem(
+            'insufficient_role',
+            'Rescheduling by vehicle or by city is reserved for administrators. Send the orders one by one or as a list (shipment_ids).',
+            403,
+        );
     }
 
     /**
