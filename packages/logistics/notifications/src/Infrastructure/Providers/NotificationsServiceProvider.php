@@ -345,9 +345,6 @@ final class NotificationsServiceProvider extends ServiceProvider
         ];
     }
 
-    /**
-     * @return RoutingChannelSender
-     */
     private function buildRoutingSender(mixed $app): RoutingChannelSender
     {
         /** @var array<string, mixed> $config */

@@ -36,16 +36,12 @@
              RefreshDatabase borraría la base de desarrollo (lo vigila TestDatabaseIsolationTest). -->
         <server name="DB_CONNECTION" value="pgsql" force="true"/>
         <server name="DB_DATABASE" value="logistics_test" force="true"/>
-        <!-- RefreshDatabase ejecuta migrate:fresh (DDL) que PgBouncer en modo transacción no soporta
-             bien (error "Duplicate table" al no poder dropAllTables). Los tests van directo a Postgres. -->
-        <server name="DB_HOST" value="postgres" force="true"/>
-        <server name="DB_PORT" value="5432" force="true"/>
         <env name="DB_CONNECTION" value="pgsql" force="true"/>
         <env name="DB_DATABASE" value="logistics_test" force="true"/>
-        <env name="DB_HOST" value="postgres" force="true"/>
-        <env name="DB_PORT" value="5432" force="true"/>
-        <server name="DB_URL" value="" force="true"/>
-        <env name="DB_URL" value="" force="true"/>
+        <!-- OJO: el host/puerto NO se fuerzan acá. En CI el Postgres es 127.0.0.1 (DB_HOST del job) y
+             en Docker local es pgbouncer:6432, que no soporta el DDL de migrate:fresh. El bypass a
+             Postgres directo (postgres:5432) lo hace tests/bootstrap.php SOLO cuando el entorno apunta
+             a PgBouncer; así CI usa su 127.0.0.1 y local evita PgBouncer. DB_URL se limpia igual ahí. -->
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <!-- Spectator (V-14): valida request/response contra el contrato OpenAPI. SPEC_PATH apunta a la
