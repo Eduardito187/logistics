@@ -51,6 +51,9 @@ enum MessageType: string
     /** La entrega fue reprogramada para otra fecha/ventana. */
     case Rescheduled = 'RESCHEDULED';
 
+    /** El chofer saltó la parada (vuelve más tarde): aviso de demora al cliente. */
+    case DeliverySkipped = 'DELIVERY_SKIPPED';
+
     /** El envío sigue en ruta pero llegará con retraso (p. ej. por un incidente leve del camión). */
     case DelayedEnRoute = 'DELAYED_EN_ROUTE';
 

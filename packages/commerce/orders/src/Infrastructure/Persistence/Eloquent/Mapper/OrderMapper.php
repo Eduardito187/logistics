@@ -34,11 +34,12 @@ final class OrderMapper
             FinancingPlan::fromLoose($record->financing ?? 'cash'),
             (bool) ($record->contract_signed ?? false),
             (bool) ($record->initial_paid ?? false),
+            $record->order_reference,
         );
     }
 
     /**
-     * @return array{id: string, customer_id: ?string, status: string, currency: string, shipment_requested: bool, financing: string, contract_signed: bool, initial_paid: bool, ship_to: array{customer_name: string, address_text: string, reference: ?string, phone: ?string, email: ?string}, lines: list<array{sku: string, product_name: string, unit_price_cents: int, quantity: int}>}
+     * @return array{id: string, customer_id: ?string, status: string, order_reference: ?string, currency: string, shipment_requested: bool, financing: string, contract_signed: bool, initial_paid: bool, ship_to: array{customer_name: string, address_text: string, reference: ?string, phone: ?string, email: ?string}, lines: list<array{sku: string, product_name: string, unit_price_cents: int, quantity: int}>}
      */
     public function toRow(Order $order): array
     {
@@ -46,6 +47,7 @@ final class OrderMapper
             'id' => $order->id()->toString(),
             'customer_id' => $order->customerId()?->value,
             'status' => $order->status()->value,
+            'order_reference' => $order->reference(),
             'currency' => $order->currency(),
             'shipment_requested' => $order->shipmentRequested(),
             'financing' => $order->financing()->value,

@@ -54,6 +54,7 @@ enum UnitStatus: string
             'execution.shipment_loaded', 'execution.loaded' => self::Loaded,
             'execution.shipment_unloaded', 'execution.unloaded' => self::Unloaded,
             'execution.node_reception_recorded', 'execution.node_reception' => self::Received,
+            'execution.shipment_partially_delivered' => self::Delivered,
             'execution.shipment_delivered', 'execution.delivered' => self::Delivered,
             'execution.delivery_failed', 'execution.failed' => self::Failed,
             default => null,

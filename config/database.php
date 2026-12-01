@@ -8,6 +8,18 @@ use Pdo\Mysql;
 // Host local por defecto: un solo literal para todas las conexiones de este archivo.
 $localHost = '127.0.0.1';
 
+// En testing (phpunit.xml fuerza APP_ENV=testing), RefreshDatabase ejecuta migrate:fresh que necesita DDL
+// (DROP/CREATE TABLE). PgBouncer en transaction pooling no soporta DDL: bypass al Postgres directo.
+// $_SERVER se lee porque PHPUnit lo escribe con `<server force>` antes del bootstrap y NO depende de
+// Dotenv (el proceso Docker trae DB_HOST=pgbouncer que env() leería antes).
+$isTesting = ($_SERVER['APP_ENV'] ?? $_ENV['APP_ENV'] ?? null) === 'testing';
+$dbHost = $isTesting
+    ? ($_SERVER['DB_HOST'] ?? $_ENV['DB_HOST'] ?? env('DB_HOST', $localHost))
+    : env('DB_HOST', $localHost);
+$dbPort = $isTesting
+    ? ($_SERVER['DB_PORT'] ?? $_ENV['DB_PORT'] ?? env('DB_PORT', '5432'))
+    : env('DB_PORT', '5432');
+
 // Detección de PgBouncer por la convención de infra (servicio `pgbouncer`, puerto 6432): si la app habla
 // con el pooler en transaction pooling HAY que emular prepares (ver el bloque de la conexión `pgsql`), o
 // los prepared statements con nombre del lado del servidor dejan un plan cacheado que, tras una migración
@@ -15,8 +27,12 @@ $localHost = '127.0.0.1';
 // TODA petición autenticada (falla ya en el guard de Sanctum al cargar el usuario). Se deriva el default
 // así para que funcione en cualquier entorno sin depender de recordar `DB_EMULATE_PREPARES=true`; el env
 // explícito, si se define, siempre manda. Contra PG directo queda en false (prepares reales, más eficientes).
-$behindPgBouncer = (string) env('DB_PORT', '5432') === '6432'
-    || str_contains((string) env('DB_HOST', $localHost), 'pgbouncer');
+$behindPgBouncer = !$isTesting
+    && ((string) $dbPort === '6432' || str_contains((string) $dbHost, 'pgbouncer'));
+
+// En testing la URL de la conexión debe ser nula: si por cualquier motivo env('DB_URL') devuelve algo
+// (variable del proceso, .env residual), la URL SOBRESCRIBIRÍA host/port y mandaría a PgBouncer.
+$dbUrl = $isTesting ? null : env('DB_URL');
 
 return [
 
@@ -133,23 +149,23 @@ return [
         */
         'pgsql' => [
             'driver' => 'pgsql',
-            'url' => env('DB_URL'),
+            'url' => $dbUrl,
 
             // OLA 3: read/write splitting. Si DB_READ_HOST está definido, el pool `read` va a las
             // réplicas y el `write` al primario. Si no, se omiten y la conexión usa host/port de arriba.
-            ...((static function () use ($localHost): array {
+            ...((static function () use ($dbHost, $dbPort): array {
                 $readHosts = env('DB_READ_HOST');
                 if ($readHosts === null || trim((string) $readHosts) === '') {
                     // Sin réplica: conexión simple al primario (comportamiento legacy).
                     return [
-                        'host' => env('DB_HOST', $localHost),
-                        'port' => env('DB_PORT', '5432'),
+                        'host' => $dbHost,
+                        'port' => $dbPort,
                     ];
                 }
 
                 // Con réplica(s): ruteo read/write + sticky.
                 $readHostList = array_map('trim', explode(',', (string) $readHosts));
-                $readPort = env('DB_READ_PORT', env('DB_PORT', '5432'));
+                $readPort = env('DB_READ_PORT', $dbPort);
 
                 return [
                     'read' => [
@@ -157,12 +173,16 @@ return [
                         'port' => $readPort,
                     ],
                     'write' => [
-                        'host' => env('DB_HOST', $localHost),
-                        'port' => env('DB_PORT', '5432'),
+                        'host' => $dbHost,
+                        'port' => $dbPort,
                     ],
                     'sticky' => true,
                 ];
             })()),
+
+            // Defensa final: si algo devolvió host/port de PgBouncer (caché, variable del proceso, etc.),
+            // en testing los machaca con el valor forzado por phpunit.xml. En producción no-op.
+            ...($isTesting ? ['host' => $dbHost, 'port' => $dbPort] : []),
 
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
@@ -190,9 +210,9 @@ return [
         */
         'pgsql_direct' => [
             'driver' => 'pgsql',
-            'url' => env('DB_DIRECT_URL', env('DB_URL')),
-            'host' => env('DB_DIRECT_HOST', env('DB_HOST', $localHost)),
-            'port' => env('DB_DIRECT_PORT', env('DB_PORT', '5432')),
+            'url' => $isTesting ? null : env('DB_DIRECT_URL', env('DB_URL')),
+            'host' => $isTesting ? $dbHost : env('DB_DIRECT_HOST', env('DB_HOST', $localHost)),
+            'port' => $isTesting ? $dbPort : env('DB_DIRECT_PORT', env('DB_PORT', '5432')),
             'database' => env('DB_DATABASE', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),

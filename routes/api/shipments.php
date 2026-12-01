@@ -47,10 +47,10 @@ return [
             // Masivo (por camión o por ciudad): APLICAR es solo de admin y la vista previa, de admin y
             // supervisor; el planificador recibe 403 `insufficient_role` (lo decide el controller).
             Route::post('shipments/reschedule/preview', [RescheduleShipmentsController::class, 'preview'])
-                ->middleware('role:supervisor,planificador,admin')
+                ->middleware('role:supervisor,planificador,admin,chofer')
                 ->name('reschedule.preview');
             Route::post('shipments/reschedule', [RescheduleShipmentsController::class, 'apply'])
-                ->middleware('role:planificador,admin')
+                ->middleware('role:planificador,admin,chofer')
                 ->name('reschedule.apply');
             Route::get('shipments/{shipment}', ShowShipmentController::class)->name('show');
             Route::post('shipments/{shipment}/geocode', GeocodeShipmentAddressController::class)

@@ -20,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool        $requires_note
  * @property string|null $note_label
  * @property int         $sort_order
+ * @property list<string>|null $allowed_resolutions
+ * @property string|null $default_resolution
  */
 final class FailureReasonRecord extends Model
 {
@@ -39,5 +41,6 @@ final class FailureReasonRecord extends Model
         'requires_photo' => 'boolean',
         'requires_note' => 'boolean',
         'sort_order' => 'integer',
+        'allowed_resolutions' => 'array',
     ];
 }

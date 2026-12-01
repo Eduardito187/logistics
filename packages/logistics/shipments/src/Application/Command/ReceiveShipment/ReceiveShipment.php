@@ -50,5 +50,7 @@ final readonly class ReceiveShipment implements Command
         // el mismo nodo. Solo lo exponen las puertas de integración.
         public ?string $originNodeId = null,
         public ?string $originNodeCode = null,
+        // Id estable del cliente (corporativo/B2B): viaja al envío para la restricción de vehículo dedicado.
+        public ?string $customerId = null,
     ) {}
 }

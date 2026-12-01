@@ -13,6 +13,9 @@ use Logistics\Execution\Domain\Event\DriverRouteStopAttached;
 use Logistics\Execution\Domain\Event\DriverRouteStopCompleted;
 use Logistics\Execution\Domain\Event\DriverRouteStopDetached;
 use Logistics\Execution\Domain\Event\DriverRouteStopFailed;
+use Logistics\Execution\Domain\Event\DriverRouteStopSkipped;
+use Logistics\Execution\Domain\Event\DriverRouteStopsReordered;
+use Logistics\Execution\Domain\Event\DriverRouteStopUnskipped;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\ValueObject\ArrivalSource;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
@@ -257,7 +260,7 @@ final class VehicleRoute extends AggregateRoot
     public function completeStop(string $shipmentId, DateTimeImmutable $at): void
     {
         $stop = $this->requireStop($shipmentId);
-        if (!$stop->isPending()) {
+        if (!$stop->status()->needsAttention()) {
             return;
         }
 
@@ -283,7 +286,7 @@ final class VehicleRoute extends AggregateRoot
     public function failStop(string $shipmentId, string $reason, DateTimeImmutable $at): void
     {
         $stop = $this->requireStop($shipmentId);
-        if (!$stop->isPending()) {
+        if (!$stop->status()->needsAttention()) {
             return;
         }
 
@@ -297,6 +300,101 @@ final class VehicleRoute extends AggregateRoot
             $stop->sequence(),
             $reason,
             $this->stopsRemaining(),
+            $at,
+        ));
+    }
+
+    /**
+     * El chofer SALTA una parada temporalmente: no la va a atender ahora, vuelve más tarde (nadie abrió,
+     * dirección difícil, mejor orden de ruta). La parada pasa a Skipped y se salta en currentStop()/
+     * remainingStops(). Solo sobre paradas pendientes. Idempotente: si ya estaba skipped, no-op.
+     */
+    public function skipStop(string $shipmentId, ?string $reason, DateTimeImmutable $at): void
+    {
+        $stop = $this->requireStop($shipmentId);
+        if ($stop->status() === RouteStopStatus::Skipped) {
+            return;
+        }
+
+        $stop->skip($at);
+
+        $this->recordEvent(new DriverRouteStopSkipped(
+            $this->id->toString(),
+            $this->vehicleId,
+            $shipmentId,
+            $stop->sequence(),
+            $reason,
+            $this->stopsRemaining(),
+            $at,
+        ));
+    }
+
+    /**
+     * El chofer RETOMA una parada que había saltado: la devuelve a Pending para atenderla. Idempotente:
+     * si la parada ya es Pending, no-op.
+     */
+    public function unskipStop(string $shipmentId, DateTimeImmutable $at): void
+    {
+        $stop = $this->requireStop($shipmentId);
+        if ($stop->status() === RouteStopStatus::Pending) {
+            return;
+        }
+
+        $stop->unskip();
+
+        $this->recordEvent(new DriverRouteStopUnskipped(
+            $this->id->toString(),
+            $this->vehicleId,
+            $shipmentId,
+            $stop->sequence(),
+            $this->stopsRemaining(),
+            $at,
+        ));
+    }
+
+    /**
+     * El chofer REORDENA las paradas que necesitan atención (Pending + Skipped). Las paradas terminales
+     * conservan su posición relativa; las pendientes/skipped se reubican en el orden dado.
+     *
+     * @param list<string> $shipmentIdsInOrder IDs de envíos de TODAS las paradas no-terminales, en nuevo orden
+     */
+    public function reorderPendingStops(array $shipmentIdsInOrder, DateTimeImmutable $at): void
+    {
+        $actionable = [];
+        $terminal = [];
+        foreach ($this->stops as $stop) {
+            if ($stop->status()->needsAttention()) {
+                $actionable[$stop->shipmentId()] = $stop;
+            } else {
+                $terminal[] = $stop;
+            }
+        }
+
+        if (count($shipmentIdsInOrder) !== count($actionable)) {
+            throw ExecutionException::because(
+                'el reorden debe incluir exactamente las '.count($actionable).' paradas pendientes/saltadas',
+            );
+        }
+
+        $reordered = [];
+        foreach ($shipmentIdsInOrder as $sid) {
+            if (!isset($actionable[$sid])) {
+                throw ExecutionException::because("el envío {$sid} no es una parada pendiente/saltada de esta ruta");
+            }
+            $reordered[] = $actionable[$sid];
+            unset($actionable[$sid]);
+        }
+
+        $merged = array_merge($terminal, $reordered);
+        foreach ($merged as $index => $stop) {
+            $stop->resequence($index + 1);
+        }
+        $this->stops = self::bySequence($merged);
+
+        $this->recordEvent(new DriverRouteStopsReordered(
+            $this->id->toString(),
+            $this->vehicleId,
+            $shipmentIdsInOrder,
             $at,
         ));
     }
@@ -321,7 +419,7 @@ final class VehicleRoute extends AggregateRoot
         $affected = [];
 
         foreach ($this->stops as $stop) {
-            if (!$stop->isPending()) {
+            if (!$stop->status()->needsAttention()) {
                 continue;
             }
 
@@ -426,7 +524,7 @@ final class VehicleRoute extends AggregateRoot
             }
         }
 
-        if ($target === null || !$target->isPending()) {
+        if ($target === null || !$target->status()->needsAttention()) {
             return false;
         }
 
@@ -519,7 +617,8 @@ final class VehicleRoute extends AggregateRoot
     }
 
     /**
-     * Parada actual: la primera pendiente en la secuencia, o null si la ruta ya terminó.
+     * Parada actual: la primera PENDIENTE en la secuencia (las Skipped se saltan), o null si no quedan
+     * pendientes. Un chofer que quiera retomar una Skipped la des-salta primero (unskipStop).
      */
     public function currentStop(): ?RouteStop
     {
@@ -533,13 +632,24 @@ final class VehicleRoute extends AggregateRoot
     }
 
     /**
-     * Paradas que faltan por atender, en orden.
+     * Paradas que necesitan atención (Pending + Skipped), en orden de secuencia. Las Skipped siguen en la
+     * ruta y el chofer puede retomar cualquiera.
      *
      * @return list<RouteStop>
      */
     public function remainingStops(): array
     {
-        return array_values(array_filter($this->stops, static fn (RouteStop $stop): bool => $stop->isPending()));
+        return array_values(array_filter($this->stops, static fn (RouteStop $stop): bool => $stop->status()->needsAttention()));
+    }
+
+    /**
+     * Paradas saltadas temporalmente por el chofer.
+     *
+     * @return list<RouteStop>
+     */
+    public function skippedStops(): array
+    {
+        return array_values(array_filter($this->stops, static fn (RouteStop $stop): bool => $stop->status() === RouteStopStatus::Skipped));
     }
 
     /**

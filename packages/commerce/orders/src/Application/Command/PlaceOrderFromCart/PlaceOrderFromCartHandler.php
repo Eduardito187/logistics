@@ -53,6 +53,7 @@ final readonly class PlaceOrderFromCartHandler implements CommandHandler
             currency: $snapshot['currency'],
             cartId: $command->cartId,
             financing: $command->financing,
+            reference: $command->reference,
         ));
     }
 }

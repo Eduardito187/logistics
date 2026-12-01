@@ -91,6 +91,9 @@ final readonly class FleetVehicleAvailabilityProvider implements FleetAvailabili
                 homeBaseLatitude: $lat,
                 homeBaseLongitude: $lng,
                 profile: $restrictions[$vehicleId] ?? null,
+                dedicatedCustomerId: is_string($vehicle->dedicated_customer_id) && $vehicle->dedicated_customer_id !== ''
+                    ? $vehicle->dedicated_customer_id
+                    : null,
             );
         }
 

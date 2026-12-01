@@ -235,6 +235,18 @@ final readonly class RescheduleShipmentsController
             );
         }
 
+        // Chofer: solo puede reprogramar pedidos individuales (ya filtra por shipment_ids), y la guarda de
+        // alcance (CheckShipmentScope) verificará que sean de su ruta.
+        if ($user instanceof User && $user->hasAnyRole(Role::Chofer) && !$user->hasAnyRole(Role::Admin, Role::Supervisor, Role::Planificador)) {
+            if (count($shipmentIds) > 5) {
+                return $this->problem(
+                    'driver_batch_limit',
+                    'As a driver you can reschedule up to 5 orders per request. Use the supervisor for larger batches.',
+                    403,
+                );
+            }
+        }
+
         /** @var ShipmentScopeDecision $decision */
         $decision = $this->queryBus->ask(new CheckShipmentScope(ScopeActorResolver::fromUser($user), shipmentIds: $shipmentIds));
         if ($decision->allowed) {

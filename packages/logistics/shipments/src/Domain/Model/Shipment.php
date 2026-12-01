@@ -54,6 +54,7 @@ final class Shipment extends AggregateRoot
         private ?string $destinationNodeId = null,
         private ?string $orderReference = null,
         private readonly ?string $originNodeId = null,
+        private readonly ?string $customerId = null,
     ) {
         // En el flujo de un solo destino la orden ES la referencia de origen; multishipping la fija
         // explícita para agrupar hermanos (ver migración add_order_reference_to_shipments_table).
@@ -77,6 +78,7 @@ final class Shipment extends AggregateRoot
         ?Ownership $ownership = null,
         ?string $orderReference = null,
         ?string $originNodeId = null,
+        ?string $customerId = null,
     ): self {
         if ($sourceReference->source !== $source) {
             throw ShipmentsException::because('la fuente del envío no coincide con la de su referencia de origen');
@@ -112,6 +114,7 @@ final class Shipment extends AggregateRoot
             $destinationNodeId,
             $orderReference,
             self::nodeIdOrNull($originNodeId),
+            $customerId,
         );
 
         $load = self::loadOf($shipment->lines);
@@ -184,6 +187,7 @@ final class Shipment extends AggregateRoot
         ?Ownership $ownership = null,
         ?string $orderReference = null,
         ?string $originNodeId = null,
+        ?string $customerId = null,
     ): self {
         return new self(
             $id,
@@ -200,6 +204,7 @@ final class Shipment extends AggregateRoot
             $destinationNodeId,
             $orderReference,
             self::nodeIdOrNull($originNodeId),
+            $customerId,
         );
     }
 
@@ -283,8 +288,27 @@ final class Shipment extends AggregateRoot
     }
 
     /**
+     * Se entregaron ALGUNOS bultos del envío; quedan pendientes. El envío sigue abierto para recibir
+     * más PODs o fallar el saldo. Válido desde InExecution o PartiallyDelivered (idempotente en este
+     * último).
+     */
+    public function markPartiallyDelivered(): void
+    {
+        if ($this->status->isClosed()) {
+            throw ShipmentsException::because("transición inválida a PartiallyDelivered desde {$this->status->value}");
+        }
+
+        if ($this->status === ShipmentStatus::PartiallyDelivered) {
+            return;
+        }
+
+        $this->status = ShipmentStatus::PartiallyDelivered;
+    }
+
+    /**
      * El envío quedó entregado. Válido desde cualquier estado del avance previo (Received, Planned,
-     * InExecution): los hechos de ejecución pueden llegar desordenados o con alguno perdido.
+     * InExecution, PartiallyDelivered): los hechos de ejecución pueden llegar desordenados o con
+     * alguno perdido.
      */
     public function markDelivered(): void
     {
@@ -328,6 +352,8 @@ final class Shipment extends AggregateRoot
             $this->markPlanned();
         } elseif ($target === ShipmentStatus::InExecution) {
             $this->startExecution();
+        } elseif ($target === ShipmentStatus::PartiallyDelivered) {
+            $this->markPartiallyDelivered();
         } else {
             $this->markDelivered();
         }
@@ -474,6 +500,11 @@ final class Shipment extends AggregateRoot
     public function customer(): Customer
     {
         return $this->customer;
+    }
+
+    public function customerId(): ?string
+    {
+        return $this->customerId;
     }
 
     public function customerName(): string

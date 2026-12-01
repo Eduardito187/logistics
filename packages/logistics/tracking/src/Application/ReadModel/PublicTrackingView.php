@@ -136,6 +136,7 @@ final readonly class PublicTrackingView
             VisibleStatus::HandedToCarrier => 'Tu pedido fue entregado a la transportadora para su envío al destino.',
             VisibleStatus::OnTheWay => self::onTheWayMessage($remainingStops),
             VisibleStatus::Delivered => 'Tu pedido fue entregado.',
+            VisibleStatus::PartiallyDelivered => 'Entregamos parte de tu pedido. El resto se entregará pronto.',
             VisibleStatus::Failed => 'No pudimos entregar tu pedido. Nos pondremos en contacto contigo.',
             VisibleStatus::Rescheduled => 'Tu entrega fue reprogramada. Te avisaremos la nueva fecha.',
             VisibleStatus::Cancelled => 'Tu pedido fue anulado.',

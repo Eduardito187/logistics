@@ -65,6 +65,7 @@ use Logistics\Notifications\Infrastructure\Channel\NotificationContentRenderer;
 use Logistics\Notifications\Infrastructure\Channel\RoutingChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
+use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
@@ -349,6 +350,19 @@ final class NotificationsServiceProvider extends ServiceProvider
         // - VehicleIncidentNotificationDispatcher: ante execution.vehicle_incident_reported, avisa a los
         //   clientes afectados (reprogramado / en camino con retraso) y al supervisor (contactos de la
         //   config). Lleva escalares, así que se arma a mano.
+        $this->app->bind(AlertSupervisorOnDispatchWithoutLabels::class, function ($app): AlertSupervisorOnDispatchWithoutLabels {
+            $config = $app->make('config');
+            $email = $config->get('logistics-notifications.supervisor.email');
+            $phone = $config->get('logistics-notifications.supervisor.phone');
+
+            return new AlertSupervisorOnDispatchWithoutLabels(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                is_string($email) && trim($email) !== '' ? $email : null,
+                is_string($phone) && trim($phone) !== '' ? $phone : null,
+            );
+        });
+
         $this->app->bind(VehicleIncidentNotificationDispatcher::class, function ($app): VehicleIncidentNotificationDispatcher {
             $config = $app->make('config');
             $email = $config->get('logistics-notifications.supervisor.email');
