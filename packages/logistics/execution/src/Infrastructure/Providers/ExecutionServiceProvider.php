@@ -57,12 +57,20 @@ use Logistics\Execution\Application\Command\RecordStoreDrop\RecordStoreDrop;
 use Logistics\Execution\Application\Command\RecordStoreDrop\RecordStoreDropHandler;
 use Logistics\Execution\Application\Command\RecordUnloadScan\RecordUnloadScan;
 use Logistics\Execution\Application\Command\RecordUnloadScan\RecordUnloadScanHandler;
+use Logistics\Execution\Application\Command\ReorderRouteStops\ReorderRouteStops;
+use Logistics\Execution\Application\Command\ReorderRouteStops\ReorderRouteStopsHandler;
 use Logistics\Execution\Application\Command\ReportDeliveryIssue\ReportDeliveryIssue;
 use Logistics\Execution\Application\Command\ReportDeliveryIssue\ReportDeliveryIssueHandler;
 use Logistics\Execution\Application\Command\ReportVehicleIncident\ReportVehicleIncident;
 use Logistics\Execution\Application\Command\ReportVehicleIncident\ReportVehicleIncidentHandler;
+use Logistics\Execution\Application\Command\ResolveDeliveryFailure\ResolveDeliveryFailure;
+use Logistics\Execution\Application\Command\ResolveDeliveryFailure\ResolveDeliveryFailureHandler;
+use Logistics\Execution\Application\Command\SkipRouteStop\SkipRouteStop;
+use Logistics\Execution\Application\Command\SkipRouteStop\SkipRouteStopHandler;
 use Logistics\Execution\Application\Command\StartDriverRoute\StartDriverRoute;
 use Logistics\Execution\Application\Command\StartDriverRoute\StartDriverRouteHandler;
+use Logistics\Execution\Application\Command\UnskipRouteStop\UnskipRouteStop;
+use Logistics\Execution\Application\Command\UnskipRouteStop\UnskipRouteStopHandler;
 use Logistics\Execution\Application\Command\UpdateFailureReason\UpdateFailureReason;
 use Logistics\Execution\Application\Command\UpdateFailureReason\UpdateFailureReasonHandler;
 use Logistics\Execution\Application\Contract\DeliveryEvidenceReader;
@@ -72,6 +80,7 @@ use Logistics\Execution\Application\Contract\FailureReasonCatalog;
 use Logistics\Execution\Application\Contract\LiveRouteStateReader;
 use Logistics\Execution\Application\Contract\NodeReceptionListReader;
 use Logistics\Execution\Application\Contract\NodeReceptionTargetReader;
+use Logistics\Execution\Application\Contract\OrderLabelsGate;
 use Logistics\Execution\Application\Contract\PlannedRouteStopsProvider;
 use Logistics\Execution\Application\Contract\RouteGeometryReader;
 use Logistics\Execution\Application\Contract\RouteOriginLocator;
@@ -116,6 +125,7 @@ use Logistics\Execution\Domain\Contract\DeliveryRepository;
 use Logistics\Execution\Domain\Contract\FailureReasonRepository;
 use Logistics\Execution\Domain\Contract\LabelVerificationGateway;
 use Logistics\Execution\Domain\Contract\NodeReceptionRepository;
+use Logistics\Execution\Domain\Contract\SignaturePolicy;
 use Logistics\Execution\Domain\Contract\VehicleIncidentRepository;
 use Logistics\Execution\Domain\Contract\VehicleRouteRepository;
 use Logistics\Execution\Infrastructure\Console\AdvanceStuckDeliveriesCommand;
@@ -136,6 +146,7 @@ use Logistics\Execution\Infrastructure\ReadModel\DbDeliveryReferenceReader;
 use Logistics\Execution\Infrastructure\ReadModel\DbFailureReasonCatalog;
 use Logistics\Execution\Infrastructure\ReadModel\DbNodeReceptionListReader;
 use Logistics\Execution\Infrastructure\ReadModel\DbNodeReceptionTargetReader;
+use Logistics\Execution\Infrastructure\ReadModel\DbOrderLabelsGate;
 use Logistics\Execution\Infrastructure\ReadModel\DbPlannedRouteStopsProvider;
 use Logistics\Execution\Infrastructure\ReadModel\DbRouteGeometryReader;
 use Logistics\Execution\Infrastructure\ReadModel\DbRouteOriginLocator;
@@ -151,11 +162,14 @@ use Logistics\Execution\Infrastructure\ReadModel\EloquentDeliveryEvidenceReader;
 use Logistics\Execution\Infrastructure\ReadModel\QueryBusLiveRouteStateReader;
 use Logistics\Execution\Infrastructure\ReadModel\QueryBusTransferDestinationReader;
 use Logistics\Execution\Infrastructure\Routing\OsrmStreetGeometry;
+use Logistics\Execution\Infrastructure\Settings\SettingsSignaturePolicy;
 use Logistics\Execution\Infrastructure\Storage\FilesystemEvidenceStorage;
 use Logistics\Execution\Presentation\Console\ReconcileRouteStopsCommand;
+use Logistics\Execution\Presentation\Filament\Configuration\PodSignatureSection;
 use Logistics\Execution\Presentation\Http\ServeEvidenceFileController;
 use Logistics\Execution\Presentation\Support\EvidenceFileUrl;
 use Logistics\Outbox\Application\RecordDomainEvents;
+use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
 use Logistics\Shared\Application\HandlerRegistry;
 use Logistics\Shared\Application\Query\QueryBus;
 
@@ -207,6 +221,7 @@ final class ExecutionServiceProvider extends ServiceProvider
         DeactivateFailureReason::class => DeactivateFailureReasonHandler::class,
         ListFailureReasons::class => ListFailureReasonsHandler::class,
         ListActiveFailureReasons::class => ListActiveFailureReasonsHandler::class,
+        ResolveDeliveryFailure::class => ResolveDeliveryFailureHandler::class,
     ];
 
     // ── Bloque field-flow: ciclo de la ruta del día, llegada a parada (KPIs) ──────────────────────────
@@ -217,6 +232,9 @@ final class ExecutionServiceProvider extends ServiceProvider
         StartDriverRoute::class => StartDriverRouteHandler::class,
         CloseDriverRoute::class => CloseDriverRouteHandler::class,
         MarkStopArrived::class => MarkStopArrivedHandler::class,
+        SkipRouteStop::class => SkipRouteStopHandler::class,
+        UnskipRouteStop::class => UnskipRouteStopHandler::class,
+        ReorderRouteStops::class => ReorderRouteStopsHandler::class,
         GetDriverRouteLifecycle::class => GetDriverRouteLifecycleHandler::class,
         GetRouteStop::class => GetRouteStopHandler::class,
     ];
@@ -352,6 +370,26 @@ final class ExecutionServiceProvider extends ServiceProvider
         // dropship vs. OWNED/FBD sin acoplar el dominio al contexto shipments.
         $this->app->bind(ShipmentFulfillmentReader::class, static function ($app): ShipmentFulfillmentReader {
             return new DbShipmentFulfillmentReader($app->make('db')->connection());
+        });
+
+        // Puerta de etiquetas (lectura cruzada tolerante) para avisar/bloquear despacho sin etiqueta.
+        $this->app->bind(OrderLabelsGate::class, static function ($app): OrderLabelsGate {
+            return new DbOrderLabelsGate($app->make('db')->connection());
+        });
+
+        // Política de firma en el POD (switch global on/off desde settings, default off).
+        $this->app->bind(SignaturePolicy::class, static function ($app): SignaturePolicy {
+            return new SettingsSignaturePolicy($app->make(QueryBus::class));
+        });
+
+        // Handler de SALIDA: explícito para inyectar el flag de bloqueo (default apagado: no traba la salida).
+        $this->app->bind(MarkShipmentDepartedHandler::class, static function ($app): MarkShipmentDepartedHandler {
+            return new MarkShipmentDepartedHandler(
+                $app->make(DeliveryRepository::class),
+                $app->make(RecordDomainEvents::class),
+                $app->make(OrderLabelsGate::class),
+                (bool) config('logistics-labels.dispatch.block_without_labels', false),
+            );
         });
 
         // ¿El envío es un traspaso interno y a qué nodo va? Lo responde envíos por su consulta pública; la
@@ -514,6 +552,9 @@ final class ExecutionServiceProvider extends ServiceProvider
         foreach (self::NODE_RECEPTION_HANDLERS as $message => $handler) {
             $registry->register($message, $handler);
         }
+
+        // Configuración estilo Magento: sección de firma del POD.
+        $this->app->make(ConfigurationRegistry::class)->register(PodSignatureSection::class);
 
         // Comandos de ops (no se agendan: manual/ops). Poda de escaneos (C7) y backfill de consistencia que
         // avanza las entregas atascadas en PENDING a LOADED.

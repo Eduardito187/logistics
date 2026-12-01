@@ -18,7 +18,7 @@ final class QcOutcomeOptions
     {
         $options = [];
         foreach (QcOutcome::cases() as $case) {
-            $options[$case->value] = __($case->label());
+            $options[$case->value] = $case->label();
         }
 
         return $options;

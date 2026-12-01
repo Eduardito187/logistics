@@ -47,6 +47,8 @@ final class VehicleMapper
             $model->photo_left,
             $model->photo_right,
             $this->fitnessFrom($model),
+            is_string($model->dedicated_customer_id) && $model->dedicated_customer_id !== '' ? $model->dedicated_customer_id : null,
+            is_string($model->dedicated_customer_name) && $model->dedicated_customer_name !== '' ? $model->dedicated_customer_name : null,
         );
     }
 
@@ -96,6 +98,8 @@ final class VehicleMapper
             'unfit_reason' => $fitness->reason,
             'unfit_inspection_id' => $fitness->inspectionId,
             'unfit_items' => $fitness->isUnfit() ? $fitness->failedItems : null,
+            'dedicated_customer_id' => $vehicle->dedicatedCustomerId(),
+            'dedicated_customer_name' => $vehicle->dedicatedCustomerName(),
         ];
     }
 }

@@ -32,6 +32,7 @@ use Logistics\Shipments\Infrastructure\ReadModel\ShipmentScopeFieldsResolver;
  * @property string|null $origin_department
  * @property string|null $destination_department
  * @property string      $customer_name
+ * @property string|null $customer_id
  * @property string|null $customer_document_id
  * @property string|null $customer_phone
  * @property string|null $customer_email

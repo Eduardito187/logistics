@@ -83,6 +83,7 @@ final readonly class NotificationContentRenderer
             MessageType::OrderPlaced => RenderedMessage::of('Recibimos tu pedido', 'Recibimos tu pedido y estamos esperando la confirmación de tu pago. Te avisaremos apenas se acredite.'),
             MessageType::PaymentConfirmed => RenderedMessage::of('¡Pago confirmado!', 'Confirmamos el pago de tu pedido. ¡Gracias por elegir Dismac! Ya lo estamos preparando.'),
             MessageType::PaymentFailed => RenderedMessage::of('No pudimos procesar tu pago', 'No pudimos procesar el pago de tu pedido. Por favor intenta nuevamente o usa otro medio de pago.'),
+            MessageType::DeliverySkipped => RenderedMessage::of('Tu entrega fue omitida temporalmente', 'El repartidor no pudo pasar por tu dirección en este momento. Volverá más tarde para completar la entrega.'),
         };
     }
 }

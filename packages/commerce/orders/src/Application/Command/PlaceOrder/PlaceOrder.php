@@ -28,5 +28,8 @@ final readonly class PlaceOrder implements Command
         // Financiamiento: 'cash' (default), 'credit_with_initial' o 'credit_without_initial'. Lo fija el
         // canal/POS; define qué habilita el paso a procesando (pago, o contrato [+ inicial]).
         public string $financing = 'cash',
+        // Referencia externa legible del pedido (el correlativo que manda el servicio: numérico o
+        // alfanumérico). Si llega, es la que ve el chofer/cliente y la que va a shipments.order_reference.
+        public ?string $reference = null,
     ) {}
 }

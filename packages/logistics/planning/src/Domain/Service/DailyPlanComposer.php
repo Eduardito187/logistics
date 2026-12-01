@@ -89,6 +89,7 @@ final readonly class DailyPlanComposer
                 $v->capacityM3 * $ratio,
                 $v->profile,
                 $this->compatibility,
+                $v->dedicatedCustomerId,
             ),
             $usable,
         );

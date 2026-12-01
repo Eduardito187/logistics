@@ -55,6 +55,8 @@ final class Vehicle extends AggregateRoot
         private ?string $photoRight = null,
         // Aptitud para despachar (null = apto). Ver markUnfit()/clearFitness().
         private ?VehicleFitness $fitness = null,
+        private ?string $dedicatedCustomerId = null,
+        private ?string $dedicatedCustomerName = null,
     ) {}
 
     /**
@@ -108,6 +110,8 @@ final class Vehicle extends AggregateRoot
         ?string $photoLeft = null,
         ?string $photoRight = null,
         ?VehicleFitness $fitness = null,
+        ?string $dedicatedCustomerId = null,
+        ?string $dedicatedCustomerName = null,
     ): self {
         return new self(
             $id,
@@ -127,6 +131,8 @@ final class Vehicle extends AggregateRoot
             $photoLeft,
             $photoRight,
             $fitness,
+            $dedicatedCustomerId,
+            $dedicatedCustomerName,
         );
     }
 
@@ -349,5 +355,32 @@ final class Vehicle extends AggregateRoot
     public function photoRight(): ?string
     {
         return $this->photoRight;
+    }
+
+    public function dedicatedCustomerId(): ?string
+    {
+        return $this->dedicatedCustomerId;
+    }
+
+    public function dedicatedCustomerName(): ?string
+    {
+        return $this->dedicatedCustomerName;
+    }
+
+    public function isDedicated(): bool
+    {
+        return $this->dedicatedCustomerId !== null;
+    }
+
+    public function dedicateToCustomer(string $customerId, string $customerName): void
+    {
+        $this->dedicatedCustomerId = $customerId;
+        $this->dedicatedCustomerName = $customerName;
+    }
+
+    public function clearDedication(): void
+    {
+        $this->dedicatedCustomerId = null;
+        $this->dedicatedCustomerName = null;
     }
 }

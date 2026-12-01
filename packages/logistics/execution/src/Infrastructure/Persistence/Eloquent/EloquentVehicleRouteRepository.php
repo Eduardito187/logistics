@@ -116,7 +116,7 @@ final class EloquentVehicleRouteRepository implements VehicleRouteRepository
         // asignar), manda la ruta donde su parada sigue PENDIENTE; a igualdad, la más reciente.
         $routeId = RouteStopRecord::query()
             ->where('shipment_id', $shipmentId)
-            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [RouteStopStatus::Pending->value])
+            ->orderByRaw('CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END', [RouteStopStatus::Pending->value, RouteStopStatus::Skipped->value])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->value('route_id');

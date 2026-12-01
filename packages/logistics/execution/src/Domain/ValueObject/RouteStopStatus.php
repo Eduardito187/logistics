@@ -31,10 +31,24 @@ enum RouteStopStatus: string
     case Rescheduled = 'RESCHEDULED';
 
     /**
+     * El chofer la saltó temporalmente (nadie abrió, cerrado, mejor volver más tarde). No es terminal:
+     * el chofer puede retomar la parada (vuelve a Pending) o se queda skipped hasta el cierre de ruta.
+     */
+    case Skipped = 'SKIPPED';
+
+    /**
      * ¿Es un estado terminal (ya no pendiente)?
      */
     public function isTerminal(): bool
     {
-        return $this !== self::Pending;
+        return !in_array($this, [self::Pending, self::Skipped], true);
+    }
+
+    /**
+     * ¿Es una parada que el chofer necesita atender? (Pending o Skipped: ambas siguen en la ruta.)
+     */
+    public function needsAttention(): bool
+    {
+        return in_array($this, [self::Pending, self::Skipped], true);
     }
 }

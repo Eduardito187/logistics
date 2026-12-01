@@ -43,7 +43,10 @@ enum VisibleStatus: string
      */
     case HandedToCarrier = 'HANDED_TO_CARRIER';
 
-    /** Entregado al cliente. */
+    /** Entrega parcial: se entregaron algunos bultos, quedan pendientes. No terminal. */
+    case PartiallyDelivered = 'PARTIALLY_DELIVERED';
+
+    /** Entregado al cliente (todos los bultos). */
     case Delivered = 'DELIVERED';
 
     /** Intento de entrega fallido (ausente, rechazo, dirección incorrecta…); admite reintento. */
@@ -80,13 +83,14 @@ enum VisibleStatus: string
     {
         return match ($this) {
             self::Pending => [self::Processing, self::Cancelled],
-            self::Processing => [self::InProgress, self::HandedToCarrier, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
-            self::InProgress => [self::Loaded, self::OnTheWay, self::HandedToCarrier, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
-            self::Loaded => [self::OnTheWay, self::HandedToCarrier, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
-            self::OnTheWay => [self::HandedToCarrier, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
-            self::HandedToCarrier => [self::OnTheWay, self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
-            self::Failed => [self::OnTheWay, self::Delivered, self::Rescheduled, self::Cancelled],
-            self::Rescheduled => [self::Processing, self::Delivered, self::Failed],
+            self::Processing => [self::InProgress, self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
+            self::InProgress => [self::Loaded, self::OnTheWay, self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
+            self::Loaded => [self::OnTheWay, self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
+            self::OnTheWay => [self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
+            self::HandedToCarrier => [self::OnTheWay, self::PartiallyDelivered, self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
+            self::PartiallyDelivered => [self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
+            self::Failed => [self::OnTheWay, self::PartiallyDelivered, self::Delivered, self::Rescheduled, self::Cancelled],
+            self::Rescheduled => [self::Processing, self::PartiallyDelivered, self::Delivered, self::Failed],
             self::Delivered => [self::Returned],
             self::Cancelled, self::Returned => [],
         };
@@ -112,6 +116,7 @@ enum VisibleStatus: string
             // El camión salió: hecho propio (lo dispara el chofer al iniciar la ruta) ⇒ en camino.
             // "arriving" se fusiona en en-camino (no es un estado separado del ciclo).
             'execution.shipment_departed', 'execution.shipment_dispatched', 'execution.dispatched', 'execution.on_the_way', 'execution.shipment_arriving', 'execution.arriving' => self::OnTheWay,
+            'execution.shipment_partially_delivered' => self::PartiallyDelivered,
             'execution.shipment_delivered', 'execution.delivered' => self::Delivered,
             'execution.delivery_failed', 'execution.failed' => self::Failed,
             default => null,
@@ -140,6 +145,7 @@ enum VisibleStatus: string
             self::Loaded => 'Cargado en el camión',
             self::OnTheWay => 'En camino',
             self::HandedToCarrier => 'Entregado a la transportadora',
+            self::PartiallyDelivered => 'Entrega parcial',
             self::Delivered => 'Entregado',
             self::Failed => 'Entrega fallida',
             self::Cancelled => 'Anulado',

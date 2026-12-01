@@ -6,6 +6,7 @@ namespace Logistics\Execution\Domain\Model;
 
 use DateTimeImmutable;
 use Logistics\Execution\Domain\Event\DeliveryFailed;
+use Logistics\Execution\Domain\Event\DeliveryFailureResolved;
 use Logistics\Execution\Domain\Event\DeliveryOpened;
 use Logistics\Execution\Domain\Event\DeliveryVehicleReassigned;
 use Logistics\Execution\Domain\Event\NodeReceptionRecorded;
@@ -15,6 +16,7 @@ use Logistics\Execution\Domain\Event\ShipmentDroppedAtStore;
 use Logistics\Execution\Domain\Event\ShipmentHandedToCarrier;
 use Logistics\Execution\Domain\Event\ShipmentLegClosed;
 use Logistics\Execution\Domain\Event\ShipmentLoaded;
+use Logistics\Execution\Domain\Event\ShipmentPartiallyDelivered;
 use Logistics\Execution\Domain\Event\ShipmentPrepared;
 use Logistics\Execution\Domain\Event\ShipmentUnloaded;
 use Logistics\Execution\Domain\Event\UnitLoaded;
@@ -23,6 +25,7 @@ use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
 use Logistics\Execution\Domain\ValueObject\MissingUnitDeclaration;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery;
@@ -68,6 +71,23 @@ final class Delivery extends AggregateRoot
 
     /** Nota libre del intento fallido (contexto o lo que exige el motivo elegido); null si no se dio. */
     private ?string $failureNote = null;
+
+    /** Salida que se le dio al fallo (reprogramar/reintentar/retornar); null si aún no se resolvió. */
+    private ?FailureResolution $failureResolution = null;
+
+    /** Quién resolvió la salida del fallo (id de usuario); null si fue automática. */
+    private ?string $failureResolvedBy = null;
+
+    /** Fecha objetivo de la reprogramación (YYYY-MM-DD); null si no aplica. */
+    private ?string $failureResolutionTargetDate = null;
+
+    /**
+     * Bultos ya entregados (acumulado entre lotes). Solo crece: cada POD parcial agrega sus bultos aquí.
+     * Permite saber si la próxima entrega cierra el envío o queda parcial.
+     *
+     * @var list<string>
+     */
+    private array $deliveredUnitIds = [];
 
     /** Cuándo dejó el chofer el pedido en la tienda (entrega en tienda); null si no aplica o aún no pasó. */
     private ?DateTimeImmutable $storeDroppedAt = null;
@@ -605,14 +625,19 @@ final class Delivery extends AggregateRoot
     }
 
     /**
-     * Prueba de entrega en LOTE: una sola confirmación/firma/GPS cierra la entrega con TODOS los bultos
-     * dados (antes, un POST por bulto, y el segundo chocaba con la entrega ya cerrada).
+     * Prueba de entrega en LOTE: una sola confirmación/firma/GPS entrega los bultos dados. Con
+     * `$totalUnitsInShipment > 0`, la entrega se cierra SOLO si TODOS los bultos del envío fueron
+     * entregados (acumulado entre lotes); si quedan pendientes, pasa a PartiallyDelivered y sigue
+     * abierta para recibir más PODs.
+     *
+     * Sin `$totalUnitsInShipment` (o 0): comportamiento LEGADO, cierra la entrega completa.
      *
      * Deja un escaneo inmutable por bulto: el primero con la clave de idempotencia del lote y los demás con
      * una clave derivada (`{clave}:{bulto}`), así el índice único de la base sigue respaldando el reintento.
      * Idempotente por la clave del lote: reenviar el mismo lote no duplica nada ni reemite el evento.
      *
-     * @param list<string> $unitIds bultos entregados (al menos uno; sin repetidos)
+     * @param list<string> $unitIds              bultos entregados en ESTE lote (al menos uno; sin repetidos)
+     * @param int          $totalUnitsInShipment total de bultos del envío (0 = desconocido, cierre legado)
      */
     public function recordProofOfDeliveryForUnits(
         array $unitIds,
@@ -621,6 +646,7 @@ final class Delivery extends AggregateRoot
         DeviceContext $device,
         DateTimeImmutable $occurredAt,
         string $idempotencyKey,
+        int $totalUnitsInShipment = 0,
     ): void {
         if ($this->isDuplicate($idempotencyKey)) {
             return;
@@ -634,8 +660,34 @@ final class Delivery extends AggregateRoot
             return;
         }
 
+        $units = $this->sanitizeUnitIds($unitIds);
+
+        // Acepta también Pending/Prepared además de Loaded/InTransit: en el flujo vigente (sin escaneos de
+        // preparación/carga en el app) una entrega abierta puede estar todavía en Pending/Prepared y aun así
+        // debe poder entregarse. PartiallyDelivered admite otro lote de POD.
+        $this->guardTransition(
+            [DeliveryStatus::Pending, DeliveryStatus::Prepared, DeliveryStatus::Loaded, DeliveryStatus::InTransit, DeliveryStatus::PartiallyDelivered],
+            'Delivered',
+        );
+
+        foreach ($units as $index => $unitId) {
+            $key = $index === 0 ? $idempotencyKey : self::derivedKey($idempotencyKey, $unitId);
+            $this->appendScan(ScanType::ProofOfDelivery, $unitId, $geo, $device, $occurredAt, $key);
+        }
+
+        $this->accumulateDelivered($units);
+        $this->proofOfDelivery = $proof;
+        $this->applyDeliveryOutcome($proof, $units, $occurredAt, $totalUnitsInShipment);
+    }
+
+    /**
+     * @param  list<string> $rawIds
+     * @return list<string>
+     */
+    private function sanitizeUnitIds(array $rawIds): array
+    {
         $units = [];
-        foreach ($unitIds as $unitId) {
+        foreach ($rawIds as $unitId) {
             $trimmed = trim($unitId);
             if ($trimmed !== '' && !in_array($trimmed, $units, true)) {
                 $units[] = $trimmed;
@@ -645,30 +697,53 @@ final class Delivery extends AggregateRoot
             throw ExecutionException::because('la prueba de entrega requiere al menos un producto (unitId)');
         }
 
-        // Acepta también Pending/Prepared además de Loaded/InTransit: en el flujo vigente (sin escaneos de
-        // preparación/carga en el app) una entrega abierta puede estar todavía en Pending/Prepared y aun así
-        // debe poder entregarse. Esto desatasca además las entregas que ya quedaron en PENDING.
-        $this->guardTransition(
-            [DeliveryStatus::Pending, DeliveryStatus::Prepared, DeliveryStatus::Loaded, DeliveryStatus::InTransit],
-            'Delivered',
-        );
+        return $units;
+    }
 
-        foreach ($units as $index => $unitId) {
-            $key = $index === 0 ? $idempotencyKey : self::derivedKey($idempotencyKey, $unitId);
-            $this->appendScan(ScanType::ProofOfDelivery, $unitId, $geo, $device, $occurredAt, $key);
+    /** @param list<string> $units */
+    private function accumulateDelivered(array $units): void
+    {
+        foreach ($units as $unitId) {
+            if (!in_array($unitId, $this->deliveredUnitIds, true)) {
+                $this->deliveredUnitIds[] = $unitId;
+            }
         }
+    }
 
-        $this->status = DeliveryStatus::Delivered;
-        $this->proofOfDelivery = $proof;
-        $this->recordEvent(new ShipmentDelivered(
-            $this->id->toString(),
-            $this->shipmentId,
-            $proof->confirmation,
-            $proof->photoUrl,
-            $occurredAt,
-            $units,
-            $proof->evidenceIds,
-        ));
+    /** @param list<string> $batchUnits */
+    private function applyDeliveryOutcome(
+        ProofOfDelivery $proof,
+        array $batchUnits,
+        DateTimeImmutable $occurredAt,
+        int $totalUnitsInShipment,
+    ): void {
+        $isPartial = $totalUnitsInShipment > 0 && count($this->deliveredUnitIds) < $totalUnitsInShipment;
+
+        if ($isPartial) {
+            $this->status = DeliveryStatus::PartiallyDelivered;
+            $this->recordEvent(new ShipmentPartiallyDelivered(
+                $this->id->toString(),
+                $this->shipmentId,
+                $proof->confirmation,
+                $proof->photoUrl,
+                $occurredAt,
+                $batchUnits,
+                $this->deliveredUnitIds,
+                $totalUnitsInShipment,
+                $proof->evidenceIds,
+            ));
+        } else {
+            $this->status = DeliveryStatus::Delivered;
+            $this->recordEvent(new ShipmentDelivered(
+                $this->id->toString(),
+                $this->shipmentId,
+                $proof->confirmation,
+                $proof->photoUrl,
+                $occurredAt,
+                $this->deliveredUnitIds,
+                $proof->evidenceIds,
+            ));
+        }
     }
 
     /**
@@ -690,8 +765,9 @@ final class Delivery extends AggregateRoot
 
         // Mismo criterio que la entrega: un intento fallido también vale desde Pending/Prepared (flujo sin
         // escaneos de preparación/carga en el app) y desatasca las entregas ya abiertas en PENDING.
+        // PartiallyDelivered: los bultos restantes pueden fallar (el chofer no puede entregarlos).
         $this->guardTransition(
-            [DeliveryStatus::Pending, DeliveryStatus::Prepared, DeliveryStatus::Loaded, DeliveryStatus::InTransit],
+            [DeliveryStatus::Pending, DeliveryStatus::Prepared, DeliveryStatus::Loaded, DeliveryStatus::InTransit, DeliveryStatus::PartiallyDelivered],
             'Failed',
         );
 
@@ -710,6 +786,71 @@ final class Delivery extends AggregateRoot
             $occurredAt,
             $cleanNote,
         ));
+    }
+
+    /**
+     * Resuelve la salida de una entrega fallida: qué pasa con el envío después del fallo.
+     *
+     * Solo vale sobre entregas en estado Failed y sin resolución previa (idempotente: si ya tiene la MISMA
+     * resolución, no-op). La resolución no cambia el estado (sigue Failed); lo que cambia es la decisión
+     * de operación para el envío, que los contextos de tracking/shipments/notifications recogen del outbox.
+     *
+     * - RESCHEDULED: `$targetDate` obligatoria (a qué día se reprograma).
+     * - RETRY_TODAY: se reintenta en la misma jornada.
+     * - RETURN_TO_WAREHOUSE: el envío regresa al almacén.
+     */
+    public function resolveFailure(
+        FailureResolution $resolution,
+        ?string $targetDate,
+        ?string $resolvedBy,
+        DateTimeImmutable $at,
+    ): void {
+        if ($this->status !== DeliveryStatus::Failed) {
+            throw ExecutionException::because("solo una entrega fallida puede resolverse (actual: {$this->status->value})");
+        }
+
+        if ($this->failureResolution === $resolution) {
+            return;
+        }
+
+        if ($this->failureResolution !== null) {
+            throw ExecutionException::because(
+                "la entrega ya tiene resolución ({$this->failureResolution->value}); no se puede cambiar a {$resolution->value}",
+            );
+        }
+
+        if ($resolution === FailureResolution::Rescheduled && ($targetDate === null || trim($targetDate) === '')) {
+            throw ExecutionException::because('la reprogramación requiere una fecha objetivo (target_date)');
+        }
+
+        $this->failureResolution = $resolution;
+        $this->failureResolvedBy = $resolvedBy;
+        $this->failureResolutionTargetDate = $resolution === FailureResolution::Rescheduled ? trim((string) $targetDate) : null;
+
+        $this->recordEvent(new DeliveryFailureResolved(
+            $this->id->toString(),
+            $this->shipmentId,
+            $resolution->value,
+            $this->failureReason ?? 'unknown',
+            $this->failureResolutionTargetDate,
+            $resolvedBy,
+            $at,
+        ));
+    }
+
+    public function failureResolution(): ?FailureResolution
+    {
+        return $this->failureResolution;
+    }
+
+    public function failureResolvedBy(): ?string
+    {
+        return $this->failureResolvedBy;
+    }
+
+    public function failureResolutionTargetDate(): ?string
+    {
+        return $this->failureResolutionTargetDate;
     }
 
     /**
@@ -957,6 +1098,8 @@ final class Delivery extends AggregateRoot
     {
         $newVehicleId = trim($newVehicleId);
 
+        // Una entrega completamente entregada o fallida no se reasigna. PartiallyDelivered SÍ se
+        // puede reasignar (quedan bultos por entregar, otro camión los lleva).
         if ($this->status === DeliveryStatus::Delivered || $this->status === DeliveryStatus::Failed) {
             return false;
         }
@@ -987,6 +1130,26 @@ final class Delivery extends AggregateRoot
             && $this->proofOfDelivery->lacksPhoto();
     }
 
+    /**
+     * Bultos ya entregados (acumulado entre lotes de POD). Vacío si ninguno fue entregado.
+     *
+     * @return list<string>
+     */
+    public function deliveredUnitIds(): array
+    {
+        return $this->deliveredUnitIds;
+    }
+
+    /**
+     * Repone los bultos entregados al reconstituir desde la persistencia (sin grabar eventos).
+     *
+     * @param list<string> $unitIds
+     */
+    public function restoreDeliveredUnits(array $unitIds): void
+    {
+        $this->deliveredUnitIds = array_values($unitIds);
+    }
+
     public function failureReason(): ?string
     {
         return $this->failureReason;
@@ -1003,6 +1166,16 @@ final class Delivery extends AggregateRoot
     public function restoreFailureNote(?string $note): void
     {
         $this->failureNote = $note !== null && trim($note) !== '' ? trim($note) : null;
+    }
+
+    /**
+     * Restaura la resolución del fallo al rehidratar desde persistencia (no graba evento).
+     */
+    public function restoreFailureResolution(?FailureResolution $resolution, ?string $resolvedBy, ?string $targetDate): void
+    {
+        $this->failureResolution = $resolution;
+        $this->failureResolvedBy = $resolvedBy;
+        $this->failureResolutionTargetDate = $targetDate;
     }
 
     public function fulfillmentMode(): FulfillmentMode

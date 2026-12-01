@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Execution\Application\ReadModel;
 
 use Logistics\Execution\Domain\Model\FailureReason;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 
 /**
  * Vista primitiva de un motivo de entrega fallida del catálogo, para la API (chofer y admin). Nunca expone
@@ -20,6 +21,9 @@ final readonly class FailureReasonView
         public bool $requiresNote,
         public ?string $noteLabel,
         public int $sortOrder,
+        /** @var list<string> */
+        public array $allowedResolutions = [],
+        public ?string $defaultResolution = null,
     ) {}
 
     public static function fromAggregate(FailureReason $reason): self
@@ -32,11 +36,16 @@ final readonly class FailureReasonView
             $reason->requiresNote(),
             $reason->noteLabel(),
             $reason->sortOrder(),
+            array_map(
+                static fn (FailureResolution $r): string => $r->value,
+                $reason->allowedResolutions(),
+            ),
+            $reason->defaultResolution()?->value,
         );
     }
 
     /**
-     * @return array{code: string, label: string, active: bool, requires_photo: bool, requires_note: bool, note_label: string|null, sort_order: int}
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -48,6 +57,8 @@ final readonly class FailureReasonView
             'requires_note' => $this->requiresNote,
             'note_label' => $this->noteLabel,
             'sort_order' => $this->sortOrder,
+            'allowed_resolutions' => $this->allowedResolutions,
+            'default_resolution' => $this->defaultResolution,
         ];
     }
 }

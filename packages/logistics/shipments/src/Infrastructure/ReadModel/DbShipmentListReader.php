@@ -238,6 +238,7 @@ final class DbShipmentListReader implements ShipmentListReader
             $record->delivery_window_end,
             $record->destination_node_id,
             $lines,
+            is_string($record->customer_id) ? $record->customer_id : null,
         );
     }
 }

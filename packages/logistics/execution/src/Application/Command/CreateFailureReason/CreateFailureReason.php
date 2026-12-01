@@ -20,5 +20,8 @@ final readonly class CreateFailureReason implements Command
         public bool $requiresNote = false,
         public ?string $noteLabel = null,
         public int $sortOrder = 0,
+        /** @var list<string> */
+        public array $allowedResolutions = [],
+        public ?string $defaultResolution = null,
     ) {}
 }

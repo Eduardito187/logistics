@@ -26,9 +26,21 @@ enum DeliveryStatus: string
     /** En ruta, eventualmente con pasos por nodos. */
     case InTransit = 'IN_TRANSIT';
 
-    /** Entregada al cliente con prueba de entrega. */
+    /** Entrega parcial: se entregaron algunos bultos, quedan pendientes para re-entrega. */
+    case PartiallyDelivered = 'PARTIALLY_DELIVERED';
+
+    /** Entregada al cliente con prueba de entrega (todos los bultos). */
     case Delivered = 'DELIVERED';
 
     /** Intento de entrega fallido (ausente, rechazo, dirección incorrecta…). */
     case Failed = 'FAILED';
+
+    /**
+     * ¿El estado admite recibir otra prueba de entrega (otro lote de bultos)?
+     * Solo PartiallyDelivered: quedan bultos por entregar.
+     */
+    public function allowsAnotherPod(): bool
+    {
+        return $this === self::PartiallyDelivered;
+    }
 }

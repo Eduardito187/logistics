@@ -33,8 +33,12 @@ use Logistics\Execution\Presentation\Http\RecordProofOfDeliveryController;
 use Logistics\Execution\Presentation\Http\RecordScanBatchController;
 use Logistics\Execution\Presentation\Http\RecordStoreDropController;
 use Logistics\Execution\Presentation\Http\RecordUnloadScanController;
+use Logistics\Execution\Presentation\Http\ReorderRouteStopsController;
 use Logistics\Execution\Presentation\Http\ReportDeliveryIssueController;
 use Logistics\Execution\Presentation\Http\ReportVehicleIncidentController;
+use Logistics\Execution\Presentation\Http\ResolveDeliveryFailureController;
+use Logistics\Execution\Presentation\Http\SkipRouteStopController;
+use Logistics\Execution\Presentation\Http\UnskipRouteStopController;
 use Logistics\Execution\Presentation\Http\UpdateFailureReasonController;
 use Logistics\Execution\Presentation\Http\UploadDeliveryPhotoController;
 use Logistics\Execution\Presentation\Http\VerifyLabelController;
@@ -85,6 +89,10 @@ return [
                 // (fuera de servicio + reprogramación + avisos). Idempotente por Idempotency-Key.
                 Route::post('vehicles/{vehicleId}/incidents', ReportVehicleIncidentController::class)
                     ->name('vehicles.incidents.report');
+
+                // Reordenar las paradas pendientes/saltadas de la ruta abierta del camión.
+                Route::post('vehicles/{vehicleId}/route/reorder', ReorderRouteStopsController::class)
+                    ->name('vehicles.route.reorder');
             });
             // Asignar el pedido a un camión de reparto real y atarlo a la ruta de ese vehículo (andén):
             // aparece en «Mi ruta de hoy» del chofer. 422 si el vehículo no existe/no está operativo.
@@ -154,6 +162,11 @@ return [
             Route::post('deliveries/failed', RecordFailedDeliveryController::class)
                 ->middleware('order.scope')
                 ->name('failed');
+            // Resolución de una entrega fallida: reprogramar, reintentar hoy o devolver al almacén.
+            Route::post('deliveries/{shipmentId}/resolve-failure', ResolveDeliveryFailureController::class)
+                ->whereUuid('shipmentId')
+                ->middleware(['role:chofer,supervisor,planificador,admin', 'order.scope'])
+                ->name('resolve-failure');
             // Entrega EN TIENDA del chofer: deja en la tienda un pedido que el cliente retira ahí (o un
             // traspaso). Cierra su parada; el pedido queda «listo para retirar», no entregado.
             Route::post('deliveries/{shipmentId}/store-drop', RecordStoreDropController::class)
@@ -180,6 +193,16 @@ return [
             Route::post('deliveries/{shipmentId}/arrived', MarkStopArrivedController::class)
                 ->middleware('order.scope')
                 ->name('arrived');
+            // El chofer salta una parada (vuelve más tarde): queda Skipped, retomable.
+            Route::post('deliveries/{shipmentId}/skip', SkipRouteStopController::class)
+                ->whereUuid('shipmentId')
+                ->middleware(['role:chofer,supervisor,admin', 'order.scope'])
+                ->name('skip');
+            // El chofer retoma una parada saltada: vuelve a Pending.
+            Route::post('deliveries/{shipmentId}/unskip', UnskipRouteStopController::class)
+                ->whereUuid('shipmentId')
+                ->middleware(['role:chofer,supervisor,admin', 'order.scope'])
+                ->name('unskip');
 
             // Inconveniente de una entrega EN CURSO (no la cierra): retraso, acceso, pedido del cliente,
             // dirección poco clara u otro. Idempotente por Idempotency-Key. Deja constancia y avisa por

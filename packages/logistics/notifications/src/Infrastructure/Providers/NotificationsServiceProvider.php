@@ -65,6 +65,7 @@ use Logistics\Notifications\Infrastructure\Channel\NotificationContentRenderer;
 use Logistics\Notifications\Infrastructure\Channel\RoutingChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
+use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
@@ -277,56 +278,8 @@ final class NotificationsServiceProvider extends ServiceProvider
      */
     private function registerChannels(): void
     {
-        // Binding de producción del ChannelSender: enruta por canal a los senders reales.
-        $this->app->singleton(ChannelSender::class, function ($app): RoutingChannelSender {
-            /** @var array<string, mixed> $config */
-            $config = $app['config']->get('logistics-notifications');
-            $pushImages = $app->make(PushImageResolver::class);
+        $this->app->singleton(ChannelSender::class, fn ($app): RoutingChannelSender => $this->buildRoutingSender($app));
 
-            /** @var array{project_id: ?string, credentials: ?string, timeout: int} $fcmConfig */
-            $fcmConfig = [
-                'project_id' => $config['fcm']['project_id'] ?? null,
-                'credentials' => $config['fcm']['credentials'] ?? null,
-                'timeout' => (int) ($config['fcm']['timeout'] ?? 10),
-            ];
-            /** @var array{endpoint: string, bot_token: ?string, timeout: int} $telegramConfig */
-            $telegramConfig = [
-                'endpoint' => (string) ($config['telegram']['endpoint'] ?? 'https://api.telegram.org'),
-                'bot_token' => $config['telegram']['bot_token'] ?? null,
-                'timeout' => (int) ($config['telegram']['timeout'] ?? 5),
-            ];
-
-            return new RoutingChannelSender([
-                Channel::Fcm->value => new FcmChannelSender(
-                    ['project_id' => $fcmConfig['project_id'], 'timeout' => $fcmConfig['timeout']],
-                    new FcmAccessToken($fcmConfig),
-                    $pushImages,
-                ),
-                Channel::Telegram->value => new TelegramChannelSender($telegramConfig, $pushImages),
-                Channel::Email->value => new EmailChannelSender(
-                    is_string($config['email']['mailer'] ?? null) ? $config['email']['mailer'] : null,
-                    (string) ($config['email']['from_address'] ?? 'no-reply@dismac.test'),
-                    (string) ($config['email']['from_name'] ?? 'DisTrack'),
-                    $app->make(ViewFactory::class),
-                    $app->make(ProductImageResolver::class),
-                ),
-                Channel::Sms->value => new SmsChannelSender(
-                    $app->make(SmsBudgetRepository::class),
-                    $app->make(Clock::class),
-                    [
-                        'url' => $config['sms']['url'] ?? null,
-                        'token' => $config['sms']['token'] ?? null,
-                        'username' => $config['sms']['username'] ?? null,
-                        'password' => $config['sms']['password'] ?? null,
-                        'sender' => (string) ($config['sms']['sender'] ?? 'Dismac'),
-                        'monthly_cap' => (int) ($config['sms']['monthly_cap'] ?? 0),
-                        'timeout' => (int) ($config['sms']['timeout'] ?? 5),
-                    ],
-                ),
-            ]);
-        });
-
-        // Renderizador de contenido (plantilla o default por tipo).
         $this->app->singleton(NotificationContentRenderer::class, function ($app): NotificationContentRenderer {
             return new NotificationContentRenderer(
                 $app->make(MessageTemplateRepository::class),
@@ -335,52 +288,110 @@ final class NotificationsServiceProvider extends ServiceProvider
             );
         });
 
-        // Dispatchers del outbox del contexto (los compone el integrador en el relay por eventName):
-        // - NotificationChannelDispatcher: materializa el envío real de las `notifications.*`.
-        // - DomainEventNotificationDispatcher: ante `shipments.*`/`execution.*`/`tracking.*`, encola la
-        //   notificación al cliente (QueueNotification), de forma idempotente.
-        // - CommerceEventNotificationDispatcher: ante `orders.order_placed` / `payments.captured` /
-        //   `payments.failed`, encola la notificación al cliente (pedido recibido / pago confirmado /
-        //   pago rechazado) anclada al id de la orden, de forma idempotente.
         $this->app->bind(NotificationChannelDispatcher::class);
         $this->app->bind(DomainEventNotificationDispatcher::class);
         $this->app->bind(CommerceEventNotificationDispatcher::class);
 
-        // - VehicleIncidentNotificationDispatcher: ante execution.vehicle_incident_reported, avisa a los
-        //   clientes afectados (reprogramado / en camino con retraso) y al supervisor (contactos de la
-        //   config). Lleva escalares, así que se arma a mano.
+        $this->app->bind(AlertSupervisorOnDispatchWithoutLabels::class, function ($app): AlertSupervisorOnDispatchWithoutLabels {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new AlertSupervisorOnDispatchWithoutLabels(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
         $this->app->bind(VehicleIncidentNotificationDispatcher::class, function ($app): VehicleIncidentNotificationDispatcher {
-            $config = $app->make('config');
-            $email = $config->get('logistics-notifications.supervisor.email');
-            $phone = $config->get('logistics-notifications.supervisor.phone');
+            [$email, $phone] = $this->supervisorContacts($app);
 
             return new VehicleIncidentNotificationDispatcher(
                 $app->make(NotificationRepository::class),
                 $app->make(CommandBus::class),
-                is_string($email) && trim($email) !== '' ? $email : null,
-                is_string($phone) && trim($phone) !== '' ? $phone : null,
-                // Para no avisarle a un «cliente» que no existe cuando el envío afectado es un traspaso interno.
+                $email,
+                $phone,
                 $app->make(QueryBus::class),
             );
         });
 
-        // - FleetDocumentExpiryNotificationDispatcher: ante fleet.documents_expiry_alerted, avisa al
-        //   supervisor con un correo consolidado del barrido de documentos por vencer / vencidos. Es una
-        //   alerta interna (no anclada a un envío), así que sale directo por el mailer; si no hay email de
-        //   supervisor, queda en el log. Lleva escalares, así que se arma a mano.
         $this->app->bind(FleetDocumentExpiryNotificationDispatcher::class, function ($app): FleetDocumentExpiryNotificationDispatcher {
             $config = $app->make('config');
-            $email = $config->get('logistics-notifications.supervisor.email');
+            [$email] = $this->supervisorContacts($app);
             $mailer = $config->get('logistics-notifications.email.mailer');
 
             return new FleetDocumentExpiryNotificationDispatcher(
                 $app->make(LoggerInterface::class),
-                is_string($email) && trim($email) !== '' ? $email : null,
+                $email,
                 (string) $config->get('logistics-notifications.email.from_address', 'no-reply@dismac.test'),
                 (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
                 is_string($mailer) && $mailer !== '' ? $mailer : null,
             );
         });
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function supervisorContacts(mixed $app): array
+    {
+        $config = $app->make('config');
+        $email = $config->get('logistics-notifications.supervisor.email');
+        $phone = $config->get('logistics-notifications.supervisor.phone');
+
+        return [
+            is_string($email) && trim($email) !== '' ? $email : null,
+            is_string($phone) && trim($phone) !== '' ? $phone : null,
+        ];
+    }
+
+    private function buildRoutingSender(mixed $app): RoutingChannelSender
+    {
+        /** @var array<string, mixed> $config */
+        $config = $app['config']->get('logistics-notifications');
+        $pushImages = $app->make(PushImageResolver::class);
+
+        /** @var array{project_id: ?string, credentials: ?string, timeout: int} $fcmConfig */
+        $fcmConfig = [
+            'project_id' => $config['fcm']['project_id'] ?? null,
+            'credentials' => $config['fcm']['credentials'] ?? null,
+            'timeout' => (int) ($config['fcm']['timeout'] ?? 10),
+        ];
+        /** @var array{endpoint: string, bot_token: ?string, timeout: int} $telegramConfig */
+        $telegramConfig = [
+            'endpoint' => (string) ($config['telegram']['endpoint'] ?? 'https://api.telegram.org'),
+            'bot_token' => $config['telegram']['bot_token'] ?? null,
+            'timeout' => (int) ($config['telegram']['timeout'] ?? 5),
+        ];
+
+        return new RoutingChannelSender([
+            Channel::Fcm->value => new FcmChannelSender(
+                ['project_id' => $fcmConfig['project_id'], 'timeout' => $fcmConfig['timeout']],
+                new FcmAccessToken($fcmConfig),
+                $pushImages,
+            ),
+            Channel::Telegram->value => new TelegramChannelSender($telegramConfig, $pushImages),
+            Channel::Email->value => new EmailChannelSender(
+                is_string($config['email']['mailer'] ?? null) ? $config['email']['mailer'] : null,
+                (string) ($config['email']['from_address'] ?? 'no-reply@dismac.test'),
+                (string) ($config['email']['from_name'] ?? 'DisTrack'),
+                $app->make(ViewFactory::class),
+                $app->make(ProductImageResolver::class),
+            ),
+            Channel::Sms->value => new SmsChannelSender(
+                $app->make(SmsBudgetRepository::class),
+                $app->make(Clock::class),
+                [
+                    'url' => $config['sms']['url'] ?? null,
+                    'token' => $config['sms']['token'] ?? null,
+                    'username' => $config['sms']['username'] ?? null,
+                    'password' => $config['sms']['password'] ?? null,
+                    'sender' => (string) ($config['sms']['sender'] ?? 'Dismac'),
+                    'monthly_cap' => (int) ($config['sms']['monthly_cap'] ?? 0),
+                    'timeout' => (int) ($config['sms']['timeout'] ?? 5),
+                ],
+            ),
+        ]);
     }
 
     /**

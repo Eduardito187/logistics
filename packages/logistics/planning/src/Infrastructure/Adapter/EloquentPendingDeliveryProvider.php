@@ -165,6 +165,7 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
             windowEnd: $windowEnd,
             requirement: $requirements[$shipmentId] ?? null,
             loadEstimated: $load['estimated'] ?? true,
+            customerId: is_string($record->customer_id) ? $record->customer_id : null,
         );
     }
 
