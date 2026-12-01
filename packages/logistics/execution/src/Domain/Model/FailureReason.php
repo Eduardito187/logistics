@@ -7,6 +7,7 @@ namespace Logistics\Execution\Domain\Model;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\ValueObject\FailureReasonCode;
 use Logistics\Execution\Domain\ValueObject\FailureReasonId;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 
 /**
@@ -20,6 +21,9 @@ use Logistics\Shared\Domain\Aggregate\AggregateRoot;
  */
 final class FailureReason extends AggregateRoot
 {
+    /**
+     * @param list<FailureResolution> $allowedResolutions
+     */
     private function __construct(
         private readonly FailureReasonId $id,
         private readonly FailureReasonCode $code,
@@ -29,10 +33,14 @@ final class FailureReason extends AggregateRoot
         private bool $requiresNote,
         private ?string $noteLabel,
         private int $sortOrder,
+        private array $allowedResolutions = [],
+        private ?FailureResolution $defaultResolution = null,
     ) {}
 
     /**
      * Alta de un motivo nuevo. El code es inmutable; la etiqueta no puede ser vacía.
+     *
+     * @param list<FailureResolution> $allowedResolutions
      */
     public static function create(
         FailureReasonId $id,
@@ -43,6 +51,8 @@ final class FailureReason extends AggregateRoot
         bool $requiresNote = false,
         ?string $noteLabel = null,
         int $sortOrder = 0,
+        array $allowedResolutions = [],
+        ?FailureResolution $defaultResolution = null,
     ): self {
         return new self(
             $id,
@@ -53,11 +63,15 @@ final class FailureReason extends AggregateRoot
             $requiresNote,
             self::cleanNullable($noteLabel),
             $sortOrder,
+            $allowedResolutions,
+            $defaultResolution,
         );
     }
 
     /**
      * Reconstruye el agregado desde su forma persistida (sin validar invariantes de alta).
+     *
+     * @param list<FailureResolution> $allowedResolutions
      */
     public static function reconstitute(
         FailureReasonId $id,
@@ -68,8 +82,10 @@ final class FailureReason extends AggregateRoot
         bool $requiresNote,
         ?string $noteLabel,
         int $sortOrder,
+        array $allowedResolutions = [],
+        ?FailureResolution $defaultResolution = null,
     ): self {
-        return new self($id, $code, $label, $active, $requiresPhoto, $requiresNote, $noteLabel, $sortOrder);
+        return new self($id, $code, $label, $active, $requiresPhoto, $requiresNote, $noteLabel, $sortOrder, $allowedResolutions, $defaultResolution);
     }
 
     /**
@@ -104,6 +120,30 @@ final class FailureReason extends AggregateRoot
     public function reorder(int $sortOrder): void
     {
         $this->sortOrder = $sortOrder;
+    }
+
+    /**
+     * Configura las resoluciones permitidas y la resolución por defecto para este motivo.
+     *
+     * @param list<FailureResolution> $allowed
+     */
+    public function setResolutions(array $allowed, ?FailureResolution $default): void
+    {
+        $this->allowedResolutions = $allowed;
+        $this->defaultResolution = $default;
+    }
+
+    /**
+     * @return list<FailureResolution>
+     */
+    public function allowedResolutions(): array
+    {
+        return $this->allowedResolutions;
+    }
+
+    public function defaultResolution(): ?FailureResolution
+    {
+        return $this->defaultResolution;
     }
 
     public function id(): FailureReasonId

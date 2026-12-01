@@ -43,6 +43,10 @@ final class Order extends AggregateRoot
         private readonly FinancingPlan $financing,
         private bool $contractSigned,
         private bool $initialPaid,
+        // Referencia EXTERNA legible del pedido (el correlativo que manda el servicio/POS: numérico o
+        // alfanumérico). Es lo que ve el chofer/cliente y lo que viaja a shipments.order_reference; nunca el
+        // UUID. Opcional: si el servicio no la manda, el fulfillment cae al id de la orden (ver dispatcher).
+        private readonly ?string $reference = null,
     ) {}
 
     /**
@@ -59,12 +63,13 @@ final class Order extends AggregateRoot
         string $currency = 'BOB',
         ?string $cartId = null,
         FinancingPlan $financing = FinancingPlan::Cash,
+        ?string $reference = null,
     ): self {
         if ($lines === []) {
             throw OrdersException::because('No se puede crear una orden sin líneas.');
         }
 
-        $order = new self($id, $customerId, OrderStatus::Pending, $currency, $shipTo, $lines, false, $financing, false, false);
+        $order = new self($id, $customerId, OrderStatus::Pending, $currency, $shipTo, $lines, false, $financing, false, false, self::cleanReference($reference));
         $order->recordEvent(new OrderPlaced(
             $id->toString(),
             $customerId?->value,
@@ -93,8 +98,9 @@ final class Order extends AggregateRoot
         FinancingPlan $financing = FinancingPlan::Cash,
         bool $contractSigned = false,
         bool $initialPaid = false,
+        ?string $reference = null,
     ): self {
-        return new self($id, $customerId, $status, $currency, $shipTo, $lines, $shipmentRequested, $financing, $contractSigned, $initialPaid);
+        return new self($id, $customerId, $status, $currency, $shipTo, $lines, $shipmentRequested, $financing, $contractSigned, $initialPaid, self::cleanReference($reference));
     }
 
     /**
@@ -253,6 +259,15 @@ final class Order extends AggregateRoot
         return $this->id;
     }
 
+    /**
+     * Referencia externa legible del pedido (correlativo del servicio), o null si no se informó. Es lo que
+     * debe mostrarse y propagarse al envío; el UUID nunca se expone al usuario.
+     */
+    public function reference(): ?string
+    {
+        return $this->reference;
+    }
+
     public function customerId(): ?Uuid
     {
         return $this->customerId;
@@ -299,5 +314,20 @@ final class Order extends AggregateRoot
     public function initialPaid(): bool
     {
         return $this->initialPaid;
+    }
+
+    /**
+     * Normaliza la referencia externa: recorta y convierte el vacío en null. No impone formato (el servicio
+     * manda el correlativo tal cual: numérico o alfanumérico), solo descarta espacios y cadenas vacías.
+     */
+    private static function cleanReference(?string $reference): ?string
+    {
+        if ($reference === null) {
+            return null;
+        }
+
+        $trimmed = trim($reference);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 }

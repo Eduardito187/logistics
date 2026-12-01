@@ -37,6 +37,7 @@ final readonly class ShipmentView
         public ?string $deliveryWindowEnd,
         public ?string $destinationNodeId,
         public array $lines,
+        public ?string $customerId = null,
         // Avance operativo (camión, preparado, cargado, entregado, etiquetas): enriquecimiento del lado de
         // lectura que agrega el listado de la app. Null = no enriquecido (no se serializa).
         public ?ShipmentProgressView $progress = null,
@@ -110,6 +111,7 @@ final readonly class ShipmentView
             $this->deliveryWindowEnd,
             $this->destinationNodeId,
             $this->lines,
+            $this->customerId,
             $progress,
             $deliveryMode,
             $origin,
@@ -159,6 +161,7 @@ final readonly class ShipmentView
             $deliverySlot?->windowEnd,
             $shipment->destinationNodeId(),
             $lines,
+            $shipment->customerId(),
         );
     }
 
@@ -197,6 +200,7 @@ final readonly class ShipmentView
         ?string $deliveryWindowEnd,
         ?string $destinationNodeId,
         array $lines,
+        ?string $customerId = null,
     ): self {
         // lat/lng van juntos: sin el par completo no hay coordenada.
         if ($lat === null || $lng === null) {
@@ -233,6 +237,7 @@ final readonly class ShipmentView
             $deliveryWindowEnd,
             $destinationNodeId,
             $lines,
+            $customerId,
         );
     }
 
@@ -256,6 +261,7 @@ final readonly class ShipmentView
             'source' => $this->source,
             'external_id' => $this->externalId,
             'customer_name' => $this->customerName,
+            'customer_id' => $this->customerId,
             'customer_document_id' => $this->customerDocumentId,
             'customer_phone' => $this->customerPhone,
             'customer_email' => $this->customerEmail,

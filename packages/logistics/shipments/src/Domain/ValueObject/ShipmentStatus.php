@@ -23,7 +23,10 @@ enum ShipmentStatus: string
     /** En ruta / en preparación o carga. */
     case InExecution = 'IN_EXECUTION';
 
-    /** Entregado al cliente con prueba de entrega. */
+    /** Entrega parcial: se entregaron algunos bultos, quedan pendientes para re-entrega. */
+    case PartiallyDelivered = 'PARTIALLY_DELIVERED';
+
+    /** Entregado al cliente con prueba de entrega (todos los bultos). */
     case Delivered = 'DELIVERED';
 
     /** Intento de entrega fallido (ausente, rechazo, dirección incorrecta…). */
@@ -53,7 +56,8 @@ enum ShipmentStatus: string
             self::Received => 0,
             self::Planned => 1,
             self::InExecution => 2,
-            self::Delivered => 3,
+            self::PartiallyDelivered => 3,
+            self::Delivered => 4,
             self::Failed, self::Cancelled => null,
         };
     }
@@ -64,6 +68,6 @@ enum ShipmentStatus: string
      */
     public function isClosed(): bool
     {
-        return $this === self::Delivered || $this === self::Failed || $this === self::Cancelled;
+        return in_array($this, [self::Delivered, self::Failed, self::Cancelled], true);
     }
 }

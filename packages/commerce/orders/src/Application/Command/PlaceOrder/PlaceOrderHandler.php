@@ -49,6 +49,7 @@ final readonly class PlaceOrderHandler implements CommandHandler
             $command->currency,
             $command->cartId,
             FinancingPlan::fromLoose($command->financing),
+            $command->reference,
         );
 
         $this->orders->save($order);

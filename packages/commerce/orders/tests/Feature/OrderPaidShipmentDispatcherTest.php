@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Commerce\Orders\Domain\Contract\OrderRepository;
 use Commerce\Orders\Domain\Model\Order;
+use Commerce\Orders\Domain\ValueObject\FinancingPlan;
 use Commerce\Orders\Domain\ValueObject\OrderId;
 use Commerce\Orders\Domain\ValueObject\OrderLine;
 use Commerce\Orders\Domain\ValueObject\OrderStatus;
@@ -142,4 +143,39 @@ it('una orden de un solo destino produce un único envío con external_id = orde
         ->and($received[0]->destinationNodeId)->toBeNull()
         ->and($received[0]->orderReference)->toBe($orderId)
         ->and($received[0]->lines)->toHaveCount(2);
+});
+
+it('propaga la referencia externa legible del pedido como orderReference, nunca el UUID', function (): void {
+    $nodeId = Uuid::generate()->value;
+    $order = Order::place(
+        OrderId::generate(),
+        null,
+        ShippingAddress::of('Caro Cliente', 'Calle Hogar 1'),
+        [
+            OrderLine::of('SKU-HOME', 'Sofá', 450000, 1),              // a domicilio
+            OrderLine::of('SKU-PICK', 'Taladro', 120000, 2, $nodeId),   // retiro en nodo
+        ],
+        'BOB',
+        null,
+        FinancingPlan::Cash,
+        '100000452', // correlativo externo que manda el servicio (numérico o alfanumérico)
+    );
+    $orderId = $order->id()->toString();
+
+    $bus = capturingBus();
+    (new OrderPaidShipmentDispatcher(repoReturning($order), $bus))->dispatch(orderPaidMessage($orderId));
+
+    $received = array_values(array_filter($bus->dispatched, static fn (Command $c): bool => $c instanceof ReceiveShipment));
+    expect($received)->toHaveCount(2);
+
+    // Ambos hermanos de la orden llevan la MISMA referencia legible; el external_id (idempotencia) sigue
+    // derivando del id interno.
+    foreach ($received as $cmd) {
+        assert($cmd instanceof ReceiveShipment);
+        expect($cmd->orderReference)->toBe('100000452')
+            ->and($cmd->orderReference)->not->toBe($orderId);
+    }
+
+    $home = array_values(array_filter($received, static fn (ReceiveShipment $c): bool => $c->destinationNodeId === null));
+    expect($home[0]->externalId)->toBe($orderId);
 });

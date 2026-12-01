@@ -45,6 +45,8 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
         'execution.shipment_loaded' => MessageType::Loaded,
         'execution.shipment_delivered' => MessageType::Delivered,
         'execution.delivery_failed' => MessageType::Failed,
+        'shipments.shipment_rescheduled' => MessageType::Rescheduled,
+        'execution.route_stop_skipped' => MessageType::DeliverySkipped,
         'tracking.status_changed' => MessageType::EnRoute,
     ];
 

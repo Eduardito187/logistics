@@ -20,5 +20,8 @@ final readonly class UpdateFailureReason implements Command
         public ?bool $requiresNote = null,
         public ?string $noteLabel = null,
         public ?int $sortOrder = null,
+        /** @var list<string>|null */
+        public ?array $allowedResolutions = null,
+        public ?string $defaultResolution = null,
     ) {}
 }

@@ -50,11 +50,17 @@ final readonly class OrderPaidShipmentDispatcher implements MessageDispatcher
 
         $shipTo = $order->shipTo();
         $orderId = $order->id()->toString();
+        // Referencia LEGIBLE del pedido para el envío (lo que verán chofer/cliente): el correlativo externo
+        // que mandó el servicio. Si la orden no trae uno (flujo viejo/sin servicio), cae al id interno, que es
+        // el comportamiento histórico. NUNCA se usa el UUID cuando hay una referencia legible disponible.
+        $orderReference = $order->reference() ?? $orderId;
 
         // Multishipping: una orden puede repartirse a varios destinos (unas líneas a domicilio, otras a
         // retiro en tienda/CD). Se agrupan las líneas por destino y nace UN envío por grupo, todos bajo la
         // misma orden (orderReference). Si todas las líneas van al mismo destino (caso normal), es un solo
         // envío con externalId = orderId: comportamiento idéntico al anterior.
+        $customerId = $order->customerId()?->value;
+
         foreach ($this->groupLinesByDestination($order) as $group) {
             $this->commandBus->dispatch(new ReceiveShipment(
                 source: self::SHIPMENT_SOURCE,
@@ -66,7 +72,8 @@ final readonly class OrderPaidShipmentDispatcher implements MessageDispatcher
                 customerPhone: $shipTo->phone,
                 customerEmail: $shipTo->email,
                 destinationNodeId: $group['destinationNodeId'],
-                orderReference: $orderId,
+                orderReference: $orderReference,
+                customerId: $customerId,
             ));
         }
 

@@ -18,6 +18,8 @@ use Logistics\FleetOps\Infrastructure\Outbox\CloseDepartureOnRouteClosed;
 use Logistics\FleetOps\Infrastructure\Outbox\OpenDepartureOnRouteStarted;
 use Logistics\Inventory\Infrastructure\Dispatch\GoodsReceivedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\ReturnRestockDispatcher;
+use Logistics\Labels\Infrastructure\Outbox\EmitLabelsOnRouteStopAttached;
+use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
@@ -171,7 +173,9 @@ return [
         'execution.shipment_loaded' => FanOutMessageDispatcher::class,
         'execution.shipment_departed' => FanOutMessageDispatcher::class,
         'execution.shipment_delivered' => FanOutMessageDispatcher::class,
+        'execution.shipment_partially_delivered' => FanOutMessageDispatcher::class,
         'execution.delivery_failed' => FanOutMessageDispatcher::class,
+        'execution.delivery_failure_resolved' => FanOutMessageDispatcher::class,
         'shipments.shipment_received' => FanOutMessageDispatcher::class,
         'shipments.shipment_rescheduled' => FanOutMessageDispatcher::class,
 
@@ -191,6 +195,10 @@ return [
         // refleja la llegada a la tienda (nombre exacto gana al prefijo 'execution.').
         'execution.shipment_dropped_at_store' => FanOutMessageDispatcher::class,
         'execution.driver_route_assembled' => FanOutMessageDispatcher::class,
+        // Saltos y reorden de paradas en la ruta del chofer: ABANICO — notificación al cliente + seguimiento.
+        'execution.route_stop_skipped' => FanOutMessageDispatcher::class,
+        'execution.route_stop_unskipped' => FanOutMessageDispatcher::class,
+        'execution.route_stops_reordered' => FanOutMessageDispatcher::class,
         // Asignar vehículo abre la entrega = preparar: solo avanza el estado del envío a IN_EXECUTION (un
         // reactor; no necesita abanico ni notificación). El nombre exacto gana al prefijo 'execution.'.
         'execution.delivery_opened' => ShipmentStatusProgressionDispatcher::class,
@@ -319,6 +327,8 @@ return [
         'execution.shipment_departed' => [
             DomainEventNotificationDispatcher::class,
             ProjectExecutionTracking::class,
+            // Red de seguridad: si el envío sale sin etiqueta emitida, avisa al supervisor (no bloquea).
+            AlertSupervisorOnDispatchWithoutLabels::class,
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],
@@ -328,6 +338,12 @@ return [
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],
+        // Entrega parcial: mismos reactores que la entrega total (notificación, tracking, estado del envío).
+        'execution.shipment_partially_delivered' => [
+            DomainEventNotificationDispatcher::class,
+            ProjectExecutionTracking::class,
+            ShipmentStatusProgressionDispatcher::class,
+        ],
         'execution.delivery_failed' => [
             DomainEventNotificationDispatcher::class,
             ProjectExecutionTracking::class,
@@ -335,6 +351,10 @@ return [
             DeliveryFailedCompensationReactor::class,
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
+        ],
+        'execution.delivery_failure_resolved' => [
+            DomainEventNotificationDispatcher::class,
+            ProjectExecutionTracking::class,
         ],
 
         // Preparación / asignación a camión / ruta armada: aviso (si aplica) + avance del estado del envío.
@@ -348,6 +368,9 @@ return [
             DomainEventNotificationDispatcher::class,
             // Seguimiento: ubica cada envío en la ruta real y cuenta sus paradas pendientes por delante.
             SyncRouteStopsOnRouteChange::class,
+            // Etiquetas: al entrar a una ruta el pedido queda autorizado → se emiten sus etiquetas solo
+            // (idempotente/parcial). Cierra el hueco de llegar a la entrega sin etiqueta (chofer sin impresora).
+            EmitLabelsOnRouteStopAttached::class,
             ShipmentStatusProgressionDispatcher::class,
         ],
         'execution.route_stop_detached' => [
@@ -372,6 +395,18 @@ return [
             DomainEventNotificationDispatcher::class,
             SyncRouteStopsOnRouteChange::class,
             ShipmentStatusProgressionDispatcher::class,
+        ],
+        // Salto de parada (el chofer salta una parada): aviso al cliente de demora.
+        'execution.route_stop_skipped' => [
+            DomainEventNotificationDispatcher::class,
+        ],
+        // Retomar parada saltada: aviso al cliente de que el chofer va en camino.
+        'execution.route_stop_unskipped' => [
+            DomainEventNotificationDispatcher::class,
+        ],
+        // Reorden de paradas: solo notificación interna (el cliente no ve el orden exacto).
+        'execution.route_stops_reordered' => [
+            DomainEventNotificationDispatcher::class,
         ],
 
         // Plan publicado (encadenamiento automático Fase 3.3): flota ARRASTRA la tripulación del día (chofer

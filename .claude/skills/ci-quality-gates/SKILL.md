@@ -392,6 +392,20 @@ ejecución → 755→644 falsos). Verificar: `git ls-files --eol <archivo>`.
   mano** (el lock trae ref/dist + content-hash; cambiar la versión a mano rompe el checksum de `composer install`).
   Si el constraint del composer.json ya permite la versión parcheada (p. ej. `^13.17` admite 13.40), NO se toca
   composer.json, solo se regenera el lock con composer. Verificar con `composer audit --locked`.
+- **`nullsafe.neverNull` — "Using nullsafe property access `?->x` on left side of ?? is unnecessary. Use -> instead"
+  (2026-11-17).** En `$obj?->prop ?? $default`, el `??` ya usa semántica `isset` y suprime el acceso a propiedad
+  sobre null (`null->prop ?? 0` devuelve 0 sin error). Con una propiedad NO-nullable, el `?->` es redundante ahí.
+  Fix: quitar solo el `?->` del lado IZQUIERDO de `??` → `$obj->prop ?? $default`. OJO: NO toca el `?->` del lado
+  DERECHO (`$a ?? $obj?->prop` es válido) ni los `?->` que no terminan en `??`. Casos: `RecordCarrierHandoffHandler`,
+  `RecordStoreDropHandler` (`$leg?->seq ?? 0` → `$leg->seq ?? 0`).
+- **`property.notFound` "Access to an undefined property object::$x" sobre filas del query builder (2026-11-17).**
+  Un método que devuelve `$this->connection->table(...)->get([...])->all()` tipado `@return list<object>` hace que
+  `->seq`, `->from_node_id`, etc. fallen (object no declara props). Fix: tipar `@return list<\stdClass>` (acceso a
+  props de `stdClass` exento, mismo criterio que `?->first()`). Caso: `DbShipmentItineraryReader::legs()`.
+- **`arrayValues.list` "Parameter #1 $array (list) of array_values is already a list" (2026-11-17).** PHPStan ya
+  infiere `list` (p. ej. tras `usort`, que reindexa, o un `@param list<...>`): el `array_values()` no hace nada.
+  Fix: devolver el valor directo (`return $legs;`). NO aplica cuando viene de `Collection->all()` (ahí las claves
+  no son `list` garantizado y `array_values` es legítimo). Caso: `ShipmentItinerary::sortedUnique()`.
 
 ## Gotchas de warnings de `composer dump-autoload` / git (no fallan el gate pero el dueño los quiere en cero)
 - **PSR-4 "does not comply" por clases helper co-ubicadas en archivos de test** (fakes/stubs/excepciones

@@ -23,6 +23,7 @@ use Logistics\Labels\Application\Contract\DispatchAuthorizationReader;
 use Logistics\Labels\Application\Contract\DispatchLinesReader;
 use Logistics\Labels\Application\Contract\LabelEnricher;
 use Logistics\Labels\Application\Contract\LabelUnitResolver;
+use Logistics\Labels\Application\Contract\MissingLabelOrdersReader;
 use Logistics\Labels\Application\Contract\OrderLabelEmissionPlanReader;
 use Logistics\Labels\Application\Contract\OriginResolver;
 use Logistics\Labels\Application\Contract\PrinterReader;
@@ -54,6 +55,7 @@ use Logistics\Labels\Infrastructure\Crypto\SodiumLabelVerifier;
 use Logistics\Labels\Infrastructure\Persistence\Eloquent\EloquentEmittedLabelRepository;
 use Logistics\Labels\Infrastructure\Persistence\Eloquent\EloquentPrinterRepository;
 use Logistics\Labels\Infrastructure\ReadModel\DbDispatchAuthorizationReader;
+use Logistics\Labels\Infrastructure\ReadModel\DbMissingLabelOrdersReader;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentDispatchLinesReader;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentLabelEnricher;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentLabelUnitResolver;
@@ -62,6 +64,7 @@ use Logistics\Labels\Infrastructure\ReadModel\EloquentPrinterReader;
 use Logistics\Labels\Infrastructure\Settings\SettingsLabelSizePolicyProvider;
 use Logistics\Labels\Infrastructure\Settings\SettingsLabelSymbologyProvider;
 use Logistics\Labels\Infrastructure\Zpl\ZplLabelRenderer;
+use Logistics\Labels\Presentation\Console\EmitMissingLabelsCommand;
 use Logistics\Labels\Presentation\Console\ExportPublicKeysCommand;
 use Logistics\Labels\Presentation\Console\GenerateSigningKeyCommand;
 use Logistics\Labels\Presentation\Filament\Configuration\LabelFormatSection;
@@ -165,6 +168,7 @@ final class LabelsServiceProvider extends ServiceProvider
         $this->app->bind(LabelEnricher::class, EloquentLabelEnricher::class);
         // Autorización de despacho: plan publicado O asignación directa del camión (entrega/parada en ruta).
         $this->app->bind(DispatchAuthorizationReader::class, DbDispatchAuthorizationReader::class);
+        $this->app->bind(MissingLabelOrdersReader::class, DbMissingLabelOrdersReader::class);
         $this->app->bind(DispatchLinesReader::class, EloquentDispatchLinesReader::class);
         // Plan de emisión por orden (body vacío) y resolución del CD de origen del QR.
         $this->app->bind(OrderLabelEmissionPlanReader::class, EloquentDispatchLinesReader::class);
@@ -219,6 +223,7 @@ final class LabelsServiceProvider extends ServiceProvider
             $this->commands([
                 GenerateSigningKeyCommand::class,
                 ExportPublicKeysCommand::class,
+                EmitMissingLabelsCommand::class,
             ]);
         }
     }

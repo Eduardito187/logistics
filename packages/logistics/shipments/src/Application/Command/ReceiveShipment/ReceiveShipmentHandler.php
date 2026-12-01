@@ -130,6 +130,7 @@ final class ReceiveShipmentHandler implements CommandHandler
             $ownership,
             $command->orderReference,
             $originNodeId,
+            $command->customerId,
         );
 
         $this->shipments->save($shipment);

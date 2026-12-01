@@ -33,6 +33,10 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
  * @property string|null       $delivery_confirmation_key
  * @property list<string>|null $pod_photo_paths
  * @property list<string>|null $pod_evidence_ids
+ * @property list<string>|null $delivered_unit_ids
+ * @property string|null       $failure_resolution
+ * @property string|null       $failure_resolved_by
+ * @property string|null       $failure_resolution_target_date
  */
 final class DeliveryRecord extends Model
 {
@@ -56,6 +60,7 @@ final class DeliveryRecord extends Model
         'pod_photo_paths' => 'array',
         'pod_evidence_ids' => 'array',
         'store_drop_missing_units' => 'array',
+        'delivered_unit_ids' => 'array',
     ];
 
     /**

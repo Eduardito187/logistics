@@ -34,6 +34,8 @@ use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
  * @property string|null                                   $unfit_reason
  * @property string|null                                   $unfit_inspection_id
  * @property list<string>|null                             $unfit_items
+ * @property string|null                                   $dedicated_customer_id
+ * @property string|null                                   $dedicated_customer_name
  * @property-read NodeRecord|null                          $homeBaseNode
  */
 final class VehicleModel extends Model

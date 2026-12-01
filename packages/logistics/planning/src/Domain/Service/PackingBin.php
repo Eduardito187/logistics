@@ -38,6 +38,7 @@ final class PackingBin
         private readonly float $usableM3,
         private readonly VehicleRouteProfile $profile,
         private readonly VehicleCompatibility $compatibility,
+        private readonly ?string $dedicatedCustomerId = null,
     ) {}
 
     /**
@@ -60,6 +61,10 @@ final class PackingBin
             return false;
         }
         if ($slotKey !== null && $this->bound && $this->boundSlotKey !== $slotKey) {
+            return false;
+        }
+        // Vehículo dedicado (OLA 1.2, D6): un camión dedicado solo acepta envíos de su cliente.
+        if (!$this->customerFits($candidate->customerId)) {
             return false;
         }
 
@@ -119,6 +124,19 @@ final class PackingBin
     /**
      * El departamento del pedido calza con el estado del bin.
      */
+    /**
+     * Restricción de dedicación a cliente: un camión dedicado solo acepta envíos de ese cliente; un
+     * camión sin dedicación acepta cualquier envío (incluidos los sin customerId).
+     */
+    private function customerFits(?string $candidateCustomerId): bool
+    {
+        if ($this->dedicatedCustomerId === null) {
+            return true;
+        }
+
+        return $this->dedicatedCustomerId === $candidateCustomerId;
+    }
+
     private function departmentFits(?string $candidateDepartmentId): bool
     {
         if ($this->bound) {

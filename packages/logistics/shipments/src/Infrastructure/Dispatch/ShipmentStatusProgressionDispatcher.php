@@ -26,8 +26,9 @@ use Throwable;
  *  - execution.shipment_prepared      → IN_EXECUTION
  *  - execution.shipment_loaded        → IN_EXECUTION
  *  - execution.shipment_departed      → IN_EXECUTION
- *  - execution.delivery_failed        → IN_EXECUTION (como mínimo; la reprogramación/anulación decide después)
- *  - execution.shipment_delivered     → DELIVERED
+ *  - execution.delivery_failed                → IN_EXECUTION (como mínimo; la reprogramación/anulación decide después)
+ *  - execution.shipment_partially_delivered  → PARTIALLY_DELIVERED
+ *  - execution.shipment_delivered            → DELIVERED
  *
  * Por qué PLANNED solo al PUBLICAR (y no al proponer): el auto-planificador re-arma los planes PROPUESTOS
  * del día con los envíos RECEIVED; si una propuesta ya los marcara PLANNED, una segunda corrida los dejaría
@@ -60,6 +61,7 @@ final readonly class ShipmentStatusProgressionDispatcher implements MessageDispa
         'execution.shipment_loaded' => ShipmentStatus::InExecution,
         'execution.shipment_departed' => ShipmentStatus::InExecution,
         'execution.delivery_failed' => ShipmentStatus::InExecution,
+        'execution.shipment_partially_delivered' => ShipmentStatus::PartiallyDelivered,
         'execution.shipment_delivered' => ShipmentStatus::Delivered,
     ];
 
