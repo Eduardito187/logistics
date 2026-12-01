@@ -175,7 +175,7 @@ it('allows vehicle reassignment from PartiallyDelivered', function (): void {
     );
     $d->releaseEvents();
 
-    $d->reassignVehicle('VEH-NEW', 'admin-01', 'ruta cambiada');
+    $d->reassignVehicle('VEH-NEW', new DateTimeImmutable(PARTIAL_TEST_AT));
 
     expect($d->vehicleId())->toBe('VEH-NEW');
 });

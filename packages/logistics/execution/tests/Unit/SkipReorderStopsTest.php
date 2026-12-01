@@ -21,14 +21,14 @@ function makeRoute(int $stopCount = 3): VehicleRoute
     $stops = [];
     for ($i = 1; $i <= $stopCount; $i++) {
         $stops[] = RouteStop::plan(
-            RouteStopId::random(),
+            RouteStopId::generate(),
             "shipment-{$i}",
             $i,
         );
     }
 
     return VehicleRoute::assemble(
-        RouteId::random(),
+        RouteId::generate(),
         'vehicle-1',
         RouteDate::fromString('2026-12-01'),
         $stops,

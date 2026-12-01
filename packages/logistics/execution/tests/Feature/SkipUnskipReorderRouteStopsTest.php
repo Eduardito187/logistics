@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\Role;
 use App\Http\Middleware\EnsureDeviceToken;
 use App\Http\Middleware\EnsureVehicleCrew;
 use App\Http\Middleware\IdempotentRequests;
@@ -27,7 +28,10 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  */
 beforeEach(function (): void {
     $this->withoutMiddleware([EnsureDeviceToken::class, IdempotentRequests::class, EnsureVehicleCrew::class]);
-    $this->actingAs(User::factory()->create(), 'sanctum');
+    // Los endpoints skip/unskip exigen `role:chofer,supervisor,admin`: el usuario del test es chofer.
+    $user = User::factory()->create();
+    $user->assignRole(Role::Chofer);
+    $this->actingAs($user, 'sanctum');
 })->skip(
     env('DB_CONNECTION') !== 'pgsql',
     'Requiere PostgreSQL (base logistics_test). Correr dentro de los containers.',

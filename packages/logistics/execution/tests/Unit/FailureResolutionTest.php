@@ -17,11 +17,11 @@ use Logistics\Shared\Domain\ValueObject\FulfillmentMode;
 function failedDelivery(string $shipmentId = 'ship-1'): Delivery
 {
     $delivery = Delivery::open(
-        DeliveryId::random(),
+        DeliveryId::generate(),
         $shipmentId,
         'vehicle-1',
-        new DateTimeImmutable,
         FulfillmentMode::Owned,
+        new DateTimeImmutable,
     );
 
     $delivery->recordFailed(
@@ -115,11 +115,11 @@ test('changing resolution throws', function (): void {
 
 test('resolve on non-failed delivery throws', function (): void {
     $delivery = Delivery::open(
-        DeliveryId::random(),
+        DeliveryId::generate(),
         'ship-2',
         'vehicle-1',
-        new DateTimeImmutable,
         FulfillmentMode::Owned,
+        new DateTimeImmutable,
     );
 
     $delivery->resolveFailure(FailureResolution::RetryToday, null, null, new DateTimeImmutable);
