@@ -231,6 +231,14 @@ docker compose exec -T app ./vendor/bin/pest                                 # e
 ```
 No pipear `pest` a `tail -N` en background: trunca el resumen "Tests: N passed". Confiar en exit 0 + cero FAIL.
 
+**En auto-mode, `pest` lo DENIEGA el clasificador como destructivo** (RefreshDatabase = `migrate:fresh`), ver
+[[pest-blocked-by-automode-classifier]]. Los demás gates (composer/pint/phpstan/`migrate --database=pgsql_direct`/
+`psql`) SÍ pasan. Si el clasificador bloquea pest: dejar todo verde en estático, reportar y pedir regla de
+permiso de Bash o que el dueño lo corra. **Boot-loop al levantar el stack con el lock desfasado** (package nuevo
+referenciado en `providers.php` pero no en `composer.lock`): el `app` reinicia en loop y mata el `composer exec`
+→ correr composer en container aislado `docker compose run --rm --no-deps -T --entrypoint composer app update
+"logistics/*" --with-all-dependencies`, luego `docker compose restart app`. Ver [[new-package-composer-lock]].
+
 **La suite NUNCA debe pegarle a un host externo.** Si agregás un default de config que es un host externo
 (`MAP_TILE_URL`, `OSRM_HOST`…), forzalo a un valor seguro en `phpunit.xml` con `<server>` **Y** `<env>`
 `force="true"` (porque `env()` lee $_SERVER antes que $_ENV): p. ej. `OSRM_HOST=""` apaga OSRM → respaldo recto,
@@ -376,6 +384,27 @@ ejecución → 755→644 falsos). Verificar: `git ls-files --eol <archivo>`.
 - `DB::table()->first()` → tipar el método como `?\stdClass` (acceso a props de stdClass exento). NO
   `@return object{...}` (error return.type) ni `@var` temporal (dispara "immediate return" de Sonar).
 - `bindec()`/binario → castear `(int)`.
+- **Batch de patrones de las olas 0-6 (2026-12-02), todos mecánicos:**
+  - **`getEloquentQuery()` de un Filament Resource con `->where('col', ...)`**: `parent::getEloquentQuery()`
+    devuelve `Builder<Model>` genérico → doble error (return.type + "'col' given" en where). Fix: narrowear
+    `/** @var Builder<XRecord> $q */ $q = parent::getEloquentQuery(); return $q->where('col', ...);`.
+  - **`getTitle(): string` de una Page Filament que cae a `parent::getTitle()`** (devuelve `Htmlable|string`):
+    NO `(string) parent::getTitle()` ("Cannot cast Htmlable to string"). Fix: `$t = parent::getTitle();
+    return $t instanceof Htmlable ? $t->toHtml() : $t;` (import `Illuminate\Contracts\Support\Htmlable`).
+  - **`new $classString($x)` con `$classString` LITERAL conocida tras `class_exists`**: PHPStan infiere el tipo
+    concreto → un `instanceof Query` posterior es "always true". Quitar el instanceof redundante (el runtime ya
+    está protegido por el `class_exists`).
+  - **`$x?->prop ?? []` marcado "nullsafe innecesario en lado izq de ??"** (rule `nullsafe.neverNull`, falso
+    positivo sobre property + `??`; el method-call `$x?->m() ?? []` NO lo dispara): reescribir con check
+    explícito `$x !== null ? $x->prop : []`. No cambiar `?->` por `->` a ciegas: si el objeto es nullable en
+    runtime, `->` crasha.
+  - **`array_values($x)` sobre algo que YA es `list<>`** (p. ej. tras `usort` de un array construido con `[]=`):
+    "call has no effect" → quitar `array_values`.
+  - **`MAP[$key] ?? 'default'` donde `$key` quedó acotado por una guarda previa a una clave que el mapa SIEMPRE
+    tiene** (ej. `if ($type !== 'repair') return;` + `const MAP = ['repair' => ...]`): "offset always exists" →
+    quitar el `?? 'default'`.
+  - **Extender un contrato de dominio** (método nuevo en una interfaz) deja incompletos los `new class implements
+    X` de tests → fatal en runtime que PHPStan NO atrapa. Ver [[new-package-composer-lock]] (sección stubs).
 - **Método de repositorio cuyo resultado cambia entre llamadas con el MISMO argumento → `@phpstan-impure`
   (2026-11-13).** PHPStan 8 asume que una función pura con los mismos args devuelve lo mismo, así que
   "narrowea" tras un `if ($repo->findByX(...) === null)` y luego marca "always null"/"always true" en una

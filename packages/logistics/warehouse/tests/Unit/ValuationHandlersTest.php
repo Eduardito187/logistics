@@ -127,7 +127,7 @@ function valuationReentryRepo(array $pending = [], bool $exists = false): Valued
  */
 function serviceResolvedMessage(string $aggregateId, string $type, ?array $restock): OutboxMessage
 {
-    $event = new class($aggregateId, $type, $restock) extends BaseDomainEvent
+    $event = new readonly class($aggregateId, $type, $restock) extends BaseDomainEvent
     {
         /** @param array<string, mixed>|null $restock */
         public function __construct(string $aggregateId, private string $type, private ?array $restock)
