@@ -302,12 +302,20 @@ final class AdminPanelProvider extends PanelProvider
                 for: 'Logistics\Inventory\Presentation\Filament',
             )
             ->discoverResources(
+                in: base_path('packages/logistics/warehouse/src/Presentation/Filament'),
+                for: 'Logistics\Warehouse\Presentation\Filament',
+            )
+            ->discoverResources(
                 in: base_path('packages/logistics/settlement/src/Presentation/Filament'),
                 for: 'Logistics\Settlement\Presentation\Filament',
             )
             ->discoverResources(
                 in: base_path('packages/logistics/returns/src/Presentation/Filament'),
                 for: 'Logistics\Returns\Presentation\Filament',
+            )
+            ->discoverResources(
+                in: base_path('packages/logistics/service/src/Presentation/Filament'),
+                for: 'Logistics\Service\Presentation\Filament',
             )
             // Comercio (ADR 018): Resources del frente comercial bajo packages/commerce/<ctx>.
             ->discoverResources(
@@ -317,6 +325,10 @@ final class AdminPanelProvider extends PanelProvider
             ->discoverResources(
                 in: base_path('packages/commerce/orders/src/Presentation/Filament'),
                 for: 'Commerce\Orders\Presentation\Filament',
+            )
+            ->discoverResources(
+                in: base_path('packages/commerce/accounts/src/Presentation/Filament'),
+                for: 'Commerce\Accounts\Presentation\Filament',
             )
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')
             ->pages([

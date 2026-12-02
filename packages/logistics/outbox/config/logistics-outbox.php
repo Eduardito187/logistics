@@ -35,6 +35,7 @@ use Logistics\Promise\Infrastructure\Dispatch\OrderPaidCupoConfirmDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\OrderCancelledFulfillmentDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\ShipmentStatusProgressionDispatcher;
 use Logistics\Shipments\Infrastructure\Outbox\BuildItineraryOnShipmentReceived;
+use Logistics\Shipments\Infrastructure\Outbox\CloseFinalLegOnCarrierDelivery;
 use Logistics\Shipments\Infrastructure\Outbox\CloseLegOnShipmentLegClosed;
 use Logistics\Telemetry\Infrastructure\Outbox\BindTripToRouteOnRouteStarted;
 use Logistics\Telemetry\Infrastructure\Outbox\BroadcastFleetRemovedOnVehicleRetired;
@@ -42,6 +43,9 @@ use Logistics\Telemetry\Infrastructure\Outbox\RefreshRerouteOnDeviation;
 use Logistics\Tracking\Infrastructure\Outbox\AtStoreOnStoreDrop;
 use Logistics\Tracking\Infrastructure\Outbox\BindShipmentOnReceived;
 use Logistics\Tracking\Infrastructure\Outbox\CancelOnOrderCancelled;
+use Logistics\Tracking\Infrastructure\Outbox\CoordinateArrivalOnCarrierTripArrived;
+use Logistics\Tracking\Infrastructure\Outbox\DeliverShipmentOnCarrierDelivery;
+use Logistics\Tracking\Infrastructure\Outbox\DeliverShipmentOnCustomerPickup;
 use Logistics\Tracking\Infrastructure\Outbox\HandToCarrierOnCarrierTripStarted;
 use Logistics\Tracking\Infrastructure\Outbox\HandToCarrierOnShipmentHandoff;
 use Logistics\Tracking\Infrastructure\Outbox\InProgressOnLabelsEmitted;
@@ -52,6 +56,7 @@ use Logistics\Tracking\Infrastructure\Outbox\RescheduledOnReschedule;
 use Logistics\Tracking\Infrastructure\Outbox\ReturnedOnReturnInitiated;
 use Logistics\Tracking\Infrastructure\Outbox\SyncRouteStopsOnRouteChange;
 use Logistics\Tracking\Infrastructure\Outbox\TruckPositionOnVehicleReport;
+use Logistics\Warehouse\Infrastructure\Outbox\RecordValuedReentryOnServiceResolved;
 
 // Configuración del Transactional Outbox (ADR 002). Valores afinables por entorno vía .env.
 return [
@@ -178,6 +183,9 @@ return [
         'execution.delivery_failure_resolved' => FanOutMessageDispatcher::class,
         'shipments.shipment_received' => FanOutMessageDispatcher::class,
         'shipments.shipment_rescheduled' => FanOutMessageDispatcher::class,
+        // Cliente retira con su propio vehículo (OLA 4.2): aviso al cliente + el seguimiento cierra el
+        // envío como entregado con la evidencia del cliente. Nombre exacto gana al prefijo 'shipments.'.
+        'shipments.shipment_picked_up_by_customer' => FanOutMessageDispatcher::class,
 
         // AVANCE DEL ESTADO DEL ENVÍO (shipments.status): los hechos de planificación/ejecución mueven el
         // envío RECEIVED → PLANNED → IN_EXECUTION → DELIVERED (ShipmentStatusProgressionDispatcher, monótono
@@ -235,6 +243,14 @@ return [
         'execution.shipment_handed_to_carrier' => HandToCarrierOnShipmentHandoff::class,
         // Tramo cerrado (hub intermedio o handoff): shipments pasa ese tramo a `closed` y arranca el siguiente.
         'execution.shipment_leg_closed' => CloseLegOnShipmentLegClosed::class,
+        // Servicio técnico resuelto (OLA 5.2): si fue una reparación con activo a reingresar, warehouse lo
+        // reingresa VALORIZADO (valor × factor del catálogo) para la liquidación de bodega. Un solo reactor.
+        'service.service_order_resolved' => RecordValuedReentryOnServiceResolved::class,
+        // Flujo TERCERIZADO (OLA 2): el transportista entregó un envío (POD con foto+hora) y el viaje llegó a la
+        // ciudad destino. Cada hecho dispara varios contextos (seguimiento + aviso al cliente + cierre de tramo)
+        // → abanico (ver 'fanout'). El prefijo 'carriers.' no tenía ruta: estos nombres exactos la definen.
+        'carriers.carrier_shipment_delivered' => FanOutMessageDispatcher::class,
+        'carriers.carrier_trip_arrived' => FanOutMessageDispatcher::class,
     ],
 
     // Abanico por evento: eventos que disparan reacciones en varios contextos a la vez. El
@@ -314,6 +330,12 @@ return [
         'shipments.shipment_rescheduled' => [
             DomainEventNotificationDispatcher::class,
             RescheduledOnReschedule::class,
+        ],
+        // Retiro por el cliente con su propio vehículo (OLA 4.2): aviso «entregado» + el seguimiento pasa a
+        // DELIVERED con el picked_up_at del hecho (el envío ya quedó DELIVERED en shipments, autoritativo).
+        'shipments.shipment_picked_up_by_customer' => [
+            DomainEventNotificationDispatcher::class,
+            DeliverShipmentOnCustomerPickup::class,
         ],
 
         // Hechos de ejecución por envío: aviso al cliente + avance del seguimiento (cargada/en camino/
@@ -428,6 +450,21 @@ return [
         'tracking.satisfaction_survey_recorded' => [
             DomainEventNotificationDispatcher::class,
             LowRatingCompensationReactor::class,
+        ],
+
+        // POD por envío del tercerizado (OLA 2.1): aviso al cliente de ENTREGADO con la evidencia del tercero
+        // (DomainEventNotificationDispatcher mapea carrier_shipment_delivered → Delivered), el seguimiento cierra
+        // el envío con la hora elegida, y shipments cierra el tramo final third_party. Cada reactor es idempotente.
+        'carriers.carrier_shipment_delivered' => [
+            DomainEventNotificationDispatcher::class,
+            DeliverShipmentOnCarrierDelivery::class,
+            CloseFinalLegOnCarrierDelivery::class,
+        ],
+        // Llegada a la ciudad destino del viaje tercerizado (OLA 2.2): aviso de coordinación al cliente con el
+        // contacto del proveedor + el seguimiento pasa a «en destino, en coordinación» por cada envío del viaje.
+        'carriers.carrier_trip_arrived' => [
+            DomainEventNotificationDispatcher::class,
+            CoordinateArrivalOnCarrierTripArrived::class,
         ],
     ],
 

@@ -19,8 +19,9 @@ final class CarrierTripMapper
 {
     /**
      * @param list<string> $shipmentIds
+     * @param list<string> $deliveredShipmentIds
      */
-    public function toDomain(CarrierTripRecord $record, array $shipmentIds): CarrierTrip
+    public function toDomain(CarrierTripRecord $record, array $shipmentIds, array $deliveredShipmentIds = []): CarrierTrip
     {
         return CarrierTrip::reconstitute(
             CarrierTripId::fromString($record->id),
@@ -36,11 +37,15 @@ final class CarrierTripMapper
             self::immutable($record->cancelled_at),
             $record->started_by,
             $record->closed_by,
+            $deliveredShipmentIds,
+            self::immutable($record->arrived_at),
+            $record->arrived_by,
+            $record->destination_municipality,
         );
     }
 
     /**
-     * @return array{id: string, carrier_id: string, corridor_from: string, corridor_to: string, reference: string|null, status: string, scheduled_at: DateTimeImmutable, started_at: DateTimeImmutable|null, closed_at: DateTimeImmutable|null, cancelled_at: DateTimeImmutable|null, started_by: string|null, closed_by: string|null}
+     * @return array{id: string, carrier_id: string, corridor_from: string, corridor_to: string, reference: string|null, status: string, scheduled_at: DateTimeImmutable, started_at: DateTimeImmutable|null, closed_at: DateTimeImmutable|null, cancelled_at: DateTimeImmutable|null, started_by: string|null, closed_by: string|null, arrived_at: DateTimeImmutable|null, arrived_by: string|null, destination_municipality: string|null}
      */
     public function toRow(CarrierTrip $trip): array
     {
@@ -59,6 +64,9 @@ final class CarrierTripMapper
             'cancelled_at' => $trip->cancelledAt()?->setTimezone($tz),
             'started_by' => $trip->startedBy(),
             'closed_by' => $trip->closedBy(),
+            'arrived_at' => $trip->arrivedAt()?->setTimezone($tz),
+            'arrived_by' => $trip->arrivedBy(),
+            'destination_municipality' => $trip->destinationMunicipality(),
         ];
     }
 

@@ -21,6 +21,8 @@ use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Factory\CarrierFactor
  * @property float|null                                   $rating
  * @property int                                          $rating_count
  * @property list<array{type: string, reference: string}> $documents
+ * @property string|null                                  $contact_phone
+ * @property string|null                                  $contact_name
  */
 final class CarrierRecord extends Model
 {

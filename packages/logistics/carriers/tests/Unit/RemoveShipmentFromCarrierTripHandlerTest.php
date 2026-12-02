@@ -81,6 +81,8 @@ function removeTripShipHandlerRepo(?CarrierTrip $trip): CarrierTripRepository
         {
             return [];
         }
+
+        public function recordDelivery(CarrierTripId $tripId, string $shipmentId, ?string $evidencePhotoUrl, ?string $evidenceId, DateTimeImmutable $deliveredAt, string $actorId): void {}
     };
 }
 

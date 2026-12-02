@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Carriers\Domain\Contract;
 
+use DateTimeImmutable;
 use Logistics\Carriers\Domain\Model\CarrierTrip;
 use Logistics\Carriers\Domain\ValueObject\CarrierTripId;
 
@@ -36,4 +37,17 @@ interface CarrierTripRepository
      * @return array<string, string> shipment_id => trip_id que lo retiene
      */
     public function shipmentsHeldByOtherActiveTrips(array $shipmentIds, ?CarrierTripId $except = null): array;
+
+    /**
+     * Persiste (idempotente) la entrega de un envío del viaje con su evidencia y hora (POD por envío del
+     * tercerizado). Upsert por la PK compuesta (trip_id, shipment_id): repetir el mismo par no duplica.
+     */
+    public function recordDelivery(
+        CarrierTripId $tripId,
+        string $shipmentId,
+        ?string $evidencePhotoUrl,
+        ?string $evidenceId,
+        DateTimeImmutable $deliveredAt,
+        string $actorId,
+    ): void;
 }

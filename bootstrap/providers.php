@@ -35,12 +35,14 @@ use Logistics\Returns\Infrastructure\Providers\ReturnsServiceProvider;
 use Logistics\SapConnector\Infrastructure\Providers\SapConnectorServiceProvider;
 use Logistics\SellerPortal\Infrastructure\Providers\SellerPortalServiceProvider;
 use Logistics\Sellers\Infrastructure\Providers\SellersServiceProvider;
+use Logistics\Service\Infrastructure\Providers\ServiceServiceProvider;
 use Logistics\Settings\Infrastructure\Providers\SettingsServiceProvider;
 use Logistics\Settlement\Infrastructure\Providers\SettlementServiceProvider;
 use Logistics\Shared\Infrastructure\Providers\SharedServiceProvider;
 use Logistics\Shipments\Infrastructure\Providers\ShipmentsServiceProvider;
 use Logistics\Telemetry\Infrastructure\Providers\TelemetryServiceProvider;
 use Logistics\Tracking\Infrastructure\Providers\TrackingServiceProvider;
+use Logistics\Warehouse\Infrastructure\Providers\WarehouseServiceProvider;
 
 // Única fuente de verdad del orden de registro: todos los logistics/* están en
 // `extra.laravel.dont-discover` del composer.json raíz. Un package nuevo se agrega en
@@ -107,8 +109,15 @@ return [
     // portal de autoservicio del seller (usa el token/permiso de Access, ya registrado arriba).
     InboundServiceProvider::class,
     InventoryServiceProvider::class,
+    // WMS propio (OLA 3, decisión D4: reemplaza a Lisa/SAP). Maestro de ubicaciones de almacén e
+    // inventario por ubicación; base del picking. Lecturas cross-context read-only (network/inventory por
+    // DB), sin dependencia de package → extraíble a microservicio.
+    WarehouseServiceProvider::class,
     SettlementServiceProvider::class,
     ReturnsServiceProvider::class,
+    // Servicio técnico amplio (OLA 5, D5): órdenes de servicio (instalación/entrega/despacho/reparación),
+    // agenda del técnico, evidencia. Contexto propio; nace de un pedido/envío o independiente.
+    ServiceServiceProvider::class,
     SellerPortalServiceProvider::class,
 
     // Comercio / frente ecommerce (ADR 018, Fase 0): familia de contextos `commerce/*`. Dependen solo

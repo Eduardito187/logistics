@@ -22,6 +22,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null                                                                                                                                  $tax_id
  * @property string                                                                                                                                       $status
  * @property list<array{label: string, recipient: string, line1: string, line2: ?string, city: string, state: ?string, phone: ?string, is_default: bool}> $addresses
+ * @property string|null                                                                                                                                  $business_segment
+ * @property string|null                                                                                                                                  $payment_term
+ * @property string|null                                                                                                                                  $default_transport_mode
  */
 final class AccountRecord extends Model
 {

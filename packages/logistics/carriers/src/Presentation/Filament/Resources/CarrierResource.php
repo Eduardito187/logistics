@@ -7,18 +7,22 @@ namespace Logistics\Carriers\Presentation\Filament\Resources;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Logistics\Capacity\Application\Contract\ShiftCatalog;
 use Logistics\Carriers\Application\Command\RateCarrier\RateCarrier;
 use Logistics\Carriers\Application\Command\ReactivateCarrier\ReactivateCarrier;
+use Logistics\Carriers\Application\Command\SetCarrierServiceShift\SetCarrierServiceShift;
 use Logistics\Carriers\Application\Command\SuspendCarrier\SuspendCarrier;
 use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Model\CarrierRecord;
 use Logistics\Carriers\Presentation\Filament\Resources\CarrierResource\Pages\CreateCarrier;
@@ -27,6 +31,7 @@ use Logistics\Carriers\Presentation\Filament\Resources\CarrierResource\Pages\Vie
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
+use Throwable;
 
 /**
  * Admin de transportistas terceros.
@@ -109,6 +114,13 @@ final class CarrierResource extends Resource
                 ->label(__('Tax ID'))
                 ->required()
                 ->maxLength(64),
+            TextInput::make('contact_name')
+                ->label(__('Contact name'))
+                ->maxLength(120),
+            TextInput::make('contact_phone')
+                ->label(__('Contact phone'))
+                ->tel()
+                ->maxLength(32),
             Repeater::make('documents')
                 ->label(__('Documents'))
                 ->schema([
@@ -150,6 +162,16 @@ final class CarrierResource extends Resource
                         ->formatStateUsing(static fn (string $state): string => __(ucfirst($state))),
                 ])
                 ->columns(3),
+            Section::make(__('Contact'))
+                ->schema([
+                    TextEntry::make('contact_name')
+                        ->label(__('Contact name'))
+                        ->placeholder(__('Not provided')),
+                    TextEntry::make('contact_phone')
+                        ->label(__('Contact phone'))
+                        ->placeholder(__('Not provided')),
+                ])
+                ->columns(2),
             Section::make(__('Reputation'))
                 ->schema([
                     TextEntry::make('rating')
@@ -295,6 +317,58 @@ final class CarrierResource extends Resource
 
                         Notification::make()
                             ->title(__('Carrier reactivated'))
+                            ->success()
+                            ->send();
+                    }),
+                // Configurar un turno de servicio por municipio (OLA 2.3): despacha SetCarrierServiceShift.
+                // El turno sale del catálogo de capacity (scope carrier) del municipio escrito.
+                Action::make('setServiceShift')
+                    ->label(__('Service shifts'))
+                    ->icon('heroicon-o-clock')
+                    ->modalHeading(__('Set service shift'))
+                    ->modalDescription(__('Define which shift this carrier serves in a destination municipality.'))
+                    ->modalSubmitActionLabel(__('Save shift'))
+                    ->schema([
+                        TextInput::make('municipality')
+                            ->label(__('Municipality'))
+                            ->required()
+                            ->maxLength(120)
+                            ->live(onBlur: true),
+                        Select::make('shift_id')
+                            ->label(__('Shift'))
+                            ->required()
+                            ->native(false)
+                            ->searchable()
+                            ->helperText(__('Shifts come from the capacity catalog for the typed municipality.'))
+                            ->options(static function (Get $get): array {
+                                $municipality = trim((string) $get('municipality'));
+                                if ($municipality === '' || !app()->bound(ShiftCatalog::class)) {
+                                    return [];
+                                }
+
+                                try {
+                                    $shifts = app(ShiftCatalog::class)->shiftsFor($municipality, 'carrier');
+                                } catch (Throwable) {
+                                    return [];
+                                }
+
+                                $options = [];
+                                foreach ($shifts as $shift) {
+                                    $options[$shift->id] = $shift->name.' ('.$shift->startsAt.'–'.$shift->endsAt.')';
+                                }
+
+                                return $options;
+                            }),
+                    ])
+                    ->action(static function (CarrierRecord $record, array $data): void {
+                        app(CommandBus::class)->dispatch(new SetCarrierServiceShift(
+                            carrierId: (string) $record->getKey(),
+                            municipality: (string) $data['municipality'],
+                            shiftId: (string) $data['shift_id'],
+                        ));
+
+                        Notification::make()
+                            ->title(__('Service shift saved'))
                             ->success()
                             ->send();
                     }),

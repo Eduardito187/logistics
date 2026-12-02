@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Logistics\Execution\Presentation\Http\AssembleDailyRouteController;
+use Logistics\Execution\Presentation\Http\AssemblePickListController;
 use Logistics\Execution\Presentation\Http\AssignOrderVehicleController;
 use Logistics\Execution\Presentation\Http\AssignShelfLocationController;
 use Logistics\Execution\Presentation\Http\CaptureDeliveryEvidenceController;
 use Logistics\Execution\Presentation\Http\CloseTransferWithShortageController;
+use Logistics\Execution\Presentation\Http\ConfirmPickController;
 use Logistics\Execution\Presentation\Http\CreateFailureReasonController;
 use Logistics\Execution\Presentation\Http\DeactivateFailureReasonController;
 use Logistics\Execution\Presentation\Http\DriverRouteLifecycleController;
@@ -15,6 +17,7 @@ use Logistics\Execution\Presentation\Http\GetDeliveryEvidenceController;
 use Logistics\Execution\Presentation\Http\GetDeliveryStateController;
 use Logistics\Execution\Presentation\Http\GetDriverRouteController;
 use Logistics\Execution\Presentation\Http\GetNodeReceptionController;
+use Logistics\Execution\Presentation\Http\GetPickWorklistController;
 use Logistics\Execution\Presentation\Http\ListActiveFailureReasonsController;
 use Logistics\Execution\Presentation\Http\ListFailureReasonsController;
 use Logistics\Execution\Presentation\Http\ListNodeReceptionsController;
@@ -150,6 +153,23 @@ return [
             Route::post('node-receptions/reconcile', ReconcileNodeReceptionController::class)
                 ->middleware('enforce.store.node:body.destination_node_id')
                 ->name('node-receptions.reconcile');
+
+            // Picking (OLA 3.2/4.3/4.4): el preparador arma la lista de recojo de un envío (qué bultos, de qué
+            // ubicación del WMS warehouse), confirma por escaneo (etiqueta de bulto o código de barras del
+            // producto), descuenta inventario de la ubicación y la lista se cierra al completar; lo no recogido
+            // queda como saldo. Gateado a preparador (y oficina). El `code` de la etiqueta se normaliza en el
+            // borde a `shipment_unit.id` como el resto de escaneos.
+            Route::middleware('role:preparador,supervisor,planificador,admin')->group(function (): void {
+                Route::post('picking/{shipmentId}', AssemblePickListController::class)
+                    ->whereUuid('shipmentId')
+                    ->name('picking.assemble');
+                Route::get('picking/{shipmentId}', GetPickWorklistController::class)
+                    ->whereUuid('shipmentId')
+                    ->name('picking.show');
+                Route::post('picking/{shipmentId}/confirm', ConfirmPickController::class)
+                    ->whereUuid('shipmentId')
+                    ->name('picking.confirm');
+            });
 
             // Contraverificación del servidor de la firma de una etiqueta QR (verificación offline).
             Route::post('labels/verify', VerifyLabelController::class)

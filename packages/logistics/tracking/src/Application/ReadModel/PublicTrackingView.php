@@ -134,6 +134,7 @@ final readonly class PublicTrackingView
             VisibleStatus::InProgress => 'Tu pedido está en preparación y pronto saldrá en ruta.',
             VisibleStatus::Loaded => 'Tu pedido ya está cargado en el camión.',
             VisibleStatus::HandedToCarrier => 'Tu pedido fue entregado a la transportadora para su envío al destino.',
+            VisibleStatus::AtDestinationCoordinating => 'Tu pedido llegó a tu ciudad; el proveedor te contactará para coordinar la entrega.',
             VisibleStatus::OnTheWay => self::onTheWayMessage($remainingStops),
             VisibleStatus::Delivered => 'Tu pedido fue entregado.',
             VisibleStatus::PartiallyDelivered => 'Entregamos parte de tu pedido. El resto se entregará pronto.',

@@ -140,6 +140,40 @@ completa verde). Los agentes siguen SIN correr nada; el coordinador es el único
 - **Agregar una clave a un ReadModel** rompe tests que afirman el shape exacto (`toBe([...])`): el coordinador
   los busca y actualiza al integrar (una cadena `->and()->toBe()` esconde los fallos siguientes tras el primero).
 
+## Olas grandes con CONTEXTOS NUEVOS (aprendido 2026-12-01/02: olas 0-6 fulfillment, ~17 agentes, 3 olas)
+
+Verificado al construir las olas 0-6 del roadmap modelo-operativo (memoria [[fulfillment-olas-0-6-built]]):
+contextos nuevos `warehouse` y `service`, 2 contextos extendidos, ~15 migraciones, todo verde en estático.
+- **Secuenciar por DEPENDENCIA en 3 olas, no todo a la vez:** (A) FUNDACIONES independientes/habilitadoras
+  (contexto nuevo base, cliente B2B, OMS) → (B) BUILD que las consume (picking sobre el WMS, modalidades sobre
+  el cliente, servicio) → (C) POLISH (valorización sobre servicio+WMS, cockpits de consolidación). Cada ola:
+  un agente por package disjunto, en un solo mensaje (corren en paralelo). Esperar la ola entera antes de la
+  siguiente si B consume contratos que crea A.
+- **Fijar los CONTRATOS cross-package en el brief ANTES de lanzar** (nombres de evento + payload EXACTO,
+  nombres de columna, FQCN+firma de interfaces que un package produce y otro consume). Así A y B corren en
+  paralelo contra un contrato pactado; PHPStan valida al final que encajó. Ej.: evento
+  `carriers.carrier_shipment_delivered {shipment_id, carrier_id, trip_id, delivered_at, ...}`, contrato
+  `Logistics\Capacity\...\ShiftCatalog::findShift(...)`. Si un agente desvía el contrato, el coordinador
+  reconcilia al integrar (como el `CapacityDockQuotaReserver`).
+- **El coordinador hace TODO lo compartido al final, en UNA pasada por archivo:** `config/logistics-outbox.php`
+  (rutas + fanout de los eventos nuevos; `FanOutMessageDispatcher` + array `fanout` cuando hay >1 reactor),
+  `openapi/v1.yaml` y `lang/es.json` (scripts Python con `once()`/`exactly(n)`, batch de TODAS las olas junto
+  — no editar el v1.yaml de 23k líneas por ola), registro de packages nuevos (8 lugares,
+  [[new-package-composer-lock]]). Un reactor "glue" chico y evidente (ej. `DeliverShipmentOnCustomerPickup`
+  espejando otro) lo escribe el coordinador; no se lanza un agente para 30 líneas.
+- **Extender un contrato de dominio rompe los stubs viejos de OTROS tests** (fatal "contains abstract method"):
+  al briefear un agente que agregue un método a una interfaz existente, pedirle que `grep` y actualice TODOS
+  los fakes del repo, no solo los suyos. El coordinador verifica con
+  `grep -rln "implements XRepository" packages/*/tests`. PHPStan NO lo atrapa.
+- **Verificación del coordinador (gates estáticos, el dueño corre Pest):** tras integrar, el ORDEN que funciona
+  es `composer update "logistics/*"` (regenera lock+vendor; si el app está en boot-loop por el lock viejo,
+  correrlo en container aislado — ver [[new-package-composer-lock]]) → `pint` (fix) → `phpstan` (nivel 8) →
+  `migrate --database=pgsql_direct` → verificar tablas con `psql`. Pest lo bloquea el clasificador de auto-mode
+  ([[pest-blocked-by-automode-classifier]]); dejar la suite para el dueño.
+- **Decisiones delegadas del dueño** ("decidí vos / autónomo"): [[owner-delegates-decisions-autonomy]] —
+  decidir la opción de MENOR riesgo (aditivo, fallback a lo viejo, no tocar dominio estable), implementarla, y
+  anotarla como decisión propia revertible; NO devolverla como pregunta.
+
 - Git Bash en Windows tira `fatal error - add_item … errno 1` al azar: reintentar o usar PowerShell.
 - `.git` con objetos vacíos tras una operación cortada → memoria `git-empty-objects-repair`.
 - Scripts masivos de un agente (alineación, imports) pueden tocar archivos de otro: limitarlos a SU territorio.

@@ -11,6 +11,7 @@ use Logistics\Shipments\Domain\Event\ShipmentCancelled;
 use Logistics\Shipments\Domain\Event\ShipmentDeliverySlotAssigned;
 use Logistics\Shipments\Domain\Event\ShipmentExecutionStarted;
 use Logistics\Shipments\Domain\Event\ShipmentMarkedDelivered;
+use Logistics\Shipments\Domain\Event\ShipmentPickedUpByCustomer;
 use Logistics\Shipments\Domain\Event\ShipmentPlanned;
 use Logistics\Shipments\Domain\Event\ShipmentReceived;
 use Logistics\Shipments\Domain\Event\ShipmentRescheduled;
@@ -18,6 +19,7 @@ use Logistics\Shipments\Domain\Exception\ShipmentsException;
 use Logistics\Shipments\Domain\ValueObject\Address;
 use Logistics\Shipments\Domain\ValueObject\AddressConfidence;
 use Logistics\Shipments\Domain\ValueObject\Customer;
+use Logistics\Shipments\Domain\ValueObject\CustomerPickupEvidence;
 use Logistics\Shipments\Domain\ValueObject\DeliverySlot;
 use Logistics\Shipments\Domain\ValueObject\Fraction;
 use Logistics\Shipments\Domain\ValueObject\OrderSource;
@@ -25,6 +27,7 @@ use Logistics\Shipments\Domain\ValueObject\PhysicalUnitId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentStatus;
 use Logistics\Shipments\Domain\ValueObject\SourceReference;
+use Logistics\Shipments\Domain\ValueObject\TransportMode;
 
 /**
  * Agregado raíz del contexto: un envío normalizado al modelo propio de la plataforma, FUERA de SAP.
@@ -35,6 +38,12 @@ use Logistics\Shipments\Domain\ValueObject\SourceReference;
  */
 final class Shipment extends AggregateRoot
 {
+    /**
+     * Modalidad de transporte del envío (OLA 4.2): flota propia / tercerizado / el cliente retira con su
+     * camión. Mutable: se puede sobreescribir por pedido mientras no esté en ejecución ni cerrado.
+     */
+    private TransportMode $transportMode;
+
     /**
      * @param list<ShipmentLine> $lines
      * @param list<PhysicalUnit> $units
@@ -55,10 +64,15 @@ final class Shipment extends AggregateRoot
         private ?string $orderReference = null,
         private readonly ?string $originNodeId = null,
         private readonly ?string $customerId = null,
+        ?TransportMode $transportMode = null,
+        private readonly ?string $businessAccountId = null,
     ) {
         // En el flujo de un solo destino la orden ES la referencia de origen; multishipping la fija
         // explícita para agrupar hermanos (ver migración add_order_reference_to_shipments_table).
         $this->orderReference ??= $sourceReference->externalId;
+
+        // Modalidad de transporte: por defecto flota propia (así el B2C y los pedidos existentes no cambian).
+        $this->transportMode = $transportMode ?? TransportMode::default();
     }
 
     /**
@@ -79,6 +93,8 @@ final class Shipment extends AggregateRoot
         ?string $orderReference = null,
         ?string $originNodeId = null,
         ?string $customerId = null,
+        ?TransportMode $transportMode = null,
+        ?string $businessAccountId = null,
     ): self {
         if ($sourceReference->source !== $source) {
             throw ShipmentsException::because('la fuente del envío no coincide con la de su referencia de origen');
@@ -115,6 +131,8 @@ final class Shipment extends AggregateRoot
             $orderReference,
             self::nodeIdOrNull($originNodeId),
             $customerId,
+            $transportMode,
+            $businessAccountId,
         );
 
         $load = self::loadOf($shipment->lines);
@@ -188,6 +206,8 @@ final class Shipment extends AggregateRoot
         ?string $orderReference = null,
         ?string $originNodeId = null,
         ?string $customerId = null,
+        ?TransportMode $transportMode = null,
+        ?string $businessAccountId = null,
     ): self {
         return new self(
             $id,
@@ -205,6 +225,8 @@ final class Shipment extends AggregateRoot
             $orderReference,
             self::nodeIdOrNull($originNodeId),
             $customerId,
+            $transportMode,
+            $businessAccountId,
         );
     }
 
@@ -318,6 +340,57 @@ final class Shipment extends AggregateRoot
 
         $this->status = ShipmentStatus::Delivered;
         $this->recordEvent(new ShipmentMarkedDelivered($this->id->toString()));
+    }
+
+    /**
+     * CIERRE por «el cliente manda su camión» (OLA 4.2, modo customer_pickup_own_vehicle): el envío se
+     * cierra al CARGAR en el vehículo del cliente, con prueba (foto/firma) DEL CLIENTE, no del chofer.
+     *
+     * Exige que el envío esté en ese modo de transporte (no se fuerza un cierre por retiro sobre un envío
+     * de flota propia o tercerizado) y que no esté ya cerrado. Graba ShipmentPickedUpByCustomer —el hecho
+     * que el seguimiento proyecta como ENTREGADO— en vez de ShipmentMarkedDelivered, para conservar que el
+     * cierre fue por retiro del cliente y con su evidencia.
+     */
+    public function closeByCustomerPickup(CustomerPickupEvidence $evidence): void
+    {
+        if (!$this->transportMode->isCustomerPickupOwnVehicle()) {
+            throw ShipmentsException::because(
+                "el cierre por retiro del cliente solo aplica al modo customer_pickup_own_vehicle (modo actual: {$this->transportMode->value})",
+            );
+        }
+
+        if ($this->status->isClosed()) {
+            throw ShipmentsException::because("transición inválida a Delivered desde {$this->status->value}");
+        }
+
+        $this->status = ShipmentStatus::Delivered;
+        $this->recordEvent(new ShipmentPickedUpByCustomer(
+            $this->id->toString(),
+            $evidence->kind->value,
+            $evidence->reference,
+            $evidence->capturedBy,
+            $evidence->occurredAt->format(DATE_ATOM),
+        ));
+    }
+
+    /**
+     * Sobreescribe la modalidad de transporte del pedido (OLA 4.2): el default heredado de la cuenta B2B se
+     * puede cambiar por pedido mientras el envío NO esté en ejecución ni cerrado (una vez cargado/en ruta el
+     * modo ya definió el flujo). Idempotente: si es el mismo modo, no hace nada.
+     */
+    public function changeTransportMode(TransportMode $mode): void
+    {
+        if ($this->transportMode === $mode) {
+            return;
+        }
+
+        if ($this->status !== ShipmentStatus::Received && $this->status !== ShipmentStatus::Planned) {
+            throw ShipmentsException::because(
+                "no se puede cambiar la modalidad de transporte de un envío en estado {$this->status->value}",
+            );
+        }
+
+        $this->transportMode = $mode;
     }
 
     /**
@@ -505,6 +578,23 @@ final class Shipment extends AggregateRoot
     public function customerId(): ?string
     {
         return $this->customerId;
+    }
+
+    /**
+     * Modalidad de transporte del envío (flota propia / tercerizado / retiro del cliente con su camión).
+     */
+    public function transportMode(): TransportMode
+    {
+        return $this->transportMode;
+    }
+
+    /**
+     * Id de la cuenta B2B (commerce/accounts) que originó el pedido, o null si es B2C / sin cuenta.
+     * Es la referencia por la que se resuelven las condiciones de la cuenta (ver BusinessAccountReader).
+     */
+    public function businessAccountId(): ?string
+    {
+        return $this->businessAccountId;
     }
 
     public function customerName(): string

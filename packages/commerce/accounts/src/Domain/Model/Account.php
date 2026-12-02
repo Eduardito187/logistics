@@ -9,11 +9,13 @@ use Commerce\Accounts\Domain\Event\AccountRegistered;
 use Commerce\Accounts\Domain\Event\AccountSuspended;
 use Commerce\Accounts\Domain\Event\AddressAdded;
 use Commerce\Accounts\Domain\Event\AddressRemoved;
+use Commerce\Accounts\Domain\Event\BusinessTermsSet;
 use Commerce\Accounts\Domain\Exception\AccountsException;
 use Commerce\Accounts\Domain\ValueObject\AccountId;
 use Commerce\Accounts\Domain\ValueObject\AccountStatus;
 use Commerce\Accounts\Domain\ValueObject\AccountType;
 use Commerce\Accounts\Domain\ValueObject\Address;
+use Commerce\Accounts\Domain\ValueObject\BusinessTerms;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
@@ -41,6 +43,7 @@ final class Account extends AggregateRoot
         private ?string $taxId,
         private AccountStatus $status,
         private array $addresses,
+        private ?BusinessTerms $businessTerms,
     ) {}
 
     /**
@@ -71,6 +74,7 @@ final class Account extends AggregateRoot
             $taxId,
             AccountStatus::Active,
             [],
+            null,
         );
         $account->recordEvent(new AccountRegistered(
             $id->toString(),
@@ -96,6 +100,7 @@ final class Account extends AggregateRoot
         ?string $taxId,
         AccountStatus $status,
         array $addresses,
+        ?BusinessTerms $businessTerms = null,
     ): self {
         return new self(
             $id,
@@ -105,6 +110,7 @@ final class Account extends AggregateRoot
             $taxId,
             $status,
             $addresses,
+            $businessTerms,
         );
     }
 
@@ -115,6 +121,28 @@ final class Account extends AggregateRoot
             throw AccountsException::because('El nombre de la cuenta no puede estar vacío.');
         }
         $this->displayName = $displayName;
+    }
+
+    /**
+     * Fija (o actualiza) las condiciones comerciales B2B de la cuenta. Solo una cuenta de empresa
+     * (AccountType::Company) puede tenerlas: una cuenta B2C no es un cliente B2B. Graba el hecho para que
+     * lo consuman aguas abajo la dedicación de camión (OLA 1.2) y la modalidad por pedido (OLA 4.2).
+     */
+    public function setBusinessTerms(BusinessTerms $terms): void
+    {
+        if ($this->type !== AccountType::Company) {
+            throw AccountsException::because(
+                'Solo una cuenta de empresa (B2B) puede tener condiciones comerciales.',
+            );
+        }
+
+        $this->businessTerms = $terms;
+        $this->recordEvent(new BusinessTermsSet(
+            $this->id->toString(),
+            $terms->segment->value,
+            $terms->paymentTerm->value,
+            $terms->defaultTransportMode->value,
+        ));
     }
 
     /**
@@ -210,6 +238,22 @@ final class Account extends AggregateRoot
     public function status(): AccountStatus
     {
         return $this->status;
+    }
+
+    /**
+     * Condiciones comerciales B2B, o null si es una cuenta B2C (sin condiciones de empresa).
+     */
+    public function businessTerms(): ?BusinessTerms
+    {
+        return $this->businessTerms;
+    }
+
+    /**
+     * Indica si la cuenta es un cliente B2B (empresa). Atajo para los consumidores (OLA 1.2 / 4.2).
+     */
+    public function isBusiness(): bool
+    {
+        return $this->type === AccountType::Company;
     }
 
     /**

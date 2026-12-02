@@ -22,6 +22,7 @@ use Logistics\Capacity\Application\Command\UnblockDispatchDay\UnblockDispatchDay
 use Logistics\Capacity\Application\Command\UnblockDispatchDay\UnblockDispatchDayHandler;
 use Logistics\Capacity\Application\Command\UnblockDispatchSlot\UnblockDispatchSlotCommand;
 use Logistics\Capacity\Application\Command\UnblockDispatchSlot\UnblockDispatchSlotHandler;
+use Logistics\Capacity\Application\Contract\ShiftCatalog;
 use Logistics\Capacity\Application\Query\CheckDispatchDay\CheckDispatchDayHandler;
 use Logistics\Capacity\Application\Query\CheckDispatchDay\CheckDispatchDayQuery;
 use Logistics\Capacity\Application\Query\CheckDispatchSlot\CheckDispatchSlotHandler;
@@ -44,6 +45,8 @@ use Logistics\Capacity\Application\Query\ListBlackoutDays\ListBlackoutDaysHandle
 use Logistics\Capacity\Application\Query\ListBlackoutDays\ListBlackoutDaysQuery;
 use Logistics\Capacity\Application\Query\ListBucketsByDate\ListBucketsByDateHandler;
 use Logistics\Capacity\Application\Query\ListBucketsByDate\ListBucketsByDateQuery;
+use Logistics\Capacity\Application\Query\ListServiceShifts\ListServiceShiftsHandler;
+use Logistics\Capacity\Application\Query\ListServiceShifts\ListServiceShiftsQuery;
 use Logistics\Capacity\Domain\Contract\ActiveHorizonRepository;
 use Logistics\Capacity\Domain\Contract\CapacityActivationDispatcher;
 use Logistics\Capacity\Domain\Contract\CapacityRepository;
@@ -59,7 +62,11 @@ use Logistics\Capacity\Infrastructure\Persistence\Eloquent\EloquentDispatchBlack
 use Logistics\Capacity\Infrastructure\Queue\QueuedCapacityActivationDispatcher;
 use Logistics\Capacity\Infrastructure\Settings\ConfiguredCapacityRuleProvider;
 use Logistics\Capacity\Infrastructure\Settings\SettingsCapacityRulesetProvider;
+use Logistics\Capacity\Infrastructure\Settings\SettingsShiftCatalog;
 use Logistics\Capacity\Presentation\Console\GenerateDispatchCalendarCommand;
+use Logistics\Capacity\Presentation\Filament\Configuration\CarrierShiftsSection;
+use Logistics\Capacity\Presentation\Filament\Configuration\DeliveryShiftsSection;
+use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
 use Logistics\Shared\Application\HandlerRegistry;
 
 /**
@@ -104,6 +111,10 @@ final class CapacityServiceProvider extends ServiceProvider
 
         // Activación por rango: el puerto de encolado se resuelve al dispatcher que empuja el job a la cola.
         $this->app->bind(CapacityActivationDispatcher::class, QueuedCapacityActivationDispatcher::class);
+
+        // Catálogo de turnos de servicio por municipio y ámbito (entrega|transportadora): el puerto de
+        // lectura se resuelve al adaptador que lee la configuración versionada de logistics/settings.
+        $this->app->bind(ShiftCatalog::class, SettingsShiftCatalog::class);
     }
 
     public function boot(): void
@@ -144,6 +155,15 @@ final class CapacityServiceProvider extends ServiceProvider
         $registry->register(GetActiveHorizonQuery::class, GetActiveHorizonHandler::class);
         // Catálogo para activar cupos desde la app (franjas, unidades y ventanas por defecto).
         $registry->register(GetActivationOptionsQuery::class, GetActivationOptionsHandler::class);
+        // Turnos de servicio configurados por municipio y ámbito (entrega|transportadora).
+        $registry->register(ListServiceShiftsQuery::class, ListServiceShiftsHandler::class);
+
+        // Secciones de la pantalla «Configuration» (estilo Magento) que aporta Capacity: catálogo de
+        // turnos por municipio para entregas y para transportadoras. Se registran en el registro de
+        // settings sin que settings conozca estas claves (cada contexto declara las suyas).
+        $configuration = $this->app->make(ConfigurationRegistry::class);
+        $configuration->register(DeliveryShiftsSection::class);
+        $configuration->register(CarrierShiftsSection::class);
 
         // El generador del calendario de cupos NO se despacha por el bus (orquesta DefineCapacity, cada
         // uno en su transacción); se expone como comando de consola que invoca su handler directo.
