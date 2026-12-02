@@ -15,6 +15,8 @@ use Logistics\Fleet\Application\Command\ClearVehicleFitness\ClearVehicleFitness;
 use Logistics\Fleet\Application\Command\ClearVehicleFitness\ClearVehicleFitnessHandler;
 use Logistics\Fleet\Application\Command\ConductPreTripChecklist\ConductPreTripChecklist;
 use Logistics\Fleet\Application\Command\ConductPreTripChecklist\ConductPreTripChecklistHandler;
+use Logistics\Fleet\Application\Command\DedicateVehicle\DedicateVehicle;
+use Logistics\Fleet\Application\Command\DedicateVehicle\DedicateVehicleHandler;
 use Logistics\Fleet\Application\Command\DefineChecklistTemplate\DefineChecklistTemplate;
 use Logistics\Fleet\Application\Command\DefineChecklistTemplate\DefineChecklistTemplateHandler;
 use Logistics\Fleet\Application\Command\DisbandCrew\DisbandCrew;
@@ -115,6 +117,8 @@ final class FleetServiceProvider extends ServiceProvider
     private const HANDLERS = [
         RegisterVehicle::class => RegisterVehicleHandler::class,
         ChangeVehicleStatus::class => ChangeVehicleStatusHandler::class,
+        // Dedicación de un camión a un cliente corporativo (OLA 1.2, D6).
+        DedicateVehicle::class => DedicateVehicleHandler::class,
         RegisterDriver::class => RegisterDriverHandler::class,
         RegisterHelper::class => RegisterHelperHandler::class,
         SetHelperAvailability::class => SetHelperAvailabilityHandler::class,

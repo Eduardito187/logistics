@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Carriers\Infrastructure\Persistence\Eloquent\Repository;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Support\Facades\DB;
 use Logistics\Carriers\Domain\Contract\CarrierTripRepository;
 use Logistics\Carriers\Domain\Model\CarrierTrip;
@@ -22,6 +23,8 @@ use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Model\CarrierTripReco
 final readonly class EloquentCarrierTripRepository implements CarrierTripRepository
 {
     private const SHIPMENTS_TABLE = 'carrier_trip_shipments';
+
+    private const DELIVERIES_TABLE = 'carrier_trip_deliveries';
 
     /** Tamaño de lote para whereIn (lejos del límite de parámetros de PostgreSQL). */
     private const CHUNK = 1000;
@@ -75,7 +78,7 @@ final readonly class EloquentCarrierTripRepository implements CarrierTripReposit
         $record = CarrierTripRecord::query()->find($id->toString());
 
         return $record instanceof CarrierTripRecord
-            ? $this->mapper->toDomain($record, $this->shipmentIdsOf($record->id))
+            ? $this->mapper->toDomain($record, $this->shipmentIdsOf($record->id), $this->deliveredShipmentIdsOf($record->id))
             : null;
     }
 
@@ -84,8 +87,31 @@ final readonly class EloquentCarrierTripRepository implements CarrierTripReposit
         $record = CarrierTripRecord::query()->whereKey($id->toString())->lockForUpdate()->first();
 
         return $record instanceof CarrierTripRecord
-            ? $this->mapper->toDomain($record, $this->shipmentIdsOf($record->id))
+            ? $this->mapper->toDomain($record, $this->shipmentIdsOf($record->id), $this->deliveredShipmentIdsOf($record->id))
             : null;
+    }
+
+    public function recordDelivery(
+        CarrierTripId $tripId,
+        string $shipmentId,
+        ?string $evidencePhotoUrl,
+        ?string $evidenceId,
+        DateTimeImmutable $deliveredAt,
+        string $actorId,
+    ): void {
+        // La hora se lleva a la zona de la app antes de persistir: el query builder formatea SIN offset
+        // ('Y-m-d H:i:s'), así que una hora con otra zona se guardaría corrida (ver CarrierTripMapper).
+        $tz = new DateTimeZone(date_default_timezone_get());
+
+        DB::table(self::DELIVERIES_TABLE)->insertOrIgnore([
+            'trip_id' => $tripId->toString(),
+            'shipment_id' => $shipmentId,
+            'evidence_photo_url' => $evidencePhotoUrl,
+            'evidence_id' => $evidenceId,
+            'delivered_at' => $deliveredAt->setTimezone($tz),
+            'actor_id' => $actorId,
+            'created_at' => new DateTimeImmutable,
+        ]);
     }
 
     public function shipmentsHeldByOtherActiveTrips(array $shipmentIds, ?CarrierTripId $except = null): array
@@ -109,6 +135,22 @@ final readonly class EloquentCarrierTripRepository implements CarrierTripReposit
         }
 
         return $held;
+    }
+
+    /**
+     * Ids de los envíos del viaje ya entregados (con POD del tercerizado).
+     *
+     * @return list<string>
+     */
+    private function deliveredShipmentIdsOf(string $tripId): array
+    {
+        return array_values(
+            DB::table(self::DELIVERIES_TABLE)
+                ->where('trip_id', $tripId)
+                ->pluck('shipment_id')
+                ->map(static fn (mixed $id): string => \is_string($id) ? $id : '')
+                ->all(),
+        );
     }
 
     /**

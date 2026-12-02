@@ -15,15 +15,18 @@ use Logistics\Carriers\Presentation\Http\Controller\ListCarrierAssignmentsContro
 use Logistics\Carriers\Presentation\Http\Controller\ListCarrierCorridorsController;
 use Logistics\Carriers\Presentation\Http\Controller\ListCarriersController;
 use Logistics\Carriers\Presentation\Http\Controller\ListSettlementsController;
+use Logistics\Carriers\Presentation\Http\Controller\MarkCarrierTripArrivedController;
 use Logistics\Carriers\Presentation\Http\Controller\MarkSettlementPaidController;
 use Logistics\Carriers\Presentation\Http\Controller\RateCarrierController;
 use Logistics\Carriers\Presentation\Http\Controller\ReactivateCarrierController;
+use Logistics\Carriers\Presentation\Http\Controller\RecordCarrierShipmentDeliveryController;
 use Logistics\Carriers\Presentation\Http\Controller\RegisterCarrierController;
 use Logistics\Carriers\Presentation\Http\Controller\SetTariffController;
 use Logistics\Carriers\Presentation\Http\Controller\StartCarrierTripController;
 use Logistics\Carriers\Presentation\Http\Controller\SubmitSettlementController;
 use Logistics\Carriers\Presentation\Http\Controller\SuspendCarrierController;
 use Logistics\Carriers\Presentation\Http\Middleware\EnsureCarrierScope;
+use Logistics\Execution\Presentation\Http\UploadDeliveryPhotoController;
 
 /*
 | Fragmento de rutas del contexto Transportistas (carriers).
@@ -99,6 +102,27 @@ return [
             Route::post('trips/{tripId}/close', CloseCarrierTripController::class)
                 ->middleware($scope(EnsureCarrierScope::MODE_TRIP))
                 ->name('trips.close');
+
+            // Subida de la foto de evidencia del tercerizado (OLA 2.1): el usuario transportadora sube la foto
+            // y recibe su referencia (photo_path/url) para mandarla en el POD por envío. Reutiliza el
+            // almacenamiento de evidencia de execution (idempotente por Idempotency-Key; se excluye el
+            // idempotency genérico porque el multipart reintentado trae otro boundary). Scope de viaje: el
+            // transportista solo sube contra viajes suyos (shipment_id va en el cuerpo, validado al entregar).
+            Route::post('trips/{tripId}/photos', UploadDeliveryPhotoController::class)
+                ->withoutMiddleware('idempotency')
+                ->middleware($scope(EnsureCarrierScope::MODE_TRIP))
+                ->name('trips.photos.store');
+
+            // POD por envío del tercerizado (OLA 2.1): el usuario transportadora sube foto + hora de UN
+            // envío del viaje. No cierra el viaje. Idempotente por (viaje, envío).
+            Route::post('trips/{tripId}/shipments/{shipmentId}/delivery', RecordCarrierShipmentDeliveryController::class)
+                ->middleware($scope(EnsureCarrierScope::MODE_TRIP))
+                ->name('trips.shipments.delivery');
+
+            // Llegada a la ciudad destino (OLA 2.2): hito de coordinación a nivel viaje. No cierra el viaje.
+            Route::post('trips/{tripId}/arrived', MarkCarrierTripArrivedController::class)
+                ->middleware($scope(EnsureCarrierScope::MODE_TRIP))
+                ->name('trips.arrived');
 
             // Tarifa de un transportista para un corredor y clase de vehículo (el transportista: solo la suya).
             Route::get('{carrierId}/tariff', GetTariffForCorridorController::class)

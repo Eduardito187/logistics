@@ -12,6 +12,8 @@ use Commerce\Accounts\Application\Command\RegisterAccount\RegisterAccount;
 use Commerce\Accounts\Application\Command\RegisterAccount\RegisterAccountHandler;
 use Commerce\Accounts\Application\Command\RemoveAddress\RemoveAddress;
 use Commerce\Accounts\Application\Command\RemoveAddress\RemoveAddressHandler;
+use Commerce\Accounts\Application\Command\SetBusinessTerms\SetBusinessTerms;
+use Commerce\Accounts\Application\Command\SetBusinessTerms\SetBusinessTermsHandler;
 use Commerce\Accounts\Application\Command\SuspendAccount\SuspendAccount;
 use Commerce\Accounts\Application\Command\SuspendAccount\SuspendAccountHandler;
 use Commerce\Accounts\Application\Query\GetAccount\GetAccount;
@@ -44,6 +46,7 @@ final class AccountsServiceProvider extends ServiceProvider
         RemoveAddress::class => RemoveAddressHandler::class,
         SuspendAccount::class => SuspendAccountHandler::class,
         ActivateAccount::class => ActivateAccountHandler::class,
+        SetBusinessTerms::class => SetBusinessTermsHandler::class,
         GetAccount::class => GetAccountHandler::class,
         GetAccountByUser::class => GetAccountByUserHandler::class,
         ListAccounts::class => ListAccountsHandler::class,

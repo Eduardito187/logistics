@@ -8,6 +8,7 @@ use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
 use Logistics\Shared\Domain\ValueObject\Ownership;
+use Logistics\Shipments\Application\Contract\BusinessAccountReader;
 use Logistics\Shipments\Application\Contract\NetworkNodeLookup;
 use Logistics\Shipments\Application\Measurement\LineMeasureResolver;
 use Logistics\Shipments\Application\ReadModel\CatalogMeasurements;
@@ -27,6 +28,7 @@ use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentLineId;
 use Logistics\Shipments\Domain\ValueObject\Sku;
 use Logistics\Shipments\Domain\ValueObject\SourceReference;
+use Logistics\Shipments\Domain\ValueObject\TransportMode;
 
 /**
  * Único punto de ingreso de pedidos. Normaliza el DTO al modelo propio, puntúa la dirección, persiste
@@ -53,6 +55,7 @@ final class ReceiveShipmentHandler implements CommandHandler
         private readonly RecordDomainEvents $recordEvents,
         private readonly LineMeasureResolver $measures,
         private readonly NetworkNodeLookup $nodes,
+        private readonly BusinessAccountReader $accounts,
     ) {}
 
     public function handle(Command $command): void
@@ -131,6 +134,8 @@ final class ReceiveShipmentHandler implements CommandHandler
             $command->orderReference,
             $originNodeId,
             $command->customerId,
+            $this->transportModeOf($command),
+            $command->businessAccountId,
         );
 
         $this->shipments->save($shipment);
@@ -222,6 +227,34 @@ final class ReceiveShipmentHandler implements CommandHandler
         }
 
         return strtolower($byCode);
+    }
+
+    /**
+     * MODALIDAD DE TRANSPORTE del pedido (OLA 4.2), en cascada:
+     *
+     *  1. la modalidad EXPLÍCITA del comando (sobreescritura por pedido), si vino y es válida;
+     *  2. el default de la cuenta B2B (`business_account_id`), leído de commerce/accounts (herencia);
+     *  3. flota propia (B2C / sin cuenta / modo desconocido).
+     *
+     * Tolerante: un valor desconocido o una cuenta que no resuelve cae a los pasos siguientes, nunca rompe
+     * el ingreso.
+     */
+    private function transportModeOf(ReceiveShipment $command): TransportMode
+    {
+        $explicit = TransportMode::tryFromLoose($command->transportMode);
+        if ($explicit !== null) {
+            return $explicit;
+        }
+
+        if ($command->businessAccountId !== null && trim($command->businessAccountId) !== '') {
+            $account = $this->accounts->find($command->businessAccountId);
+            $inherited = TransportMode::tryFromLoose($account?->defaultTransportMode);
+            if ($inherited !== null) {
+                return $inherited;
+            }
+        }
+
+        return TransportMode::default();
     }
 
     private function geoPointFrom(?float $lat, ?float $lng): ?GeoPoint

@@ -28,6 +28,9 @@ use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Factory\CarrierTripFa
  * @property CarbonImmutable|null $cancelled_at
  * @property string|null          $started_by
  * @property string|null          $closed_by
+ * @property CarbonImmutable|null $arrived_at
+ * @property string|null          $arrived_by
+ * @property string|null          $destination_municipality
  * @property int|null             $shipments_count
  */
 final class CarrierTripRecord extends Model
@@ -78,6 +81,7 @@ final class CarrierTripRecord extends Model
             'started_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'arrived_at' => 'immutable_datetime',
         ];
     }
 }

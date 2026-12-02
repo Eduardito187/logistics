@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Logistics\Carriers\Domain\Event\CarrierShipmentDelivered;
+use Logistics\Carriers\Domain\Event\CarrierTripArrived;
 use Logistics\Carriers\Domain\Event\CarrierTripCancelled;
 use Logistics\Carriers\Domain\Event\CarrierTripClosed;
 use Logistics\Carriers\Domain\Event\CarrierTripScheduled;
@@ -114,6 +116,67 @@ it('arma la carga solo mientras está programado', function (): void {
     expect(fn () => $trip->assignShipments(['0190a0b0-0000-7000-8000-000000000003']))
         ->toThrow(CarriersException::class);
 });
+
+it('registra la entrega de un envío (POD por envío) y es idempotente; no cierra el viaje', function (): void {
+    $shipment = '0190a0b0-0000-7000-8000-000000000001';
+    $trip = carrierTripUnitScheduled([$shipment]);
+    $trip->start(new DateTimeImmutable('2026-11-13 08:05:00'));
+    $trip->releaseEvents();
+
+    $deliveredAt = new DateTimeImmutable('2026-11-13 12:30:00-04:00');
+    expect($trip->recordShipmentDelivery($shipment, 'https://evidence/photo.jpg', 'ev-1', $deliveredAt, '7'))->toBeTrue()
+        // Idempotente: repetir el mismo envío no cambia nada ni graba evento.
+        ->and($trip->recordShipmentDelivery($shipment, null, null, $deliveredAt, '7'))->toBeFalse()
+        // No cierra el viaje: sigue en ruta.
+        ->and($trip->status())->toBe(CarrierTripStatus::InProgress)
+        ->and($trip->deliveredShipmentIds())->toBe([$shipment]);
+
+    $events = $trip->releaseEvents();
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(CarrierShipmentDelivered::class)
+        ->and($events[0]->eventName())->toBe('carriers.carrier_shipment_delivered')
+        ->and($events[0]->payload()['shipment_id'])->toBe($shipment)
+        ->and($events[0]->payload()['evidence_photo_url'])->toBe('https://evidence/photo.jpg')
+        ->and($events[0]->payload()['delivered_at'])->toBe($deliveredAt->format(DateTimeInterface::ATOM));
+});
+
+it('rechaza registrar la entrega de un envío que no pertenece al viaje', function (): void {
+    $trip = carrierTripUnitScheduled(['0190a0b0-0000-7000-8000-000000000001']);
+    $trip->start(new DateTimeImmutable);
+
+    $trip->recordShipmentDelivery('0190a0b0-0000-7000-8000-0000000000ff', null, null, new DateTimeImmutable, '7');
+})->throws(CarriersException::class);
+
+it('no registra la entrega de un envío en un viaje que aún no salió', function (): void {
+    $shipment = '0190a0b0-0000-7000-8000-000000000001';
+    carrierTripUnitScheduled([$shipment])->recordShipmentDelivery($shipment, null, null, new DateTimeImmutable, '7');
+})->throws(CarriersException::class);
+
+it('marca la llegada del viaje (idempotente) con los envíos a bordo y sin cerrarlo', function (): void {
+    $shipment = '0190a0b0-0000-7000-8000-000000000001';
+    $trip = carrierTripUnitScheduled([$shipment]);
+    $trip->start(new DateTimeImmutable('2026-11-13 08:05:00'));
+    $trip->releaseEvents();
+
+    $arrivedAt = new DateTimeImmutable('2026-11-13 16:00:00-04:00');
+    expect($trip->markArrived('Santa Cruz de la Sierra', $arrivedAt, '7'))->toBeTrue()
+        ->and($trip->markArrived('Santa Cruz de la Sierra', new DateTimeImmutable, '7'))->toBeFalse()
+        ->and($trip->status())->toBe(CarrierTripStatus::InProgress)
+        ->and($trip->arrivedAt())->toEqual($arrivedAt)
+        ->and($trip->destinationMunicipality())->toBe('Santa Cruz de la Sierra');
+
+    $events = $trip->releaseEvents();
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(CarrierTripArrived::class)
+        ->and($events[0]->eventName())->toBe('carriers.carrier_trip_arrived')
+        ->and($events[0]->payload()['shipment_ids'])->toBe([$shipment])
+        ->and($events[0]->payload()['destination_municipality'])->toBe('Santa Cruz de la Sierra')
+        ->and($events[0]->payload()['arrived_at'])->toBe($arrivedAt->format(DateTimeInterface::ATOM));
+});
+
+it('no marca la llegada de un viaje que aún no salió', function (): void {
+    carrierTripUnitScheduled()->markArrived(null, new DateTimeImmutable, '7');
+})->throws(CarriersException::class);
 
 it('cancela un programado (idempotente) pero no uno en ruta', function (): void {
     $trip = carrierTripUnitScheduled();

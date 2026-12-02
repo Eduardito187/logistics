@@ -55,6 +55,8 @@ final class NotificationsSeeder extends Seeder
             [MessageType::ReadyForPickup, 'Tu pedido está listo para recojo', 'Tu pedido {{order}} ya está listo para que lo recojas en la tienda seleccionada.'],
             [MessageType::PickedUp, 'Pedido recogido', 'Confirmamos que recogiste tu pedido {{order}}. ¡Gracias por tu compra!'],
             [MessageType::ConfirmLocation, 'Confirma tu ubicación', 'Necesitamos que confirmes tu dirección para entregar el pedido {{order}}.'],
+            // Tercerización (OLA 2 — 2.2): el tramo tercerizado llegó a la ciudad; el transportista coordina.
+            [MessageType::ArrivedAtCityCoordination, 'Tu pedido llegó a tu ciudad', 'Tu pedido {{order}} llegó a {{city}}. {{carrier_name}} te contactará al {{carrier_contact}} para coordinar la entrega.'],
             // Comercio (EC-F0-11): hitos del checkout y del pago, previos al ciclo logístico del envío.
             // Se anclan al id de la orden, así que {{order}} resuelve a la referencia del pedido.
             [MessageType::OrderPlaced, 'Recibimos tu pedido', 'Recibimos tu pedido {{order}} y estamos esperando la confirmación de tu pago. Te avisaremos apenas se acredite.'],

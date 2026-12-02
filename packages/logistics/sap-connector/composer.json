@@ -7,7 +7,8 @@
     "require": {
         "php": "^8.3",
         "logistics/shared": "^0.1",
-        "logistics/outbox": "^0.1"
+        "logistics/outbox": "^0.1",
+        "logistics/shipments": "^0.1"
     },
     "autoload": {
         "psr-4": {

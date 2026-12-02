@@ -23,10 +23,13 @@ use Logistics\Shipments\Application\Command\GeocodeShipmentAddress\GeocodeShipme
 use Logistics\Shipments\Application\Command\GeocodeShipmentAddress\GeocodeShipmentAddressHandler;
 use Logistics\Shipments\Application\Command\ReceiveShipment\ReceiveShipment;
 use Logistics\Shipments\Application\Command\ReceiveShipment\ReceiveShipmentHandler;
+use Logistics\Shipments\Application\Command\RecordCustomerPickup\RecordCustomerPickup;
+use Logistics\Shipments\Application\Command\RecordCustomerPickup\RecordCustomerPickupHandler;
 use Logistics\Shipments\Application\Command\RescheduleShipmentDelivery\RescheduleShipmentDelivery;
 use Logistics\Shipments\Application\Command\RescheduleShipmentDelivery\RescheduleShipmentDeliveryHandler;
 use Logistics\Shipments\Application\Command\SetDeliverySlot\SetDeliverySlot;
 use Logistics\Shipments\Application\Command\SetDeliverySlot\SetDeliverySlotHandler;
+use Logistics\Shipments\Application\Contract\BusinessAccountReader;
 use Logistics\Shipments\Application\Contract\CatalogMeasurementsReader;
 use Logistics\Shipments\Application\Contract\DailyKpisReader;
 use Logistics\Shipments\Application\Contract\DeliveryModeReader;
@@ -37,6 +40,7 @@ use Logistics\Shipments\Application\Contract\NetworkNodeLookup;
 use Logistics\Shipments\Application\Contract\OrderLookupReader;
 use Logistics\Shipments\Application\Contract\ReturnsWarehouseResolver;
 use Logistics\Shipments\Application\Contract\ScannedLabelResolver;
+use Logistics\Shipments\Application\Contract\ShipmentBalanceReader;
 use Logistics\Shipments\Application\Contract\ShipmentDeliveryEvidenceReader;
 use Logistics\Shipments\Application\Contract\ShipmentLegReader;
 use Logistics\Shipments\Application\Contract\ShipmentListReader;
@@ -52,8 +56,12 @@ use Logistics\Shipments\Application\Query\CountShipmentsByStatus\CountShipmentsB
 use Logistics\Shipments\Application\Query\CountShipmentsByStatus\CountShipmentsByStatusHandler;
 use Logistics\Shipments\Application\Query\FindShipment\FindShipment;
 use Logistics\Shipments\Application\Query\FindShipment\FindShipmentHandler;
+use Logistics\Shipments\Application\Query\GetBusinessAccountBalance\GetBusinessAccountBalance;
+use Logistics\Shipments\Application\Query\GetBusinessAccountBalance\GetBusinessAccountBalanceHandler;
 use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpis;
 use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpisHandler;
+use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalance;
+use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalanceHandler;
 use Logistics\Shipments\Application\Query\GetShipmentSummary\GetShipmentSummary;
 use Logistics\Shipments\Application\Query\GetShipmentSummary\GetShipmentSummaryHandler;
 use Logistics\Shipments\Application\Query\ListLowConfidenceAddresses\ListLowConfidenceAddresses;
@@ -93,6 +101,7 @@ use Logistics\Shipments\Infrastructure\ReadModel\DbDailyKpisReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbDeliveryModeReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbNetworkNodeLookup;
 use Logistics\Shipments\Infrastructure\ReadModel\DbOrderLookupReader;
+use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentBalanceReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentDeliveryEvidenceReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentLegReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentListReader;
@@ -102,6 +111,7 @@ use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentScopeReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentSummaryReader;
 use Logistics\Shipments\Infrastructure\ReadModel\NetworkItineraryRouter;
 use Logistics\Shipments\Infrastructure\ReadModel\NetworkReturnsWarehouseResolver;
+use Logistics\Shipments\Infrastructure\ReadModel\QueryBusBusinessAccountReader;
 use Logistics\Shipments\Infrastructure\ReadModel\QueryBusLiveShipmentEtaReader;
 use Logistics\Shipments\Infrastructure\ReadModel\QueryBusScannedLabelResolver;
 use Logistics\Shipments\Infrastructure\ReadModel\ShortReadCache;
@@ -131,6 +141,7 @@ final class ShipmentsServiceProvider extends ServiceProvider
         AdvanceShipmentStatus::class => AdvanceShipmentStatusHandler::class,
         SetDeliverySlot::class => SetDeliverySlotHandler::class,
         RescheduleShipmentDelivery::class => RescheduleShipmentDeliveryHandler::class,
+        RecordCustomerPickup::class => RecordCustomerPickupHandler::class,
         GeocodeShipmentAddress::class => GeocodeShipmentAddressHandler::class,
         FindShipment::class => FindShipmentHandler::class,
         ListShipments::class => ListShipmentsHandler::class,
@@ -140,6 +151,8 @@ final class ShipmentsServiceProvider extends ServiceProvider
         GetShipmentSummary::class => GetShipmentSummaryHandler::class,
         CountShipmentsByStatus::class => CountShipmentsByStatusHandler::class,
         GetDailyKpis::class => GetDailyKpisHandler::class,
+        GetShipmentBalance::class => GetShipmentBalanceHandler::class,
+        GetBusinessAccountBalance::class => GetBusinessAccountBalanceHandler::class,
         LookupOrders::class => LookupOrdersHandler::class,
         CheckShipmentScope::class => CheckShipmentScopeHandler::class,
     ];
@@ -184,6 +197,18 @@ final class ShipmentsServiceProvider extends ServiceProvider
         // de la app: lectura cruzada de solo lectura de ejecución/planificación/flota/etiquetas, en lote.
         $this->app->bind(ShipmentProgressReader::class, function ($app): ShipmentProgressReader {
             return new DbShipmentProgressReader($app->make(ConnectionInterface::class));
+        });
+
+        // Saldo «x de n» (backorder, OLA 4.5): entregado vs pendiente por SKU/bulto, derivado del estado por
+        // bulto (OLA 0.1). Lectura cruzada read-only de shipments + ejecución, en lote.
+        $this->app->bind(ShipmentBalanceReader::class, function ($app): ShipmentBalanceReader {
+            return new DbShipmentBalanceReader($app->make(ConnectionInterface::class));
+        });
+
+        // Cuenta B2B que originó el pedido (OLA 4): se resuelve por el QueryBus de commerce/accounts
+        // (GetAccount) para heredar el default de transporte y exponer sus condiciones. Tolerante.
+        $this->app->bind(BusinessAccountReader::class, function ($app): BusinessAccountReader {
+            return new QueryBusBusinessAccountReader($app->make(QueryBus::class));
         });
 
         // Evidencia de la entrega (firma / foto / documento) de los envíos entregados: lectura cruzada de solo

@@ -26,6 +26,7 @@ use Logistics\Shipments\Domain\ValueObject\ShipmentLineId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentStatus;
 use Logistics\Shipments\Domain\ValueObject\Sku;
 use Logistics\Shipments\Domain\ValueObject\SourceReference;
+use Logistics\Shipments\Domain\ValueObject\TransportMode;
 use Throwable;
 
 /**
@@ -68,6 +69,8 @@ final class ShipmentMapper
             'status' => $shipment->status()->value,
             'destination_node_id' => $shipment->destinationNodeId(),
             'customer_id' => $shipment->customerId(),
+            'business_account_id' => $shipment->businessAccountId(),
+            'transport_mode' => $shipment->transportMode()->value,
             'delivery_date' => $deliverySlot?->date,
             'delivery_window_start' => $deliverySlot?->windowStart,
             'delivery_window_end' => $deliverySlot?->windowEnd,
@@ -204,6 +207,9 @@ final class ShipmentMapper
             is_string($record->order_reference) ? $record->order_reference : null,
             is_string($record->origin_node_id) ? $record->origin_node_id : null,
             is_string($record->customer_id) ? $record->customer_id : null,
+            // Modalidad de transporte: tolerante (filas previas a la migración caen al default own_fleet).
+            TransportMode::tryFromLoose($record->transport_mode) ?? TransportMode::default(),
+            is_string($record->business_account_id) ? $record->business_account_id : null,
         );
     }
 

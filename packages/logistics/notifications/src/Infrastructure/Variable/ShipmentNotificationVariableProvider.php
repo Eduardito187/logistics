@@ -28,6 +28,11 @@ use Throwable;
  * - {{eta}}        ← tracking_shipments.eta (hora estimada, formateada legible).
  * - {{tracking_url}} ← URL ABSOLUTA de la página pública de seguimiento (/t/{token}, ruta
  *                    `tracking.public.page`). El token opaco solo aparece DENTRO de la URL.
+ * - {{city}}       ← shipments.city (ciudad de destino, para el aviso de coordinación de llegada).
+ * - {{carrier_name}}    ← carriers.contact_name (o carriers.name si no hay contacto); solo en el aviso de
+ *                    coordinación de llegada (ArrivedAtCityCoordination). El carrier se resuelve por el
+ *                    tramo third_party del itinerario o por el viaje del transportista del envío.
+ * - {{carrier_contact}} ← carriers.contact_phone (teléfono para coordinar la entrega), mismas reglas.
  *
  * Es tolerante y degrada sin romper: si una tabla no existe o la consulta falla, deja las claves
  * correspondientes vacías para no filtrar marcadores ni cortar el envío. El tipo de mensaje se recibe
@@ -78,6 +83,11 @@ final readonly class ShipmentNotificationVariableProvider implements Notificatio
             if ($address !== null) {
                 $variables['address'] = $address;
             }
+
+            $city = $this->stringOrNull($shipment->city ?? null);
+            if ($city !== null) {
+                $variables['city'] = $city;
+            }
         }
 
         if ($tracking !== null) {
@@ -97,7 +107,120 @@ final readonly class ShipmentNotificationVariableProvider implements Notificatio
             }
         }
 
+        // Datos del transportista: solo para el aviso de coordinación de llegada (evita lecturas extra en
+        // el resto de los avisos, que no los usan). Degrada a null si no se puede resolver el carrier.
+        if ($messageType === MessageType::ArrivedAtCityCoordination) {
+            $variables = array_merge($variables, $this->carrierVariables($shipmentId));
+        }
+
         return $variables;
+    }
+
+    /**
+     * Variables del transportista (contacto para coordinar la entrega) resueltas por lectura cruzada
+     * tolerante: ubica el carrier del envío y lee su nombre de contacto y teléfono. Devuelve un mapa vacío
+     * si no hay carrier o la consulta falla, para no filtrar marcadores ni cortar el envío.
+     *
+     * @return array<string, string>
+     */
+    private function carrierVariables(string $shipmentId): array
+    {
+        $carrierId = $this->carrierIdForShipment($shipmentId);
+        if ($carrierId === null) {
+            return [];
+        }
+
+        $carrier = $this->carrierRow($carrierId);
+        if ($carrier === null) {
+            return [];
+        }
+
+        $variables = [];
+
+        // {{carrier_name}}: nombre de contacto del transportista; si falta, la razón social del carrier.
+        $name = $this->stringOrNull($carrier->contact_name ?? null) ?? $this->stringOrNull($carrier->name ?? null);
+        if ($name !== null) {
+            $variables['carrier_name'] = $name;
+        }
+
+        $contact = $this->stringOrNull($carrier->contact_phone ?? null);
+        if ($contact !== null) {
+            $variables['carrier_contact'] = $contact;
+        }
+
+        return $variables;
+    }
+
+    /**
+     * Resuelve el carrier del envío: primero por el tramo tercerizado (third_party) de su itinerario y, si
+     * no hay, por el viaje del transportista al que está asignado. Null si no se puede resolver o falla.
+     */
+    private function carrierIdForShipment(string $shipmentId): ?string
+    {
+        return $this->carrierIdFromLeg($shipmentId) ?? $this->carrierIdFromTrip($shipmentId);
+    }
+
+    /**
+     * Carrier del tramo tercerizado del envío (shipment_legs.haulage_mode = 'third_party'). Toma el de
+     * menor `seq` (primer tramo tercerizado). Null si no existe o la consulta falla.
+     */
+    private function carrierIdFromLeg(string $shipmentId): ?string
+    {
+        try {
+            /** @var stdClass|null $row */
+            $row = $this->db->connection()
+                ->table('shipment_legs')
+                ->where('shipment_id', $shipmentId)
+                ->where('haulage_mode', 'third_party')
+                ->whereNotNull('carrier_id')
+                ->orderBy('seq')
+                ->first(['carrier_id']);
+
+            return $row !== null ? $this->stringOrNull($row->carrier_id ?? null) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Carrier del viaje del transportista al que está asignado el envío (carrier_trip_shipments →
+     * carrier_trips). Toma el viaje más reciente. Null si no existe o la consulta falla.
+     */
+    private function carrierIdFromTrip(string $shipmentId): ?string
+    {
+        try {
+            /** @var stdClass|null $row */
+            $row = $this->db->connection()
+                ->table('carrier_trip_shipments')
+                ->join('carrier_trips', 'carrier_trips.id', '=', 'carrier_trip_shipments.trip_id')
+                ->where('carrier_trip_shipments.shipment_id', $shipmentId)
+                ->orderByDesc('carrier_trips.scheduled_at')
+                ->first(['carrier_trips.carrier_id as carrier_id']);
+
+            return $row !== null ? $this->stringOrNull($row->carrier_id ?? null) : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Lee la fila del transportista (nombre, contacto). Null si no existe o la consulta falla.
+     *
+     * @return stdClass|null
+     */
+    private function carrierRow(string $carrierId): ?object
+    {
+        try {
+            /** @var stdClass|null $row */
+            $row = $this->db->connection()
+                ->table('carriers')
+                ->where('id', $carrierId)
+                ->first(['name', 'contact_name', 'contact_phone']);
+
+            return $row;
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -197,7 +320,7 @@ final readonly class ShipmentNotificationVariableProvider implements Notificatio
             $row = $this->db->connection()
                 ->table('shipments')
                 ->where('id', $shipmentId)
-                ->first(['external_id', 'order_reference', 'customer_name', 'address_text', 'address_reference']);
+                ->first(['external_id', 'order_reference', 'customer_name', 'address_text', 'address_reference', 'city']);
 
             return $row;
         } catch (Throwable) {

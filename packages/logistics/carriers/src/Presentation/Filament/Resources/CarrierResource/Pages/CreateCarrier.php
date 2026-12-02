@@ -32,10 +32,15 @@ final class CreateCarrier extends CreateRecord
 
         $taxId = (string) $data['tax_id'];
 
+        $contactPhone = isset($data['contact_phone']) ? trim((string) $data['contact_phone']) : '';
+        $contactName = isset($data['contact_name']) ? trim((string) $data['contact_name']) : '';
+
         app(CommandBus::class)->dispatch(new RegisterCarrier(
             name: (string) $data['name'],
             taxId: $taxId,
             documents: $documents,
+            contactPhone: $contactPhone !== '' ? $contactPhone : null,
+            contactName: $contactName !== '' ? $contactName : null,
         ));
 
         // El NIT es único: identifica el agregado recién registrado para la redirección del admin.

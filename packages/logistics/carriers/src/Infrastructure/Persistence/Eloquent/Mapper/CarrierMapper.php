@@ -24,11 +24,13 @@ final class CarrierMapper
             $record->rating,
             $record->rating_count,
             array_values($record->documents),
+            $record->contact_phone,
+            $record->contact_name,
         );
     }
 
     /**
-     * @return array{id: string, name: string, tax_id: string, status: string, rating: float|null, rating_count: int, documents: list<array{type: string, reference: string}>}
+     * @return array{id: string, name: string, tax_id: string, status: string, rating: float|null, rating_count: int, documents: list<array{type: string, reference: string}>, contact_phone: string|null, contact_name: string|null}
      */
     public function toRow(Carrier $carrier): array
     {
@@ -40,6 +42,8 @@ final class CarrierMapper
             'rating' => $carrier->averageRating(),
             'rating_count' => $carrier->ratingCount(),
             'documents' => array_values($carrier->documents()),
+            'contact_phone' => $carrier->contactPhone(),
+            'contact_name' => $carrier->contactName(),
         ];
     }
 }
