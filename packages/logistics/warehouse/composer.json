@@ -1,0 +1,24 @@
+{
+    "name": "logistics/warehouse",
+    "description": "WMS propio: maestro de ubicaciones de almacén e inventario por ubicación — plataforma logística Dismac",
+    "type": "library",
+    "version": "0.1.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "logistics/shared": "^0.1",
+        "logistics/outbox": "^0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Logistics\\Warehouse\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Logistics\\Warehouse\\Infrastructure\\Providers\\WarehouseServiceProvider"
+            ]
+        }
+    }
+}

@@ -6,6 +6,8 @@ namespace Logistics\Fleet\Presentation\Filament\Resources;
 
 use App\Filament\Support\TableCsvExport;
 use BackedEnum;
+use Commerce\Accounts\Application\Query\ListAccounts\ListAccounts;
+use Commerce\Accounts\Application\ReadModel\AccountView;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
@@ -35,6 +37,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Logistics\Fleet\Application\Command\ChangeVehicleStatus\ChangeVehicleStatus;
 use Logistics\Fleet\Application\Command\ClearVehicleFitness\ClearVehicleFitness;
+use Logistics\Fleet\Application\Command\DedicateVehicle\DedicateVehicle;
 use Logistics\Fleet\Domain\Exception\FleetException;
 use Logistics\Fleet\Domain\ValueObject\VehicleStatus;
 use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
@@ -45,6 +48,7 @@ use Logistics\Fleet\Presentation\Filament\Resources\VehicleResource\Pages\ViewVe
 use Logistics\Fleet\Presentation\Filament\Support\OwnerDocuments;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
 use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 use Logistics\Shared\Presentation\Filament\ImageFallback;
@@ -308,6 +312,14 @@ final class VehicleResource extends Resource
                         : __('Unfit since :date', ['date' => (string) $record->unfit_since]))
                     ->tooltip(static fn (VehicleModel $record): ?string => $record->unfit_reason)
                     ->toggleable(),
+                // Dedicación a un cliente corporativo (OLA 1.2, D6): el nombre legible del cliente, nunca
+                // el UUID. Vacío = camión de uso general.
+                TextColumn::make('dedicated_customer_name')
+                    ->label(__('Dedicated to'))
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('—')
+                    ->toggleable(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -320,6 +332,7 @@ final class VehicleResource extends Resource
             ->recordUrl(static fn (VehicleModel $record): string => self::getUrl('view', ['record' => $record]))
             ->recordActions([
                 self::clearFitnessAction(),
+                self::dedicateAction(),
                 self::changeStatusAction(),
                 ViewAction::make(),
                 EditAction::make(),
@@ -349,6 +362,12 @@ final class VehicleResource extends Resource
                         ->label(__('Status'))
                         ->badge()
                         ->formatStateUsing(static fn (string $state): string => __(VehicleStatus::fromLoose($state)->label())),
+                    // Cliente corporativo al que está dedicado el camión (nombre legible, nunca el UUID).
+                    TextEntry::make('dedicated_customer_name')
+                        ->label(__('Dedicated to'))
+                        ->badge()
+                        ->color('info')
+                        ->placeholder(__('General use (not dedicated)')),
                 ])
                 ->columns(2),
 
@@ -572,6 +591,79 @@ final class VehicleResource extends Resource
 
                 ($failed > 0 ? $notification->warning() : $notification->success())->send();
             });
+    }
+
+    /**
+     * Dedicar el camión a un cliente corporativo o levantar la dedicación (OLA 1.2, D6).
+     *
+     * No escribe el Record directo: despacha DedicateVehicle por el CommandBus (CQRS + outbox). El Select
+     * es buscable y muestra los clientes B2B (type 'company') por su NOMBRE real —nunca el UUID—, leídos
+     * por el QueryBus (ListAccounts). Dejarlo vacío levanta la dedicación.
+     */
+    private static function dedicateAction(): Action
+    {
+        return Action::make('dedicateToCustomer')
+            ->label(__('Dedicate to customer'))
+            ->icon('heroicon-o-building-office-2')
+            ->color('info')
+            ->modalHeading(__('Dedicate vehicle to a corporate customer'))
+            ->modalDescription(__('A dedicated vehicle only accepts shipments from the selected customer. Leave empty to remove the dedication.'))
+            ->modalSubmitActionLabel(__('Save dedication'))
+            ->fillForm(static fn (VehicleModel $record): array => ['customer_id' => $record->dedicated_customer_id])
+            ->schema([
+                Select::make('customer_id')
+                    ->label(__('Corporate customer'))
+                    ->native(false)
+                    ->searchable()
+                    ->placeholder(__('General use (not dedicated)'))
+                    ->helperText(__('Leave empty to remove the dedication.'))
+                    ->options(static fn (): array => self::companyOptions())
+                    ->getOptionLabelUsing(static fn (string $value): ?string => self::companyOptions()[$value] ?? null),
+            ])
+            ->action(static function (VehicleModel $record, array $data): void {
+                $customerId = is_string($data['customer_id'] ?? null) && $data['customer_id'] !== ''
+                    ? $data['customer_id']
+                    : null;
+                $customerName = $customerId !== null ? (self::companyOptions()[$customerId] ?? null) : null;
+
+                try {
+                    app(CommandBus::class)->dispatch(new DedicateVehicle(
+                        vehicleId: (string) $record->getKey(),
+                        customerId: $customerId,
+                        customerName: $customerName,
+                    ));
+
+                    Notification::make()
+                        ->title($customerId !== null ? __('Vehicle dedicated') : __('Dedication removed'))
+                        ->success()
+                        ->send();
+                } catch (FleetException $e) {
+                    Notification::make()
+                        ->title(__('Could not update the dedication'))
+                        ->body($e->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+    }
+
+    /**
+     * Clientes corporativos (cuentas B2B, type 'company') como mapa id => nombre legible, leídos por el
+     * QueryBus. Se usa tanto para las opciones del Select como para resolver el nombre del cliente elegido.
+     *
+     * @return array<string, string>
+     */
+    private static function companyOptions(): array
+    {
+        /** @var list<AccountView> $accounts */
+        $accounts = app(QueryBus::class)->ask(new ListAccounts('company'));
+
+        $options = [];
+        foreach ($accounts as $account) {
+            $options[$account->id] = $account->displayName;
+        }
+
+        return $options;
     }
 
     /**

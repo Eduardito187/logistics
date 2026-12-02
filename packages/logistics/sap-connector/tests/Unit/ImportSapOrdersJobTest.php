@@ -13,6 +13,8 @@ use Logistics\SapConnector\Domain\ValueObject\MaterialMappingId;
 use Logistics\SapConnector\Domain\ValueObject\SapMaterial;
 use Logistics\SapConnector\Domain\ValueObject\SapResponse;
 use Logistics\SapConnector\Infrastructure\Queue\ImportSapOrdersJob;
+use Logistics\Shared\Application\Command\Command;
+use Logistics\Shared\Application\Command\CommandBus;
 use Psr\Log\AbstractLogger;
 
 /**
@@ -69,6 +71,17 @@ function importJobMappings(): MaterialMappingRepository
 }
 
 /**
+ * Bus que ignora todo: estos casos corren con SAP sin pedidos o caído, así que nunca se despacha.
+ */
+function importJobBus(): CommandBus
+{
+    return new class implements CommandBus
+    {
+        public function dispatch(Command $command): void {}
+    };
+}
+
+/**
  * Puerto SAP que devuelve los pedidos dados o revienta (simula SAP caído).
  *
  * @param list<array<string, mixed>> $orders
@@ -104,7 +117,7 @@ function importJobSapClient(array $orders = [], bool $throws = false): SapClient
 }
 
 it('al terminar la importación deja en el log la cantidad de pedidos traducidos', function (): void {
-    $handler = new ImportSapOrdersHandler(importJobSapClient([]), importJobMappings());
+    $handler = new ImportSapOrdersHandler(importJobSapClient([]), importJobMappings(), importJobBus());
     $logger = importJobLogger();
 
     (new ImportSapOrdersJob)->handle($handler, $logger);
@@ -116,7 +129,7 @@ it('al terminar la importación deja en el log la cantidad de pedidos traducidos
 });
 
 it('se traga un SAP caído y lo deja como warning (nunca lanza hacia la cola)', function (): void {
-    $handler = new ImportSapOrdersHandler(importJobSapClient(throws: true), importJobMappings());
+    $handler = new ImportSapOrdersHandler(importJobSapClient(throws: true), importJobMappings(), importJobBus());
     $logger = importJobLogger();
 
     (new ImportSapOrdersJob)->handle($handler, $logger);

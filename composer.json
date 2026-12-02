@@ -50,12 +50,14 @@
         "logistics/sap-connector": "^0.1",
         "logistics/sellerportal": "^0.1",
         "logistics/sellers": "^0.1",
+        "logistics/service": "^0.1",
         "logistics/settings": "^0.1",
         "logistics/settlement": "^0.1",
         "logistics/shared": "^0.1",
         "logistics/shipments": "^0.1",
         "logistics/telemetry": "^0.1",
         "logistics/tracking": "^0.1",
+        "logistics/warehouse": "^0.1",
         "picqer/php-barcode-generator": "^3.3",
         "pragmarx/google2fa-qrcode": "^4.0",
         "pusher/pusher-php-server": "^7.3",
@@ -119,6 +121,8 @@
             "Logistics\\Promise\\Database\\Factories\\": "packages/logistics/promise/database/factories/",
             "Logistics\\Returns\\Database\\Seeders\\": "packages/logistics/returns/database/seeders/",
             "Logistics\\Returns\\Database\\Factories\\": "packages/logistics/returns/database/factories/",
+            "Logistics\\Service\\Database\\Seeders\\": "packages/logistics/service/database/seeders/",
+            "Logistics\\Service\\Database\\Factories\\": "packages/logistics/service/database/factories/",
             "Logistics\\Sellers\\Database\\Seeders\\": "packages/logistics/sellers/database/seeders/",
             "Logistics\\Sellers\\Database\\Factories\\": "packages/logistics/sellers/database/factories/",
             "Logistics\\Inbound\\Database\\Seeders\\": "packages/logistics/inbound/database/seeders/",
@@ -128,7 +132,8 @@
             "Logistics\\Settings\\Database\\Seeders\\": "packages/logistics/settings/database/seeders/",
             "Logistics\\Settings\\Database\\Factories\\": "packages/logistics/settings/database/factories/",
             "Logistics\\Tracking\\Database\\Seeders\\": "packages/logistics/tracking/database/seeders/",
-            "Logistics\\Tracking\\Database\\Factories\\": "packages/logistics/tracking/database/factories/"
+            "Logistics\\Tracking\\Database\\Factories\\": "packages/logistics/tracking/database/factories/",
+            "Logistics\\Warehouse\\Database\\Seeders\\": "packages/logistics/warehouse/database/seeders/"
         }
     },
     "autoload-dev": {
@@ -221,12 +226,14 @@
                 "logistics/sap-connector",
                 "logistics/sellerportal",
                 "logistics/sellers",
+                "logistics/service",
                 "logistics/settings",
                 "logistics/settlement",
                 "logistics/shared",
                 "logistics/shipments",
                 "logistics/telemetry",
-                "logistics/tracking"
+                "logistics/tracking",
+                "logistics/warehouse"
             ]
         }
     },

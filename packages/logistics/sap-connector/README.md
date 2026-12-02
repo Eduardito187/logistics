@@ -32,7 +32,9 @@ Cuatro capas (ver `docs/architecture.md`), con `Domain` en PHP puro (sin Laravel
   - Puerto `SapClient` (único que habla SAP), contratos `MaterialMappingRepository` y
     `StockTransferRepository`, excepción `SapConnectorException`.
 - **Application** (CQRS)
-  - Comandos: `ImportSapOrders` (lee de SAP y devuelve `ImportedOrderDto`), `EnqueueStockTransfer`
+  - Comandos: `ImportSapOrders` (lee de SAP, traduce a `ImportedOrderDto` y cierra el circuito: ingresa
+    cada pedido como envío real despachando `ReceiveShipment` por el bus, idempotente por
+    (`source='SAP'`, correlativo SAP); modo transicional, D4 no depende de SAP), `EnqueueStockTransfer`
     (desde una recepción; idempotente por `eventId`), `AcknowledgeStockTransfer` (callback de SAP que
     confirma un traspaso; idempotente), `DispatchPendingTransfers` (worker de despacho: empuja a SAP y
     marca Sent/Failed), `DefineMaterialMapping` (define/actualiza el mapa de traducción; idempotente

@@ -43,6 +43,13 @@ enum VisibleStatus: string
      */
     case HandedToCarrier = 'HANDED_TO_CARRIER';
 
+    /**
+     * En destino, en coordinación: la carga del transportista llegó a la ciudad de destino y el proveedor
+     * coordinará la entrega final con el cliente. NO es terminal: desde acá se entrega, falla o se
+     * reprograma. Lo dispara `carriers.carrier_trip_arrived`.
+     */
+    case AtDestinationCoordinating = 'AT_DESTINATION_COORDINATING';
+
     /** Entrega parcial: se entregaron algunos bultos, quedan pendientes. No terminal. */
     case PartiallyDelivered = 'PARTIALLY_DELIVERED';
 
@@ -87,7 +94,8 @@ enum VisibleStatus: string
             self::InProgress => [self::Loaded, self::OnTheWay, self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
             self::Loaded => [self::OnTheWay, self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
             self::OnTheWay => [self::HandedToCarrier, self::PartiallyDelivered, self::Delivered, self::Failed, self::Cancelled, self::Rescheduled],
-            self::HandedToCarrier => [self::OnTheWay, self::PartiallyDelivered, self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
+            self::HandedToCarrier => [self::OnTheWay, self::AtDestinationCoordinating, self::PartiallyDelivered, self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
+            self::AtDestinationCoordinating => [self::Delivered, self::Failed, self::Rescheduled],
             self::PartiallyDelivered => [self::Delivered, self::Failed, self::Rescheduled, self::Cancelled],
             self::Failed => [self::OnTheWay, self::PartiallyDelivered, self::Delivered, self::Rescheduled, self::Cancelled],
             self::Rescheduled => [self::Processing, self::PartiallyDelivered, self::Delivered, self::Failed],
@@ -145,6 +153,7 @@ enum VisibleStatus: string
             self::Loaded => 'Cargado en el camión',
             self::OnTheWay => 'En camino',
             self::HandedToCarrier => 'Entregado a la transportadora',
+            self::AtDestinationCoordinating => 'En destino, en coordinación',
             self::PartiallyDelivered => 'Entrega parcial',
             self::Delivered => 'Entregado',
             self::Failed => 'Entrega fallida',

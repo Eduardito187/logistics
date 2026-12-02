@@ -265,6 +265,300 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
+  /app/carriers/trips/{tripId}/photos:
+    post:
+      tags:
+      - Carriers
+      summary: Upload third-party delivery evidence photo
+      operationId: uploadCarrierDeliveryPhoto
+      description: El usuario transportadora sube la foto de evidencia y recibe su referencia para el POD por envio. Idempotente por Idempotency-Key.
+      parameters:
+      - $ref: '#/components/parameters/CarrierTripId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - shipment_id
+              - photo
+              properties:
+                shipment_id: { type: string, format: uuid }
+                photo: { type: string, format: binary }
+                kind: { type: string, nullable: true, enum: [pod, damage] }
+                idempotency_key: { type: string, nullable: true }
+      responses:
+        '201':
+          description: Stored evidence reference
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      disk: { type: string }
+                      path: { type: string }
+                      url: { type: string, nullable: true }
+        '403':
+          $ref: '#/components/responses/CarrierScopeForbidden'
+      security:
+      - appBearer: []
+  /app/carriers/trips/{tripId}/shipments/{shipmentId}/delivery:
+    post:
+      tags:
+      - Carriers
+      summary: Record third-party per-shipment delivery (POD)
+      operationId: recordCarrierShipmentDelivery
+      description: El usuario transportadora cierra la entrega de UN envio del viaje con foto y hora. No cierra el viaje. Idempotente por (viaje, envio).
+      parameters:
+      - $ref: '#/components/parameters/CarrierTripId'
+      - name: shipmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarrierShipmentDeliveryRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/CarrierTripState'
+        '403':
+          $ref: '#/components/responses/CarrierScopeForbidden'
+        '404':
+          description: Trip not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Shipment not in trip, or trip not in progress - business_rule_violation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
+  /app/carriers/trips/{tripId}/arrived:
+    post:
+      tags:
+      - Carriers
+      summary: Mark third-party trip arrived in destination city
+      operationId: markCarrierTripArrived
+      description: Hito de coordinacion (OLA 2.2) a nivel viaje. No cierra el viaje. Idempotente.
+      parameters:
+      - $ref: '#/components/parameters/CarrierTripId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CarrierTripArrivedRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/CarrierTripState'
+        '403':
+          $ref: '#/components/responses/CarrierScopeForbidden'
+        '404':
+          description: Trip not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
+  /app/picking/{shipmentId}:
+    post:
+      tags: [Picking]
+      summary: Assemble picking worklist (idempotent)
+      operationId: assemblePickWorklist
+      parameters:
+      - { name: shipmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Worklist
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PickWorklist' } } } } }
+      security:
+      - appBearer: []
+    get:
+      tags: [Picking]
+      summary: Get picking worklist
+      operationId: getPickWorklist
+      parameters:
+      - { name: shipmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Worklist or null
+          content: { application/json: { schema: { type: object, properties: { data: { nullable: true, allOf: [ { $ref: '#/components/schemas/PickWorklist' } ] } } } } }
+      security:
+      - appBearer: []
+  /app/picking/{shipmentId}/confirm:
+    post:
+      tags: [Picking]
+      summary: Confirm a pick by bulto label or product barcode
+      operationId: confirmPick
+      parameters:
+      - { name: shipmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                unit_id: { type: string, nullable: true }
+                barcode: { type: string, nullable: true }
+                occurred_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Worklist
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/PickWorklist' } } } } }
+        '422':
+          description: Unknown barcode or unit not in worklist
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/shipments/{shipment}/customer-pickup:
+    post:
+      tags: [Shipments]
+      summary: Close shipment by customer pickup with own vehicle (OLA 4.2)
+      operationId: recordCustomerPickup
+      parameters:
+      - { name: shipment, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [proof_kind, proof_reference, captured_by]
+              properties:
+                proof_kind: { type: string, enum: [photo, signature] }
+                proof_reference: { type: string }
+                captured_by: { type: string }
+                occurred_at: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Delivered
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { shipment_id: { type: string, format: uuid }, status: { type: string }, balance: { nullable: true, allOf: [ { $ref: '#/components/schemas/ShipmentBalance' } ] } } } } } } }
+        '409':
+          description: Not in customer_pickup_own_vehicle mode or already closed
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/shipments/{shipment}/balance:
+    get:
+      tags: [Shipments]
+      summary: Delivered vs pending balance by SKU (OLA 4.5)
+      operationId: getShipmentBalance
+      parameters:
+      - { name: shipment, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Balance
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ShipmentBalance' } } } } }
+        '404':
+          description: Not found or no units
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/business-accounts/{account}/balance:
+    get:
+      tags: [Shipments]
+      summary: Consolidated backorder balance for a B2B account (OLA 4.5)
+      operationId: getBusinessAccountBalance
+      parameters:
+      - { name: account, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Consolidated balance
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { business_account_id: { type: string, format: uuid }, total_units: { type: integer }, delivered_units: { type: integer }, pending_units: { type: integer }, shipment_count: { type: integer }, shipments: { type: array, items: { $ref: '#/components/schemas/ShipmentBalance' } } } } } } } }
+      security:
+      - appBearer: []
+  /app/service/orders:
+    get:
+      tags: [Service]
+      summary: Technician service-order agenda (own orders)
+      operationId: listServiceOrders
+      parameters:
+      - { name: scheduled_date, in: query, schema: { type: string, format: date } }
+      - { name: status, in: query, schema: { type: string, enum: [scheduled, on_site, resolved, rescheduled, cancelled] } }
+      - { name: per_page, in: query, schema: { type: integer } }
+      - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Agenda
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/ServiceOrder' } }, meta: { $ref: '#/components/schemas/ListMeta' } } } } }
+      security:
+      - appBearer: []
+  /app/service/orders/{serviceOrderId}:
+    get:
+      tags: [Service]
+      summary: Get a service order
+      operationId: getServiceOrder
+      parameters:
+      - { name: serviceOrderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Service order
+          content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/ServiceOrder' } } } } }
+        '404':
+          description: Not found
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/service/orders/{serviceOrderId}/on-site:
+    post:
+      tags: [Service]
+      summary: Mark technician on site
+      operationId: markServiceOnSite
+      parameters:
+      - { name: serviceOrderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202':
+          description: Accepted
+        '422':
+          description: Business rule
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/service/orders/{serviceOrderId}/resolve:
+    post:
+      tags: [Service]
+      summary: Resolve a service order with evidence
+      operationId: resolveServiceOrder
+      parameters:
+      - { name: serviceOrderId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photo_urls]
+              properties:
+                photo_urls: { type: array, items: { type: string }, minItems: 1 }
+                checklist:
+                  type: array
+                  items:
+                    type: object
+                    required: [label, passed]
+                    properties:
+                      label: { type: string }
+                      passed: { type: boolean }
+                      note: { type: string, nullable: true }
+      responses:
+        '202':
+          description: Accepted
+        '422':
+          description: Validation / business rule
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
   /app/carriers/trips/{tripId}/start:
     post:
       tags:
@@ -13429,6 +13723,15 @@ components:
           format: uuid
           nullable: true
           description: Stable customer identity (B2B/corporate). Null for retail/walk-in.
+        transport_mode:
+          type: string
+          enum: [own_fleet, third_party, customer_pickup_own_vehicle]
+          description: Transport modality for the shipment (OLA 4.2).
+        business_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: B2B business account reference. Null for B2C.
         customer_document_id:
           type: string
           nullable: true
@@ -14556,7 +14859,7 @@ components:
         status:
           type: string
           description: 'Estado visible vigente al emitir la señal.'
-          enum: [PENDING, PROCESSING, IN_PROGRESS, LOADED, ON_THE_WAY, HANDED_TO_CARRIER, DELIVERED, FAILED, CANCELLED, RESCHEDULED, RETURNED]
+          enum: [PENDING, PROCESSING, IN_PROGRESS, LOADED, ON_THE_WAY, HANDED_TO_CARRIER, AT_DESTINATION_COORDINATING, DELIVERED, FAILED, CANCELLED, RESCHEDULED, RETURNED]
         event:
           type: string
           description: 'Hecho de origen: tracking.status_changed, tracking.shipment_placed_on_route o tracking.unit_status_changed.'
@@ -14717,9 +15020,6 @@ components:
       type: object
       required:
       - scope
-      - new_date
-      - window_start
-      - window_end
       properties:
         scope:
           type: object
@@ -14731,9 +15031,12 @@ components:
             vehicle_id: { type: string, format: uuid, nullable: true }
             city: { type: string, nullable: true }
             route_date: { type: string, format: date, nullable: true }
-        new_date: { type: string, format: date }
-        window_start: { type: string, example: '14:00' }
-        window_end: { type: string, example: '18:00' }
+        new_date: { type: string, format: date, nullable: true, description: 'Requerido salvo que preset lo derive' }
+        window_start: { type: string, example: '14:00', nullable: true, description: 'Requerido salvo shift_id o preset' }
+        window_end: { type: string, example: '18:00', nullable: true }
+        shift_id: { type: string, nullable: true, maxLength: 64, description: 'Turno de entrega del municipio (catalogo de capacidad)' }
+        preset: { type: string, nullable: true, enum: [next_day, next_shift, specific_time] }
+        municipality_id: { type: string, format: uuid, nullable: true, description: 'Municipio para resolver turnos/presets' }
         reason: { type: string, nullable: true, maxLength: 500 }
         notify_customer: { type: boolean, default: false, description: 'Avisar al cliente de cada pedido reprogramado' }
     RescheduleShipmentsResult:
@@ -14743,6 +15046,9 @@ components:
         new_date: { type: string, format: date }
         window_start: { type: string }
         window_end: { type: string }
+        shift_id: { type: string, nullable: true }
+        preset: { type: string, nullable: true }
+        municipality_id: { type: string, format: uuid, nullable: true }
         count: { type: integer, description: 'Pedidos alcanzados (preview) o reprogramados (aplicado)' }
         skipped_count: { type: integer }
         shipments:
@@ -15615,6 +15921,99 @@ components:
       - in_progress
       - closed
       - cancelled
+    CarrierShipmentDeliveryRequest:
+      type: object
+      description: POD por envio del tercerizado. Todos opcionales; sin delivered_at se usa la hora actual.
+      properties:
+        photo_url: { type: string, nullable: true, description: 'Referencia/URL de la foto subida' }
+        evidence_id: { type: string, nullable: true }
+        delivered_at: { type: string, format: date-time, nullable: true }
+    CarrierTripArrivedRequest:
+      type: object
+      description: Llegada del viaje tercerizado a la ciudad destino. Sin arrived_at se usa la hora actual.
+      properties:
+        destination_municipality: { type: string, nullable: true }
+        arrived_at: { type: string, format: date-time, nullable: true }
+    PickWorklist:
+      type: object
+      description: Lista de picking de un envio (OLA 3.2). Renglones por bulto con su ubicacion.
+      properties:
+        id: { type: string, format: uuid }
+        shipment_id: { type: string, format: uuid }
+        node_id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [OPEN, PICKING, CLOSED] }
+        opened_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
+        summary:
+          type: object
+          properties:
+            total: { type: integer }
+            picked: { type: integer }
+            pending_pick: { type: integer }
+            delivered: { type: integer }
+            pending_delivery: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              unit_id: { type: string }
+              sku: { type: string, nullable: true }
+              product_name: { type: string, nullable: true }
+              product_label: { type: string }
+              location_id: { type: string, nullable: true }
+              location_code: { type: string, nullable: true }
+              quantity: { type: integer }
+              picked: { type: boolean }
+              picked_at: { type: string, format: date-time, nullable: true }
+              delivered: { type: boolean }
+    ShipmentBalance:
+      type: object
+      description: Saldo entregado vs pendiente por SKU de un envio (OLA 4.5).
+      required: [shipment_id, order_reference, status, total_units, delivered_units, pending_units, lines]
+      properties:
+        shipment_id: { type: string, format: uuid }
+        order_reference: { type: string }
+        status: { type: string }
+        total_units: { type: integer }
+        delivered_units: { type: integer }
+        pending_units: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [sku, product_name, total, delivered, pending]
+            properties:
+              sku: { type: string }
+              product_name: { type: string }
+              total: { type: integer }
+              delivered: { type: integer }
+              pending: { type: integer }
+    ServiceOrder:
+      type: object
+      description: Orden de servicio tecnico (OLA 5.1).
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        type: { type: string, enum: [install, deliver, dispatch, repair] }
+        customer_name: { type: string }
+        customer_id: { type: string, nullable: true }
+        address: { type: string }
+        origin_kind: { type: string, enum: [order, shipment], nullable: true }
+        origin_reference: { type: string, nullable: true }
+        technician_id: { type: string, nullable: true }
+        scheduled_date: { type: string, format: date }
+        window: { type: string }
+        status: { type: string, enum: [scheduled, on_site, resolved, rescheduled, cancelled] }
+        photo_urls: { type: array, items: { type: string } }
+        checklist:
+          type: array
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              passed: { type: boolean }
+              note: { type: string, nullable: true }
     CarrierTripState:
       type: object
       required:
@@ -22948,6 +23347,15 @@ components:
           format: uuid
           nullable: true
           description: Stable customer identity (B2B/corporate). Null for retail/walk-in.
+        transport_mode:
+          type: string
+          enum: [own_fleet, third_party, customer_pickup_own_vehicle]
+          description: Transport modality for the shipment (OLA 4.2).
+        business_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: B2B business account reference. Null for B2C.
         customer_document_id:
           type: string
           nullable: true
@@ -23583,7 +23991,8 @@ components:
         Estado visible del pedido de cara al cliente (ciclo de vida del seguimiento). Flujo:
         PENDING → PROCESSING → IN_PROGRESS → LOADED → ON_THE_WAY → DELIVERED; con CANCELLED,
         RESCHEDULED (reprogramada), FAILED (intento fallido), RETURNED (devuelta) y
-        HANDED_TO_CARRIER (entregado a la transportadora, en el flujo tercerizado).
+        HANDED_TO_CARRIER (entregado a la transportadora) y AT_DESTINATION_COORDINATING (en destino, en
+        coordinacion) en el flujo tercerizado.
       enum:
       - PENDING
       - PROCESSING
@@ -23591,6 +24000,7 @@ components:
       - LOADED
       - ON_THE_WAY
       - HANDED_TO_CARRIER
+      - AT_DESTINATION_COORDINATING
       - DELIVERED
       - FAILED
       - RESCHEDULED
@@ -24743,6 +25153,15 @@ components:
       type: object
       required: [id, type, user_id, display_name, status, addresses]
       properties:
+        is_business:
+          type: boolean
+          description: True when the account is a B2B/company account (OLA 4.1).
+        business_terms:
+          type: [object, 'null']
+          properties:
+            segment: { type: string, enum: [wholesale, corporate] }
+            payment_term: { type: string, enum: [prepaid, net_15, net_30, net_60] }
+            default_transport_mode: { type: string, enum: [own_fleet, third_party, customer_pickup_own_vehicle] }
         id:
           type: string
           format: uuid

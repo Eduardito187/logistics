@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "7a98cd1ecb2843c4a25fbba63fdd28e7",
+    "content-hash": "c76f881a360993db1a06e7ba09c9f5e9",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4925,11 +4925,12 @@
             "dist": {
                 "type": "path",
                 "url": "packages/logistics/sap-connector",
-                "reference": "32aba50e60fe8391857e5d29b6cf831b94c6f274"
+                "reference": "ae00bae8b5e8bdfc49a28746f3105dafec694fe1"
             },
             "require": {
                 "logistics/outbox": "^0.1",
                 "logistics/shared": "^0.1",
+                "logistics/shipments": "^0.1",
                 "php": "^8.3"
             },
             "type": "library",
@@ -5020,6 +5021,43 @@
                 "proprietary"
             ],
             "description": "Sellers / proveedores de marketplace — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "logistics/service",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/service",
+                "reference": "1d8a2a25a15c61cc1833888d40a2c18a87acc17f"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Service\\Infrastructure\\Providers\\ServiceServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Service\\": "src/",
+                    "Logistics\\Service\\Database\\Factories\\": "database/factories/",
+                    "Logistics\\Service\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Service — servicio técnico amplio (instalación, entrega, despacho, reparación) con orden de servicio, agenda de técnico, evidencia y reprogramación; plataforma logística Dismac",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -5233,6 +5271,41 @@
                 "proprietary"
             ],
             "description": "Tracking — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "logistics/warehouse",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/warehouse",
+                "reference": "ec2700efdc9ec4c25c117b85e487f012b1953784"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Warehouse\\Infrastructure\\Providers\\WarehouseServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Warehouse\\": "src/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "WMS propio: maestro de ubicaciones de almacén e inventario por ubicación — plataforma logística Dismac",
             "transport-options": {
                 "symlink": true,
                 "relative": true

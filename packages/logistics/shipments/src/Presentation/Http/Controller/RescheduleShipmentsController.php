@@ -6,13 +6,17 @@ namespace Logistics\Shipments\Presentation\Http\Controller;
 
 use App\Enums\Role;
 use App\Models\User;
+use DateTimeImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Logistics\Access\Application\Command\RecordAuditEntry\RecordAuditEntry;
+use Logistics\Capacity\Application\Contract\ShiftCatalog;
 use Logistics\Capacity\Application\Query\CheckDispatchDay\CheckDispatchDayQuery;
 use Logistics\Capacity\Application\Query\CheckDispatchSlot\CheckDispatchSlotQuery;
 use Logistics\Capacity\Application\ReadModel\DispatchDayAvailabilityView;
 use Logistics\Capacity\Application\ReadModel\DispatchSlotAvailabilityView;
+use Logistics\Capacity\Application\ReadModel\ShiftView;
 use Logistics\Notifications\Application\Command\QueueNotification\QueueNotification;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
@@ -23,6 +27,7 @@ use Logistics\Shipments\Application\Query\FindShipment\FindShipment;
 use Logistics\Shipments\Application\Query\ListShipments\ListShipments;
 use Logistics\Shipments\Application\ReadModel\ShipmentScopeDecision;
 use Logistics\Shipments\Application\ReadModel\ShipmentView;
+use Logistics\Shipments\Application\Reschedule\ReschedulePresetResolver;
 use Logistics\Shipments\Presentation\Http\Support\ScopeActorResolver;
 use Throwable;
 
@@ -47,6 +52,12 @@ use Throwable;
  *
  * El alcance masivo (camión / ciudad) tiene un tope de pedidos por operación: si lo supera, se rechaza para
  * que se acote el alcance en vez de mover de más.
+ *
+ * TURNOS Y PRESETS (ADITIVO, OLA 0.3 / 2.3): además de la ventana cruda (`window_start`/`window_end`), el
+ * body admite un `shift_id` (turno de entrega del municipio, resuelto contra el catálogo de capacity) y un
+ * `preset` (`next_day` / `next_shift` / `specific_time`) que DERIVAN del lado del servidor la fecha y la
+ * ventana. El municipio contra el que se resuelven llega en `municipality_id` (el envío no lo almacena); sin
+ * municipio o sin turnos configurados se cae al comportamiento manual de siempre (no rompe nada).
  */
 final readonly class RescheduleShipmentsController
 {
@@ -55,14 +66,24 @@ final readonly class RescheduleShipmentsController
 
     private const CLOSED = ['DELIVERED', 'FAILED', 'CANCELLED'];
 
+    /** Alcance de turnos para la reprogramación de ENTREGAS (el otro es el de las transportadoras). */
+    private const SHIFT_SCOPE = 'delivery';
+
     public function __construct(
         private CommandBus $commandBus,
         private QueryBus $queryBus,
+        private ShiftCatalog $shiftCatalog,
     ) {}
 
     public function preview(Request $request): JsonResponse
     {
         $data = $this->validated($request);
+        $resolved = $this->resolveSchedule($data);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+        $data = $resolved;
+
         $problem = $this->problemFor($request, $data, applying: false);
         if ($problem !== null) {
             return $problem;
@@ -79,6 +100,12 @@ final readonly class RescheduleShipmentsController
     public function apply(Request $request): JsonResponse
     {
         $data = $this->validated($request);
+        $resolved = $this->resolveSchedule($data);
+        if ($resolved instanceof JsonResponse) {
+            return $resolved;
+        }
+        $data = $resolved;
+
         $problem = $this->problemFor($request, $data, applying: true);
         if ($problem !== null) {
             return $problem;
@@ -121,11 +148,14 @@ final readonly class RescheduleShipmentsController
     }
 
     /**
-     * @return array{scope: array{shipment_ids?: list<string>, vehicle_id?: string|null, city?: string|null, route_date?: string|null}, new_date: string, window_start: string, window_end: string, reason?: string|null, notify_customer?: bool}
+     * @return array{scope: array{shipment_ids?: list<string>, vehicle_id?: string|null, city?: string|null, route_date?: string|null}, new_date?: string|null, window_start?: string|null, window_end?: string|null, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool}
      */
     private function validated(Request $request): array
     {
-        /** @var array{scope: array{shipment_ids?: list<string>, vehicle_id?: string|null, city?: string|null, route_date?: string|null}, new_date: string, window_start: string, window_end: string, reason?: string|null, notify_customer?: bool} */
+        // La ventana cruda es ADITIVAMENTE opcional: si llega un `shift_id` o un `preset`, la fecha y la
+        // ventana se derivan del lado del servidor (ver resolveSchedule). Sin ninguno de los dos, se exigen
+        // como siempre (comportamiento manual intacto).
+        /** @var array{scope: array{shipment_ids?: list<string>, vehicle_id?: string|null, city?: string|null, route_date?: string|null}, new_date?: string|null, window_start?: string|null, window_end?: string|null, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} */
         return $request->validate([
             'scope' => ['required', 'array'],
             'scope.shipment_ids' => ['sometimes', 'array', 'min:1', 'max:'.self::MAX_SHIPMENTS],
@@ -133,12 +163,117 @@ final readonly class RescheduleShipmentsController
             'scope.vehicle_id' => ['sometimes', 'nullable', 'uuid'],
             'scope.city' => ['sometimes', 'nullable', 'string', 'max:80'],
             'scope.route_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-            'new_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
-            'window_start' => ['required', 'date_format:H:i'],
-            'window_end' => ['required', 'date_format:H:i', 'after:window_start'],
+            'new_date' => ['required_without:preset', 'nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
+            'window_start' => ['required_without_all:shift_id,preset', 'nullable', 'date_format:H:i'],
+            'window_end' => ['required_without_all:shift_id,preset', 'nullable', 'date_format:H:i', 'after:window_start'],
+            'shift_id' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'preset' => ['sometimes', 'nullable', Rule::in([
+                ReschedulePresetResolver::NEXT_DAY,
+                ReschedulePresetResolver::NEXT_SHIFT,
+                ReschedulePresetResolver::SPECIFIC_TIME,
+            ])],
+            'municipality_id' => ['sometimes', 'nullable', 'uuid'],
             'reason' => ['sometimes', 'nullable', 'string', 'max:500'],
             'notify_customer' => ['sometimes', 'boolean'],
         ]);
+    }
+
+    /**
+     * Resuelve la fecha + ventana EFECTIVAS de la reprogramación a partir de la entrada:
+     *
+     *  - sin `preset` ni `shift_id`: la ventana manual ya validada (comportamiento de siempre);
+     *  - con `shift_id` (sin preset): la ventana del turno del municipio; si no hay turnos configurados y
+     *    vino ventana manual, se usa esa (fallback); si el turno no existe, 422 `shift_not_found`;
+     *  - con `preset`: derivación server-side (siguiente día / siguiente turno / hora puntual) contra los
+     *    turnos del municipio; si no se puede resolver, 422 `preset_unresolvable`.
+     *
+     * Devuelve el `$data` con `new_date`/`window_start`/`window_end` ya fijados (los leen problemFor, el
+     * despacho y el resumen), o un problema RFC 7807 si la entrada no se puede resolver.
+     *
+     * @param  array{scope: array<string, mixed>, new_date?: string|null, window_start?: string|null, window_end?: string|null, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data
+     * @return array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool}|JsonResponse
+     */
+    private function resolveSchedule(array $data): array | JsonResponse
+    {
+        $preset = $this->nonEmpty($data['preset'] ?? null);
+        $shiftId = $this->nonEmpty($data['shift_id'] ?? null);
+        $municipalityId = $this->nonEmpty($data['municipality_id'] ?? null);
+
+        // Sin preset ni turno: la ventana manual ya está validada como requerida.
+        if ($preset === null && $shiftId === null) {
+            /** @var array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data */
+            return $data;
+        }
+
+        $shifts = $municipalityId !== null ? $this->shiftCatalog->shiftsFor($municipalityId, self::SHIFT_SCOPE) : [];
+
+        // `shift_id` sin preset: la ventana sale del turno. Sin turnos configurados y con ventana manual, se
+        // respeta la ventana manual (fallback, no rompe nada).
+        if ($preset === null && $shiftId !== null) {
+            $shift = $municipalityId !== null ? $this->shiftCatalog->findShift($municipalityId, self::SHIFT_SCOPE, $shiftId) : null;
+            if ($shift === null) {
+                if ($shifts === [] && $this->nonEmpty($data['window_start'] ?? null) !== null && $this->nonEmpty($data['window_end'] ?? null) !== null) {
+                    /** @var array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data */
+                    return $data;
+                }
+
+                return $this->problem('shift_not_found', 'The requested delivery shift is not configured for this municipality.', 422);
+            }
+
+            $data['window_start'] = $shift->startsAt;
+            $data['window_end'] = $shift->endsAt;
+            $data['shift_id'] = $shift->id;
+
+            /** @var array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data */
+            return $data;
+        }
+
+        // `preset`: derivación server-side. El preset es no nulo acá.
+        $resolved = (new ReschedulePresetResolver)->resolve(
+            (string) $preset,
+            new DateTimeImmutable('now'),
+            null,
+            $this->shiftTuples($shifts),
+            $shiftId,
+            $this->nonEmpty($data['new_date'] ?? null),
+            $this->nonEmpty($data['window_start'] ?? null),
+            $this->nonEmpty($data['window_end'] ?? null),
+        );
+
+        if ($resolved === null) {
+            return $this->problem(
+                'preset_unresolvable',
+                'The reschedule preset could not be resolved: configure delivery shifts for the municipality or send a specific date and time.',
+                422,
+            );
+        }
+
+        $data['new_date'] = $resolved->date;
+        $data['window_start'] = $resolved->windowStart;
+        $data['window_end'] = $resolved->windowEnd;
+
+        /** @var array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data */
+        return $data;
+    }
+
+    /**
+     * Adapta los turnos del catálogo (ShiftView) a la forma primitiva que consume el resolutor de presets.
+     *
+     * @param  list<ShiftView>                                             $shifts
+     * @return list<array{id: string, starts_at: string, ends_at: string}>
+     */
+    private function shiftTuples(array $shifts): array
+    {
+        return array_map(
+            static fn (ShiftView $shift): array => ['id' => $shift->id, 'starts_at' => $shift->startsAt, 'ends_at' => $shift->endsAt],
+            $shifts,
+        );
+    }
+
+    /** Texto no vacío (sin espacios al borde), o null. */
+    private function nonEmpty(mixed $value): ?string
+    {
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
     }
 
     /**
@@ -318,9 +453,9 @@ final readonly class RescheduleShipmentsController
     }
 
     /**
-     * @param  array{new_date: string, window_start: string, window_end: string} $data
-     * @param  list<ShipmentView>                                                $shipments
-     * @param  list<array<string, string>>                                       $skipped
+     * @param  array{new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null} $data
+     * @param  list<ShipmentView>                                                                                                                             $shipments
+     * @param  list<array<string, string>>                                                                                                                    $skipped
      * @return array<string, mixed>
      */
     private function summary(array $data, array $shipments, array $skipped): array
@@ -329,6 +464,10 @@ final readonly class RescheduleShipmentsController
             'new_date' => $data['new_date'],
             'window_start' => $data['window_start'],
             'window_end' => $data['window_end'],
+            // Eco de la resolución por turno/preset (null si fue una ventana manual).
+            'shift_id' => $this->nonEmpty($data['shift_id'] ?? null),
+            'preset' => $this->nonEmpty($data['preset'] ?? null),
+            'municipality_id' => $this->nonEmpty($data['municipality_id'] ?? null),
             'count' => count($shipments),
             'skipped_count' => count($skipped),
             'shipments' => array_map(static fn (ShipmentView $view): array => [
@@ -361,7 +500,7 @@ final readonly class RescheduleShipmentsController
     }
 
     /**
-     * @param array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, reason?: string|null, notify_customer?: bool} $data
+     * @param array{scope: array<string, mixed>, new_date: string, window_start: string, window_end: string, shift_id?: string|null, preset?: string|null, municipality_id?: string|null, reason?: string|null, notify_customer?: bool} $data
      */
     private function audit(Request $request, array $data, int $rescheduled, int $failed): void
     {
@@ -380,6 +519,9 @@ final readonly class RescheduleShipmentsController
                     'scope' => $data['scope'],
                     'new_date' => $data['new_date'],
                     'window' => $data['window_start'].'-'.$data['window_end'],
+                    'shift_id' => $this->nonEmpty($data['shift_id'] ?? null),
+                    'preset' => $this->nonEmpty($data['preset'] ?? null),
+                    'municipality_id' => $this->nonEmpty($data['municipality_id'] ?? null),
                     'reason' => $data['reason'] ?? null,
                     'notify_customer' => (bool) ($data['notify_customer'] ?? false),
                     'rescheduled' => $rescheduled,

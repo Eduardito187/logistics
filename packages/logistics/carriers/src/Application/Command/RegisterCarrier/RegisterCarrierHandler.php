@@ -34,6 +34,8 @@ final readonly class RegisterCarrierHandler implements CommandHandler
             $command->name,
             $command->taxId,
             $command->documents,
+            $command->contactPhone,
+            $command->contactName,
         );
 
         $this->carriers->save($carrier);

@@ -175,7 +175,7 @@ dieron 3 reglas al revés y hubo que corregir a 4 agentes:
 | Regla de Pint | Qué exige en ESTE repo |
 |---|---|
 | `phpdoc_separation` | `@param` y `@return` **juntos, SIN** línea ` *` entre ellos. Blanca entre descripción y tags, y entre grupos distintos (`@throws`, `@var`, `@template`). |
-| `phpdoc_align` | Vertical: columna de tipo y de variable rellenadas al más ancho del grupo. Con `@return` en el grupo: `@param  tipo  $var` (2 espacios). `@property-read` NO entra en la alineación por defecto. Molde: `shipments/Infrastructure/ReadModel/DbShipmentListReader.php`. |
+| `phpdoc_align` | Vertical: columna de tipo y de variable rellenadas al más ancho del grupo. Con `@return` en el grupo: `@param  tipo  $var` (2 espacios). `@property-read` NO entra en la alineación por defecto. Molde: `shipments/Infrastructure/ReadModel/DbShipmentListReader.php`. **`@property` (models Eloquent):** uniones SIN espacio (`string\|null`, `list<string>\|null`); `$name` alinea a **columna = len(tipo más largo) + 1 espacio** — el tipo más largo lleva EXACTAMENTE 1 espacio antes del `$`, no 2 (ese "2 espacios de más en el tipo más largo" fue el fallo real en `FailureReasonRecord.php` el 2026-12-01). Verificar con `grep '@property' x.php \| awk '{print index($0,"$")}'` → todas la misma columna. |
 | `types_spaces: single` | Uniones en CÓDIGO con espacios: `): array \| Page` (en phpdoc NO). |
 | `increment_style` | **Post**-incremento `$i++`. |
 | `ordered_imports` alpha / `no_unused_imports` | `use` alfabético (case-insensitive, `\` cuenta como espacio); sin imports muertos. |
@@ -192,18 +192,37 @@ que deja cualquier resto fino.
 
 ## Paso 4 — `composer audit` (job aparte del gate Sonar)
 
+**Casi siempre NO hay nada que editar en el código ni en `composer.json`** (verificado 2026-12-01 con 26
+avisos de filament/symfony/league-csv): las restricciones del repo ya ADMITEN las versiones parcheadas
+(`filament/*: ^4.0` admite 4.17.1+; `laravel/framework: ^13.17` arrastra `symfony/* 7.4.24+` como transitivas
+—ni symfony ni league/csv están en `require`—). El problema está SOLO en `composer.lock`, que tiene clavadas
+las viejas. **No se edita el lock a mano** (hashes + resolución del árbol): hay que regenerarlo con composer.
+
 ```bash
-composer update <paquetes-afectados> --with-all-dependencies --no-interaction   # reescribe solo esos + deps
-docker compose exec -T app composer install                                      # sincroniza el vendor del container
-composer audit --locked                                                          # debe decir "No security vulnerability advisories found."
+docker compose exec -T app composer update "filament/*" "symfony/*" league/csv --with-all-dependencies --no-interaction
+docker compose exec -T app composer audit --locked   # "No security vulnerability advisories found."
 ```
+- `filament/*` arrastra los 7 paquetes del monorepo a 4.17.x; `symfony/*` sube html-sanitizer/http-kernel/
+  mailer/routing; `--with-all-dependencies` sube las transitivas.
+- El `post-autoload-dump` corre `artisan filament:upgrade`, que **republica assets** (`public/js/filament/**`,
+  `public/css/filament/**`, a veces archivos nuevos). Esos + `composer.lock` hay que **commitearlos**.
+- El job `security` de CI corre `composer audit --locked` **sin instalar vendor**: solo importa el
+  `composer.lock` commiteado y pusheado; no necesita nada más.
+
 Laravel 13.x admite symfony 7.4 y 8 (`^7.4||^8.0`): el salto 7.4→8 es válido pero **verificar con la suite
-completa** que no rompe.
+completa** que no rompe (el dueño la corre, [[owner-runs-full-suite]]).
 
 ## Paso 5 — DoD local antes de reportar (todo en Docker — SOLO si el dueño lo pide)
 
 Regla del dueño ([[no-docker-unless-asked]]): no levantar docker ni correr estos comandos por iniciativa
 propia; si no los pidió, entregarle esta lista de comandos para que la corra él.
+
+**PERO (matiz confirmado 2026-12-01):** si el dueño **pega la salida de un gate que falla y dice "soluciona /
+fix / arregla"**, ESO ES el pedido explícito de correr el gate ACOTADO en Docker y entregarlo VERDE, no solo
+de darle comandos. En ese caso corré en Docker lo que prueba la falla concreta: `composer update`+`audit`
+para deps; `pest <archivos afectados>` para tests; `pint --test <archivos>` para estilo. Darle solo comandos
+cuando ya podés verificarlo vos lo frustra (te lo vuelve a pegar). Sigue PROHIBIDA la **suite completa**
+([[owner-runs-full-suite]]) salvo que la pida él.
 
 ```bash
 docker compose exec -T app ./vendor/bin/pint <archivos>                      # PASS
@@ -236,6 +255,18 @@ proceso dentro del contenedor).
 **NO usar `pest --parallel`.** Las bases paralelas `logistics_test_test_1..4` NO tienen PostGIS (las
 migraciones no crean la extensión; solo el init de la imagen la puso en `logistics_test`) → ~1.000 fallas
 falsas `type "geography" does not exist`. La suite válida es la serial (igual que CI): `./vendor/bin/pest`.
+
+**`could not translate host name "postgres"` en CI (host de la base, 2026-12-01).** CI corre los tests
+NATIVO (sin Docker) con un servicio Postgres alcanzable por `127.0.0.1` (`ci.yml` job `test`:
+`env: DB_HOST: 127.0.0.1`). El Docker LOCAL, en cambio, inyecta `DB_HOST=pgbouncer`/`DB_PORT=6432`, y PgBouncer
+en modo transacción NO soporta el DDL de `migrate:fresh` → los tests deben ir directo a `postgres:5432`. Ese
+bypass vive en `tests/bootstrap.php` (fijado en `phpunit.xml` como `bootstrap=`). **TRAMPA que costó varias
+vueltas de CI (2349 fallas):** hardcodear `DB_HOST=postgres` en el bootstrap o en `phpunit.xml` con
+`force="true"` pisa el `127.0.0.1` de CI → "could not translate host name postgres". **Regla:** el swap a
+`postgres:5432` debe ser **CONDICIONAL** — solo si el entorno apunta a PgBouncer (`DB_HOST === 'pgbouncer'` o
+`DB_PORT === '6432'` o vacío); cualquier otro host se RESPETA. `phpunit.xml` NO fuerza `DB_HOST`/`DB_PORT`
+(solo `DB_CONNECTION`/`DB_DATABASE`); el host lo decide el bootstrap. CI ≠ Docker local: nunca clavar el host.
+Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
 
 ### Gotchas de Pest que rompen al escribir tests nuevos (arreglar a mano, sin adivinar)
 

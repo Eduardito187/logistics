@@ -30,6 +30,9 @@ final class RegisterCarrierRequest extends FormRequest
             'documents' => ['sometimes', 'array'],
             'documents.*.type' => ['required_with:documents', 'string', 'max:64'],
             'documents.*.reference' => ['required_with:documents', 'string', 'max:255'],
+            // Contacto del proveedor (coordinación de llegada tercerizada): opcional.
+            'contact_phone' => ['sometimes', 'nullable', 'string', 'max:32'],
+            'contact_name' => ['sometimes', 'nullable', 'string', 'max:120'],
         ];
     }
 }

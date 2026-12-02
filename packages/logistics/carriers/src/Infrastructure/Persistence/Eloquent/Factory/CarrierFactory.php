@@ -34,6 +34,8 @@ final class CarrierFactory extends Factory
             'rating' => null,
             'rating_count' => 0,
             'documents' => [],
+            'contact_phone' => null,
+            'contact_name' => null,
         ];
     }
 
