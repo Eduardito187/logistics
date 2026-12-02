@@ -124,7 +124,24 @@ final class ReschedulePresetResolver
             return null;
         }
 
-        $window = $this->windowFor($shifts, $shiftId, $requestedWindowStart, $requestedWindowEnd);
+        // Hora puntual: el turno indicado manda; si no, la ventana EXPLÍCITA pedida (es "puntual"); recién
+        // después, como respaldo, el primer turno del municipio. (A diferencia de next_day, acá la ventana
+        // solicitada gana al primer turno.)
+        $window = null;
+        if ($shiftId !== null) {
+            foreach ($shifts as $shift) {
+                if ($shift['id'] === $shiftId) {
+                    $window = [$shift['starts_at'], $shift['ends_at']];
+                    break;
+                }
+            }
+        }
+        if ($window === null && $requestedWindowStart !== null && $requestedWindowEnd !== null) {
+            $window = [$requestedWindowStart, $requestedWindowEnd];
+        }
+        if ($window === null && $shifts !== []) {
+            $window = [$shifts[0]['starts_at'], $shifts[0]['ends_at']];
+        }
         if ($window === null) {
             return null;
         }

@@ -59,7 +59,6 @@ function tmsSeedTransport(): array
     CarrierTripFactory::new()->forCarrier($carrierId)->create([
         'scheduled_at' => now(),
         'status' => 'closed',
-        'shipments_count' => 3,
     ]);
 
     $carrierCostCents = 500_000; // 5,000.00 BOB liquidados (aprobada, no objetada).

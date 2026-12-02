@@ -244,13 +244,19 @@ final class TransportBoard
                 ->whereBetween('t.scheduled_at', [$from.' 00:00:00', $to.' 23:59:59'])
                 ->orderByDesc('t.scheduled_at')
                 ->limit(self::TRACKS_LIMIT)
-                ->get([
+                ->select([
                     't.corridor_from',
                     't.corridor_to',
                     't.status',
-                    't.shipments_count',
                     'c.name as carrier_name',
                 ])
+                // Los envíos de un viaje viven en `carrier_trip_shipments` (no hay columna en carrier_trips):
+                // se cuentan con una subconsulta correlacionada.
+                ->selectSub(
+                    DB::table('carrier_trip_shipments')->whereColumn('trip_id', 't.id')->selectRaw('count(*)'),
+                    'shipments_count',
+                )
+                ->get()
                 ->all();
         } catch (Throwable) {
             return [];
