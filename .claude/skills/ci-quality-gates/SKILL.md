@@ -175,7 +175,7 @@ dieron 3 reglas al revés y hubo que corregir a 4 agentes:
 | Regla de Pint | Qué exige en ESTE repo |
 |---|---|
 | `phpdoc_separation` | `@param` y `@return` **juntos, SIN** línea ` *` entre ellos. Blanca entre descripción y tags, y entre grupos distintos (`@throws`, `@var`, `@template`). |
-| `phpdoc_align` | Vertical: columna de tipo y de variable rellenadas al más ancho del grupo. Con `@return` en el grupo: `@param  tipo  $var` (2 espacios). `@property-read` NO entra en la alineación por defecto. Molde: `shipments/Infrastructure/ReadModel/DbShipmentListReader.php`. |
+| `phpdoc_align` | Vertical: columna de tipo y de variable rellenadas al más ancho del grupo. Con `@return` en el grupo: `@param  tipo  $var` (2 espacios). `@property-read` NO entra en la alineación por defecto. Molde: `shipments/Infrastructure/ReadModel/DbShipmentListReader.php`. **`@property` (models Eloquent):** uniones SIN espacio (`string\|null`, `list<string>\|null`); `$name` alinea a **columna = len(tipo más largo) + 1 espacio** — el tipo más largo lleva EXACTAMENTE 1 espacio antes del `$`, no 2 (ese "2 espacios de más en el tipo más largo" fue el fallo real en `FailureReasonRecord.php` el 2026-12-01). Verificar con `grep '@property' x.php \| awk '{print index($0,"$")}'` → todas la misma columna. |
 | `types_spaces: single` | Uniones en CÓDIGO con espacios: `): array \| Page` (en phpdoc NO). |
 | `increment_style` | **Post**-incremento `$i++`. |
 | `ordered_imports` alpha / `no_unused_imports` | `use` alfabético (case-insensitive, `\` cuenta como espacio); sin imports muertos. |
@@ -192,18 +192,37 @@ que deja cualquier resto fino.
 
 ## Paso 4 — `composer audit` (job aparte del gate Sonar)
 
+**Casi siempre NO hay nada que editar en el código ni en `composer.json`** (verificado 2026-12-01 con 26
+avisos de filament/symfony/league-csv): las restricciones del repo ya ADMITEN las versiones parcheadas
+(`filament/*: ^4.0` admite 4.17.1+; `laravel/framework: ^13.17` arrastra `symfony/* 7.4.24+` como transitivas
+—ni symfony ni league/csv están en `require`—). El problema está SOLO en `composer.lock`, que tiene clavadas
+las viejas. **No se edita el lock a mano** (hashes + resolución del árbol): hay que regenerarlo con composer.
+
 ```bash
-composer update <paquetes-afectados> --with-all-dependencies --no-interaction   # reescribe solo esos + deps
-docker compose exec -T app composer install                                      # sincroniza el vendor del container
-composer audit --locked                                                          # debe decir "No security vulnerability advisories found."
+docker compose exec -T app composer update "filament/*" "symfony/*" league/csv --with-all-dependencies --no-interaction
+docker compose exec -T app composer audit --locked   # "No security vulnerability advisories found."
 ```
+- `filament/*` arrastra los 7 paquetes del monorepo a 4.17.x; `symfony/*` sube html-sanitizer/http-kernel/
+  mailer/routing; `--with-all-dependencies` sube las transitivas.
+- El `post-autoload-dump` corre `artisan filament:upgrade`, que **republica assets** (`public/js/filament/**`,
+  `public/css/filament/**`, a veces archivos nuevos). Esos + `composer.lock` hay que **commitearlos**.
+- El job `security` de CI corre `composer audit --locked` **sin instalar vendor**: solo importa el
+  `composer.lock` commiteado y pusheado; no necesita nada más.
+
 Laravel 13.x admite symfony 7.4 y 8 (`^7.4||^8.0`): el salto 7.4→8 es válido pero **verificar con la suite
-completa** que no rompe.
+completa** que no rompe (el dueño la corre, [[owner-runs-full-suite]]).
 
 ## Paso 5 — DoD local antes de reportar (todo en Docker — SOLO si el dueño lo pide)
 
 Regla del dueño ([[no-docker-unless-asked]]): no levantar docker ni correr estos comandos por iniciativa
 propia; si no los pidió, entregarle esta lista de comandos para que la corra él.
+
+**PERO (matiz confirmado 2026-12-01):** si el dueño **pega la salida de un gate que falla y dice "soluciona /
+fix / arregla"**, ESO ES el pedido explícito de correr el gate ACOTADO en Docker y entregarlo VERDE, no solo
+de darle comandos. En ese caso corré en Docker lo que prueba la falla concreta: `composer update`+`audit`
+para deps; `pest <archivos afectados>` para tests; `pint --test <archivos>` para estilo. Darle solo comandos
+cuando ya podés verificarlo vos lo frustra (te lo vuelve a pegar). Sigue PROHIBIDA la **suite completa**
+([[owner-runs-full-suite]]) salvo que la pida él.
 
 ```bash
 docker compose exec -T app ./vendor/bin/pint <archivos>                      # PASS
@@ -211,6 +230,14 @@ docker compose exec -T app ./vendor/bin/phpstan analyse --memory-limit=1G    # 0
 docker compose exec -T app ./vendor/bin/pest                                 # exit 0, reportar N passed
 ```
 No pipear `pest` a `tail -N` en background: trunca el resumen "Tests: N passed". Confiar en exit 0 + cero FAIL.
+
+**En auto-mode, `pest` lo DENIEGA el clasificador como destructivo** (RefreshDatabase = `migrate:fresh`), ver
+[[pest-blocked-by-automode-classifier]]. Los demás gates (composer/pint/phpstan/`migrate --database=pgsql_direct`/
+`psql`) SÍ pasan. Si el clasificador bloquea pest: dejar todo verde en estático, reportar y pedir regla de
+permiso de Bash o que el dueño lo corra. **Boot-loop al levantar el stack con el lock desfasado** (package nuevo
+referenciado en `providers.php` pero no en `composer.lock`): el `app` reinicia en loop y mata el `composer exec`
+→ correr composer en container aislado `docker compose run --rm --no-deps -T --entrypoint composer app update
+"logistics/*" --with-all-dependencies`, luego `docker compose restart app`. Ver [[new-package-composer-lock]].
 
 **La suite NUNCA debe pegarle a un host externo.** Si agregás un default de config que es un host externo
 (`MAP_TILE_URL`, `OSRM_HOST`…), forzalo a un valor seguro en `phpunit.xml` con `<server>` **Y** `<env>`
@@ -236,6 +263,18 @@ proceso dentro del contenedor).
 **NO usar `pest --parallel`.** Las bases paralelas `logistics_test_test_1..4` NO tienen PostGIS (las
 migraciones no crean la extensión; solo el init de la imagen la puso en `logistics_test`) → ~1.000 fallas
 falsas `type "geography" does not exist`. La suite válida es la serial (igual que CI): `./vendor/bin/pest`.
+
+**`could not translate host name "postgres"` en CI (host de la base, 2026-12-01).** CI corre los tests
+NATIVO (sin Docker) con un servicio Postgres alcanzable por `127.0.0.1` (`ci.yml` job `test`:
+`env: DB_HOST: 127.0.0.1`). El Docker LOCAL, en cambio, inyecta `DB_HOST=pgbouncer`/`DB_PORT=6432`, y PgBouncer
+en modo transacción NO soporta el DDL de `migrate:fresh` → los tests deben ir directo a `postgres:5432`. Ese
+bypass vive en `tests/bootstrap.php` (fijado en `phpunit.xml` como `bootstrap=`). **TRAMPA que costó varias
+vueltas de CI (2349 fallas):** hardcodear `DB_HOST=postgres` en el bootstrap o en `phpunit.xml` con
+`force="true"` pisa el `127.0.0.1` de CI → "could not translate host name postgres". **Regla:** el swap a
+`postgres:5432` debe ser **CONDICIONAL** — solo si el entorno apunta a PgBouncer (`DB_HOST === 'pgbouncer'` o
+`DB_PORT === '6432'` o vacío); cualquier otro host se RESPETA. `phpunit.xml` NO fuerza `DB_HOST`/`DB_PORT`
+(solo `DB_CONNECTION`/`DB_DATABASE`); el host lo decide el bootstrap. CI ≠ Docker local: nunca clavar el host.
+Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
 
 ### Gotchas de Pest que rompen al escribir tests nuevos (arreglar a mano, sin adivinar)
 
@@ -345,6 +384,27 @@ ejecución → 755→644 falsos). Verificar: `git ls-files --eol <archivo>`.
 - `DB::table()->first()` → tipar el método como `?\stdClass` (acceso a props de stdClass exento). NO
   `@return object{...}` (error return.type) ni `@var` temporal (dispara "immediate return" de Sonar).
 - `bindec()`/binario → castear `(int)`.
+- **Batch de patrones de las olas 0-6 (2026-12-02), todos mecánicos:**
+  - **`getEloquentQuery()` de un Filament Resource con `->where('col', ...)`**: `parent::getEloquentQuery()`
+    devuelve `Builder<Model>` genérico → doble error (return.type + "'col' given" en where). Fix: narrowear
+    `/** @var Builder<XRecord> $q */ $q = parent::getEloquentQuery(); return $q->where('col', ...);`.
+  - **`getTitle(): string` de una Page Filament que cae a `parent::getTitle()`** (devuelve `Htmlable|string`):
+    NO `(string) parent::getTitle()` ("Cannot cast Htmlable to string"). Fix: `$t = parent::getTitle();
+    return $t instanceof Htmlable ? $t->toHtml() : $t;` (import `Illuminate\Contracts\Support\Htmlable`).
+  - **`new $classString($x)` con `$classString` LITERAL conocida tras `class_exists`**: PHPStan infiere el tipo
+    concreto → un `instanceof Query` posterior es "always true". Quitar el instanceof redundante (el runtime ya
+    está protegido por el `class_exists`).
+  - **`$x?->prop ?? []` marcado "nullsafe innecesario en lado izq de ??"** (rule `nullsafe.neverNull`, falso
+    positivo sobre property + `??`; el method-call `$x?->m() ?? []` NO lo dispara): reescribir con check
+    explícito `$x !== null ? $x->prop : []`. No cambiar `?->` por `->` a ciegas: si el objeto es nullable en
+    runtime, `->` crasha.
+  - **`array_values($x)` sobre algo que YA es `list<>`** (p. ej. tras `usort` de un array construido con `[]=`):
+    "call has no effect" → quitar `array_values`.
+  - **`MAP[$key] ?? 'default'` donde `$key` quedó acotado por una guarda previa a una clave que el mapa SIEMPRE
+    tiene** (ej. `if ($type !== 'repair') return;` + `const MAP = ['repair' => ...]`): "offset always exists" →
+    quitar el `?? 'default'`.
+  - **Extender un contrato de dominio** (método nuevo en una interfaz) deja incompletos los `new class implements
+    X` de tests → fatal en runtime que PHPStan NO atrapa. Ver [[new-package-composer-lock]] (sección stubs).
 - **Método de repositorio cuyo resultado cambia entre llamadas con el MISMO argumento → `@phpstan-impure`
   (2026-11-13).** PHPStan 8 asume que una función pura con los mismos args devuelve lo mismo, así que
   "narrowea" tras un `if ($repo->findByX(...) === null)` y luego marca "always null"/"always true" en una
@@ -392,6 +452,20 @@ ejecución → 755→644 falsos). Verificar: `git ls-files --eol <archivo>`.
   mano** (el lock trae ref/dist + content-hash; cambiar la versión a mano rompe el checksum de `composer install`).
   Si el constraint del composer.json ya permite la versión parcheada (p. ej. `^13.17` admite 13.40), NO se toca
   composer.json, solo se regenera el lock con composer. Verificar con `composer audit --locked`.
+- **`nullsafe.neverNull` — "Using nullsafe property access `?->x` on left side of ?? is unnecessary. Use -> instead"
+  (2026-11-17).** En `$obj?->prop ?? $default`, el `??` ya usa semántica `isset` y suprime el acceso a propiedad
+  sobre null (`null->prop ?? 0` devuelve 0 sin error). Con una propiedad NO-nullable, el `?->` es redundante ahí.
+  Fix: quitar solo el `?->` del lado IZQUIERDO de `??` → `$obj->prop ?? $default`. OJO: NO toca el `?->` del lado
+  DERECHO (`$a ?? $obj?->prop` es válido) ni los `?->` que no terminan en `??`. Casos: `RecordCarrierHandoffHandler`,
+  `RecordStoreDropHandler` (`$leg?->seq ?? 0` → `$leg->seq ?? 0`).
+- **`property.notFound` "Access to an undefined property object::$x" sobre filas del query builder (2026-11-17).**
+  Un método que devuelve `$this->connection->table(...)->get([...])->all()` tipado `@return list<object>` hace que
+  `->seq`, `->from_node_id`, etc. fallen (object no declara props). Fix: tipar `@return list<\stdClass>` (acceso a
+  props de `stdClass` exento, mismo criterio que `?->first()`). Caso: `DbShipmentItineraryReader::legs()`.
+- **`arrayValues.list` "Parameter #1 $array (list) of array_values is already a list" (2026-11-17).** PHPStan ya
+  infiere `list` (p. ej. tras `usort`, que reindexa, o un `@param list<...>`): el `array_values()` no hace nada.
+  Fix: devolver el valor directo (`return $legs;`). NO aplica cuando viene de `Collection->all()` (ahí las claves
+  no son `list` garantizado y `array_values` es legítimo). Caso: `ShipmentItinerary::sortedUnique()`.
 
 ## Gotchas de warnings de `composer dump-autoload` / git (no fallan el gate pero el dueño los quiere en cero)
 - **PSR-4 "does not comply" por clases helper co-ubicadas en archivos de test** (fakes/stubs/excepciones

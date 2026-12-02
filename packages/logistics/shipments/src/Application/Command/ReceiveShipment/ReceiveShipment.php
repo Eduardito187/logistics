@@ -50,5 +50,13 @@ final readonly class ReceiveShipment implements Command
         // el mismo nodo. Solo lo exponen las puertas de integración.
         public ?string $originNodeId = null,
         public ?string $originNodeCode = null,
+        // Id estable del cliente (corporativo/B2B): viaja al envío para la restricción de vehículo dedicado.
+        public ?string $customerId = null,
+        // OLA 4: cuenta B2B (commerce/accounts) que originó el pedido; null = B2C. De ella se HEREDA la
+        // modalidad de transporte por defecto si no viene explícita (ver handler).
+        public ?string $businessAccountId = null,
+        // OLA 4.2: modalidad de transporte EXPLÍCITA del pedido (own_fleet | third_party |
+        // customer_pickup_own_vehicle). Null = se hereda de la cuenta B2B, o cae a own_fleet (B2C/sin cuenta).
+        public ?string $transportMode = null,
     ) {}
 }

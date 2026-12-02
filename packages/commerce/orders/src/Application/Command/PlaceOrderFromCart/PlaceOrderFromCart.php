@@ -21,5 +21,7 @@ final readonly class PlaceOrderFromCart implements Command
         public ?string $phone = null,
         public ?string $email = null,
         public string $financing = 'cash',
+        // Referencia externa legible del pedido (correlativo del servicio). Se propaga a la orden y al envío.
+        public ?string $reference = null,
     ) {}
 }

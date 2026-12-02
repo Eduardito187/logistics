@@ -46,6 +46,7 @@ final readonly class DeliveryCandidate
         public ?string $windowEnd,
         public ShipmentRouteRequirement $requirement,
         public bool $loadEstimated,
+        public ?string $customerId = null,
     ) {}
 
     public static function of(
@@ -64,6 +65,7 @@ final readonly class DeliveryCandidate
         ?string $windowEnd = null,
         ?ShipmentRouteRequirement $requirement = null,
         bool $loadEstimated = false,
+        ?string $customerId = null,
     ): self {
         $trimmedId = trim($shipmentId);
         if ($trimmedId === '') {
@@ -109,6 +111,7 @@ final readonly class DeliveryCandidate
             // Sin requisito explícito, el envío no exige nada al camión (comportamiento previo).
             $requirement ?? ShipmentRouteRequirement::none(),
             $loadEstimated,
+            $customerId,
         );
     }
 

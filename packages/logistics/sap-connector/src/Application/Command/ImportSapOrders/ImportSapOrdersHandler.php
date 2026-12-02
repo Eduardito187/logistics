@@ -12,25 +12,37 @@ use Logistics\SapConnector\Domain\Exception\SapConnectorException;
 use Logistics\SapConnector\Domain\ValueObject\SapMaterial;
 use Logistics\SapConnector\Domain\ValueObject\SapOrderRef;
 use Logistics\Shared\Application\Command\Command;
+use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Command\CommandHandler;
+use Logistics\Shipments\Application\Command\ReceiveShipment\ReceiveShipment;
+use Logistics\Shipments\Application\Command\ReceiveShipment\ShipmentLineInput;
 
 /**
- * Lee pedidos de SAP (vía el puerto SapClient) y los traduce al modelo propio como ImportedOrderDto.
+ * Lee pedidos de SAP (vía el puerto SapClient), los traduce al modelo propio (ImportedOrderDto) y CIERRA
+ * el circuito: por cada pedido importado despacha ReceiveShipment al contexto de envíos por el CommandBus.
  *
- * Es la dirección de lectura de la capa anti-corrupción (ADR 002): cada material SAP se traduce al sku
- * propio con el mapa de traducción. NO importa el package shipments: devuelve DTOs (disponibles en
- * importedOrders()) que quien orqueste convertirá en el comando de recepción de aquel contexto.
+ * Es la capa anti-corrupción (ADR 002): cada material SAP se traduce al sku propio con el mapa de
+ * traducción. El dominio del conector NO conoce shipments; esta capa Application traduce y despacha por el
+ * bus (nunca llama al dominio de aquel contexto ni hace I/O SAP síncrono: el job corre en la cola `sap`).
+ *
+ * Idempotencia (modo transicional; D4: la plataforma NO depende de SAP): la clave estable es
+ * (source='SAP', externalId = correlativo del pedido SAP). ReceiveShipment es idempotente por ese par, así
+ * que reimportar los mismos pedidos no crea envíos nuevos ni reemite eventos al outbox.
  *
  * @implements CommandHandler<ImportSapOrders>
  */
 final class ImportSapOrdersHandler implements CommandHandler
 {
+    /** Fuente con la que los pedidos de SAP entran al contexto de envíos (OrderSource::Sap). */
+    private const SHIPMENT_SOURCE = 'SAP';
+
     /** @var list<ImportedOrderDto> */
     private array $importedOrders = [];
 
     public function __construct(
         private readonly SapClient $sap,
         private readonly MaterialMappingRepository $mappings,
+        private readonly CommandBus $commandBus,
     ) {}
 
     public function handle(Command $command): void
@@ -45,6 +57,40 @@ final class ImportSapOrdersHandler implements CommandHandler
         }
 
         $this->importedOrders = $orders;
+
+        // Cierre del circuito: cada pedido traducido se ingresa como envío real por el bus. El decorador
+        // transaccional del CommandBus abre la transacción y publica los eventos del envío al outbox; acá
+        // no hay framework ni dominio de shipments, solo el DTO de entrada de aquel contexto.
+        foreach ($orders as $order) {
+            $this->commandBus->dispatch($this->toReceiveShipment($order));
+        }
+    }
+
+    /**
+     * Traduce un pedido importado al comando de ingreso de envíos. La clave de idempotencia es
+     * (source='SAP', externalId = correlativo SAP); el mismo correlativo es también la referencia LEGIBLE
+     * del pedido (order_reference) que verán chofer y cliente, nunca un UUID.
+     */
+    private function toReceiveShipment(ImportedOrderDto $order): ReceiveShipment
+    {
+        $lines = array_values(array_map(
+            static fn (ImportedOrderLineDto $line): ShipmentLineInput => new ShipmentLineInput(
+                sku: $line->sku,
+                productName: $line->productName,
+                quantity: $line->quantity,
+            ),
+            $order->lines,
+        ));
+
+        return new ReceiveShipment(
+            source: self::SHIPMENT_SOURCE,
+            externalId: $order->externalId,
+            customerName: $order->customerName,
+            addressText: $order->addressText,
+            addressReference: $order->addressReference,
+            lines: $lines,
+            orderReference: $order->externalId,
+        );
     }
 
     /**

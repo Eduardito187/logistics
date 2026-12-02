@@ -28,6 +28,7 @@ final readonly class VehicleCapacitySpec
         public ?float $homeBaseLatitude,
         public ?float $homeBaseLongitude,
         public VehicleRouteProfile $profile,
+        public ?string $dedicatedCustomerId = null,
     ) {}
 
     public static function of(
@@ -40,6 +41,7 @@ final readonly class VehicleCapacitySpec
         ?float $homeBaseLatitude = null,
         ?float $homeBaseLongitude = null,
         ?VehicleRouteProfile $profile = null,
+        ?string $dedicatedCustomerId = null,
     ): self {
         $trimmedVehicle = trim($vehicleId);
         if ($trimmedVehicle === '') {
@@ -63,6 +65,7 @@ final readonly class VehicleCapacitySpec
             $homeBaseLongitude,
             // Sin perfil explícito, el camión no impone restricciones de ruteo (comportamiento previo).
             $profile ?? VehicleRouteProfile::unrestricted(),
+            $dedicatedCustomerId,
         );
     }
 

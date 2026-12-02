@@ -18,6 +18,8 @@ use Logistics\FleetOps\Infrastructure\Outbox\CloseDepartureOnRouteClosed;
 use Logistics\FleetOps\Infrastructure\Outbox\OpenDepartureOnRouteStarted;
 use Logistics\Inventory\Infrastructure\Dispatch\GoodsReceivedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\ReturnRestockDispatcher;
+use Logistics\Labels\Infrastructure\Outbox\EmitLabelsOnRouteStopAttached;
+use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
@@ -33,6 +35,7 @@ use Logistics\Promise\Infrastructure\Dispatch\OrderPaidCupoConfirmDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\OrderCancelledFulfillmentDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\ShipmentStatusProgressionDispatcher;
 use Logistics\Shipments\Infrastructure\Outbox\BuildItineraryOnShipmentReceived;
+use Logistics\Shipments\Infrastructure\Outbox\CloseFinalLegOnCarrierDelivery;
 use Logistics\Shipments\Infrastructure\Outbox\CloseLegOnShipmentLegClosed;
 use Logistics\Telemetry\Infrastructure\Outbox\BindTripToRouteOnRouteStarted;
 use Logistics\Telemetry\Infrastructure\Outbox\BroadcastFleetRemovedOnVehicleRetired;
@@ -40,6 +43,9 @@ use Logistics\Telemetry\Infrastructure\Outbox\RefreshRerouteOnDeviation;
 use Logistics\Tracking\Infrastructure\Outbox\AtStoreOnStoreDrop;
 use Logistics\Tracking\Infrastructure\Outbox\BindShipmentOnReceived;
 use Logistics\Tracking\Infrastructure\Outbox\CancelOnOrderCancelled;
+use Logistics\Tracking\Infrastructure\Outbox\CoordinateArrivalOnCarrierTripArrived;
+use Logistics\Tracking\Infrastructure\Outbox\DeliverShipmentOnCarrierDelivery;
+use Logistics\Tracking\Infrastructure\Outbox\DeliverShipmentOnCustomerPickup;
 use Logistics\Tracking\Infrastructure\Outbox\HandToCarrierOnCarrierTripStarted;
 use Logistics\Tracking\Infrastructure\Outbox\HandToCarrierOnShipmentHandoff;
 use Logistics\Tracking\Infrastructure\Outbox\InProgressOnLabelsEmitted;
@@ -50,6 +56,7 @@ use Logistics\Tracking\Infrastructure\Outbox\RescheduledOnReschedule;
 use Logistics\Tracking\Infrastructure\Outbox\ReturnedOnReturnInitiated;
 use Logistics\Tracking\Infrastructure\Outbox\SyncRouteStopsOnRouteChange;
 use Logistics\Tracking\Infrastructure\Outbox\TruckPositionOnVehicleReport;
+use Logistics\Warehouse\Infrastructure\Outbox\RecordValuedReentryOnServiceResolved;
 
 // Configuración del Transactional Outbox (ADR 002). Valores afinables por entorno vía .env.
 return [
@@ -171,9 +178,14 @@ return [
         'execution.shipment_loaded' => FanOutMessageDispatcher::class,
         'execution.shipment_departed' => FanOutMessageDispatcher::class,
         'execution.shipment_delivered' => FanOutMessageDispatcher::class,
+        'execution.shipment_partially_delivered' => FanOutMessageDispatcher::class,
         'execution.delivery_failed' => FanOutMessageDispatcher::class,
+        'execution.delivery_failure_resolved' => FanOutMessageDispatcher::class,
         'shipments.shipment_received' => FanOutMessageDispatcher::class,
         'shipments.shipment_rescheduled' => FanOutMessageDispatcher::class,
+        // Cliente retira con su propio vehículo (OLA 4.2): aviso al cliente + el seguimiento cierra el
+        // envío como entregado con la evidencia del cliente. Nombre exacto gana al prefijo 'shipments.'.
+        'shipments.shipment_picked_up_by_customer' => FanOutMessageDispatcher::class,
 
         // AVANCE DEL ESTADO DEL ENVÍO (shipments.status): los hechos de planificación/ejecución mueven el
         // envío RECEIVED → PLANNED → IN_EXECUTION → DELIVERED (ShipmentStatusProgressionDispatcher, monótono
@@ -191,6 +203,10 @@ return [
         // refleja la llegada a la tienda (nombre exacto gana al prefijo 'execution.').
         'execution.shipment_dropped_at_store' => FanOutMessageDispatcher::class,
         'execution.driver_route_assembled' => FanOutMessageDispatcher::class,
+        // Saltos y reorden de paradas en la ruta del chofer: ABANICO — notificación al cliente + seguimiento.
+        'execution.route_stop_skipped' => FanOutMessageDispatcher::class,
+        'execution.route_stop_unskipped' => FanOutMessageDispatcher::class,
+        'execution.route_stops_reordered' => FanOutMessageDispatcher::class,
         // Asignar vehículo abre la entrega = preparar: solo avanza el estado del envío a IN_EXECUTION (un
         // reactor; no necesita abanico ni notificación). El nombre exacto gana al prefijo 'execution.'.
         'execution.delivery_opened' => ShipmentStatusProgressionDispatcher::class,
@@ -227,6 +243,14 @@ return [
         'execution.shipment_handed_to_carrier' => HandToCarrierOnShipmentHandoff::class,
         // Tramo cerrado (hub intermedio o handoff): shipments pasa ese tramo a `closed` y arranca el siguiente.
         'execution.shipment_leg_closed' => CloseLegOnShipmentLegClosed::class,
+        // Servicio técnico resuelto (OLA 5.2): si fue una reparación con activo a reingresar, warehouse lo
+        // reingresa VALORIZADO (valor × factor del catálogo) para la liquidación de bodega. Un solo reactor.
+        'service.service_order_resolved' => RecordValuedReentryOnServiceResolved::class,
+        // Flujo TERCERIZADO (OLA 2): el transportista entregó un envío (POD con foto+hora) y el viaje llegó a la
+        // ciudad destino. Cada hecho dispara varios contextos (seguimiento + aviso al cliente + cierre de tramo)
+        // → abanico (ver 'fanout'). El prefijo 'carriers.' no tenía ruta: estos nombres exactos la definen.
+        'carriers.carrier_shipment_delivered' => FanOutMessageDispatcher::class,
+        'carriers.carrier_trip_arrived' => FanOutMessageDispatcher::class,
     ],
 
     // Abanico por evento: eventos que disparan reacciones en varios contextos a la vez. El
@@ -307,6 +331,12 @@ return [
             DomainEventNotificationDispatcher::class,
             RescheduledOnReschedule::class,
         ],
+        // Retiro por el cliente con su propio vehículo (OLA 4.2): aviso «entregado» + el seguimiento pasa a
+        // DELIVERED con el picked_up_at del hecho (el envío ya quedó DELIVERED en shipments, autoritativo).
+        'shipments.shipment_picked_up_by_customer' => [
+            DomainEventNotificationDispatcher::class,
+            DeliverShipmentOnCustomerPickup::class,
+        ],
 
         // Hechos de ejecución por envío: aviso al cliente + avance del seguimiento (cargada/en camino/
         // entregado/fallida). ProjectExecutionTracking mapea el tipo a estado visible y aplica tolerante.
@@ -319,6 +349,8 @@ return [
         'execution.shipment_departed' => [
             DomainEventNotificationDispatcher::class,
             ProjectExecutionTracking::class,
+            // Red de seguridad: si el envío sale sin etiqueta emitida, avisa al supervisor (no bloquea).
+            AlertSupervisorOnDispatchWithoutLabels::class,
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],
@@ -328,6 +360,12 @@ return [
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],
+        // Entrega parcial: mismos reactores que la entrega total (notificación, tracking, estado del envío).
+        'execution.shipment_partially_delivered' => [
+            DomainEventNotificationDispatcher::class,
+            ProjectExecutionTracking::class,
+            ShipmentStatusProgressionDispatcher::class,
+        ],
         'execution.delivery_failed' => [
             DomainEventNotificationDispatcher::class,
             ProjectExecutionTracking::class,
@@ -335,6 +373,10 @@ return [
             DeliveryFailedCompensationReactor::class,
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
+        ],
+        'execution.delivery_failure_resolved' => [
+            DomainEventNotificationDispatcher::class,
+            ProjectExecutionTracking::class,
         ],
 
         // Preparación / asignación a camión / ruta armada: aviso (si aplica) + avance del estado del envío.
@@ -348,6 +390,9 @@ return [
             DomainEventNotificationDispatcher::class,
             // Seguimiento: ubica cada envío en la ruta real y cuenta sus paradas pendientes por delante.
             SyncRouteStopsOnRouteChange::class,
+            // Etiquetas: al entrar a una ruta el pedido queda autorizado → se emiten sus etiquetas solo
+            // (idempotente/parcial). Cierra el hueco de llegar a la entrega sin etiqueta (chofer sin impresora).
+            EmitLabelsOnRouteStopAttached::class,
             ShipmentStatusProgressionDispatcher::class,
         ],
         'execution.route_stop_detached' => [
@@ -373,6 +418,18 @@ return [
             SyncRouteStopsOnRouteChange::class,
             ShipmentStatusProgressionDispatcher::class,
         ],
+        // Salto de parada (el chofer salta una parada): aviso al cliente de demora.
+        'execution.route_stop_skipped' => [
+            DomainEventNotificationDispatcher::class,
+        ],
+        // Retomar parada saltada: aviso al cliente de que el chofer va en camino.
+        'execution.route_stop_unskipped' => [
+            DomainEventNotificationDispatcher::class,
+        ],
+        // Reorden de paradas: solo notificación interna (el cliente no ve el orden exacto).
+        'execution.route_stops_reordered' => [
+            DomainEventNotificationDispatcher::class,
+        ],
 
         // Plan publicado (encadenamiento automático Fase 3.3): flota ARRASTRA la tripulación del día (chofer
         // del camión) para que la ruta quede visible, execution ARMA la ruta del chofer, y luego el estado
@@ -393,6 +450,21 @@ return [
         'tracking.satisfaction_survey_recorded' => [
             DomainEventNotificationDispatcher::class,
             LowRatingCompensationReactor::class,
+        ],
+
+        // POD por envío del tercerizado (OLA 2.1): aviso al cliente de ENTREGADO con la evidencia del tercero
+        // (DomainEventNotificationDispatcher mapea carrier_shipment_delivered → Delivered), el seguimiento cierra
+        // el envío con la hora elegida, y shipments cierra el tramo final third_party. Cada reactor es idempotente.
+        'carriers.carrier_shipment_delivered' => [
+            DomainEventNotificationDispatcher::class,
+            DeliverShipmentOnCarrierDelivery::class,
+            CloseFinalLegOnCarrierDelivery::class,
+        ],
+        // Llegada a la ciudad destino del viaje tercerizado (OLA 2.2): aviso de coordinación al cliente con el
+        // contacto del proveedor + el seguimiento pasa a «en destino, en coordinación» por cada envío del viaje.
+        'carriers.carrier_trip_arrived' => [
+            DomainEventNotificationDispatcher::class,
+            CoordinateArrivalOnCarrierTripArrived::class,
         ],
     ],
 

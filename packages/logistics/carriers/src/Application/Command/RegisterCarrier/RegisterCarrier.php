@@ -20,5 +20,7 @@ final readonly class RegisterCarrier implements Command
         public string $name,
         public string $taxId,
         public array $documents = [],
+        public ?string $contactPhone = null,
+        public ?string $contactName = null,
     ) {}
 }

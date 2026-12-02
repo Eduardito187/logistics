@@ -137,7 +137,7 @@ final class RouteStop
     }
 
     /**
-     * Marca la parada como atendida con entrega exitosa. Solo lo llama el agregado.
+     * Marca la parada como atendida con entrega exitosa. Acepta Pending y Skipped. Solo lo llama el agregado.
      */
     public function complete(DateTimeImmutable $at): void
     {
@@ -146,7 +146,7 @@ final class RouteStop
     }
 
     /**
-     * Marca la parada como atendida con intento fallido. Solo lo llama el agregado.
+     * Marca la parada como atendida con intento fallido. Acepta Pending y Skipped. Solo lo llama el agregado.
      */
     public function fail(DateTimeImmutable $at): void
     {
@@ -156,12 +156,38 @@ final class RouteStop
 
     /**
      * Saca la parada de esta ruta por un incidente MAYOR del camión: el envío se replanifica para otro
-     * día. Solo lo llama el agregado, y solo sobre paradas pendientes. Deja constancia del momento.
+     * día. Solo lo llama el agregado, sobre paradas pendientes o saltadas. Deja constancia del momento.
      */
     public function reschedule(DateTimeImmutable $at): void
     {
         $this->status = RouteStopStatus::Rescheduled;
         $this->settledAt = $at;
+    }
+
+    /**
+     * Salta la parada temporalmente: el chofer decide volver más tarde. Solo sobre Pending → Skipped.
+     * Solo lo llama el agregado.
+     */
+    public function skip(): void
+    {
+        if ($this->status !== RouteStopStatus::Pending) {
+            throw ExecutionException::because("solo una parada pendiente puede saltarse (actual: {$this->status->value})");
+        }
+
+        $this->status = RouteStopStatus::Skipped;
+    }
+
+    /**
+     * Retoma la parada que se había saltado: vuelve a Pending para que el chofer la atienda. Solo sobre
+     * Skipped → Pending. Solo lo llama el agregado.
+     */
+    public function unskip(): void
+    {
+        if ($this->status !== RouteStopStatus::Skipped) {
+            throw ExecutionException::because("solo una parada saltada puede retomarse (actual: {$this->status->value})");
+        }
+
+        $this->status = RouteStopStatus::Pending;
     }
 
     /**

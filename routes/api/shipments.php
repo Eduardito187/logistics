@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Logistics\Shipments\Presentation\Http\Controller\BusinessAccountBalanceController;
 use Logistics\Shipments\Presentation\Http\Controller\DailyKpisController;
 use Logistics\Shipments\Presentation\Http\Controller\GeocodeShipmentAddressController;
 use Logistics\Shipments\Presentation\Http\Controller\ImportShipmentsController;
@@ -10,7 +11,9 @@ use Logistics\Shipments\Presentation\Http\Controller\ListLowConfidenceAddressesC
 use Logistics\Shipments\Presentation\Http\Controller\ListShipmentsController;
 use Logistics\Shipments\Presentation\Http\Controller\LookupOrdersController;
 use Logistics\Shipments\Presentation\Http\Controller\ReceiveShipmentController;
+use Logistics\Shipments\Presentation\Http\Controller\RecordCustomerPickupController;
 use Logistics\Shipments\Presentation\Http\Controller\RescheduleShipmentsController;
+use Logistics\Shipments\Presentation\Http\Controller\ShipmentBalanceController;
 use Logistics\Shipments\Presentation\Http\Controller\ShipmentSummaryController;
 use Logistics\Shipments\Presentation\Http\Controller\ShowShipmentController;
 
@@ -47,15 +50,28 @@ return [
             // Masivo (por camión o por ciudad): APLICAR es solo de admin y la vista previa, de admin y
             // supervisor; el planificador recibe 403 `insufficient_role` (lo decide el controller).
             Route::post('shipments/reschedule/preview', [RescheduleShipmentsController::class, 'preview'])
-                ->middleware('role:supervisor,planificador,admin')
+                ->middleware('role:supervisor,planificador,admin,chofer')
                 ->name('reschedule.preview');
             Route::post('shipments/reschedule', [RescheduleShipmentsController::class, 'apply'])
-                ->middleware('role:planificador,admin')
+                ->middleware('role:planificador,admin,chofer')
                 ->name('reschedule.apply');
+            // Saldo «x de n» (backorder, OLA 4.5) de un pedido: entregado vs pendiente por SKU/bulto. Antes de
+            // {shipment} para que "balance" no se tome como id; el alcance por rol lo resuelve el controller.
+            Route::get('shipments/{shipment}/balance', ShipmentBalanceController::class)->name('balance');
             Route::get('shipments/{shipment}', ShowShipmentController::class)->name('show');
             Route::post('shipments/{shipment}/geocode', GeocodeShipmentAddressController::class)
                 ->middleware('order.scope')
                 ->name('geocode');
+            // Cierre por «el cliente manda su camión» (OLA 4.2): escritura de operación → alcance por rol
+            // (`order.scope`) y roles de carga/oficina.
+            Route::post('shipments/{shipment}/customer-pickup', RecordCustomerPickupController::class)
+                ->middleware(['order.scope', 'role:tienda,supervisor,admin,planificador'])
+                ->name('customer-pickup');
+
+            // Saldo «x de n» por CUENTA B2B (OLA 4.5): consolidado de los envíos de la cuenta. Solo oficina.
+            Route::get('business-accounts/{account}/balance', BusinessAccountBalanceController::class)
+                ->middleware('role:supervisor,admin,planificador')
+                ->name('business-accounts.balance');
         });
 
         // Consulta ABIERTA de pedidos por código o etiqueta: solo lectura, cualquier rol autenticado de la

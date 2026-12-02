@@ -53,6 +53,9 @@ final readonly class DeliveryView
         public bool $withShortage = false,
         public ?string $shortageClosedAt = null,
         public ?string $shortageCloseReason = null,
+        public ?string $failureResolution = null,
+        public ?string $failureResolvedBy = null,
+        public ?string $failureResolutionTargetDate = null,
     ) {}
 
     /**
@@ -95,6 +98,9 @@ final readonly class DeliveryView
             $delivery->isClosedWithShortage(),
             $delivery->shortageClosedAt()?->format(DATE_ATOM),
             $delivery->shortageCloseReason(),
+            $delivery->failureResolution()?->value,
+            $delivery->failureResolvedBy(),
+            $delivery->failureResolutionTargetDate(),
         );
     }
 
@@ -183,6 +189,9 @@ final readonly class DeliveryView
             'shortage_closed_at' => $this->shortageClosedAt,
             'shortage_close_reason' => $this->shortageCloseReason,
             'failure_reason' => $this->failureReason,
+            'failure_resolution' => $this->failureResolution,
+            'failure_resolved_by' => $this->failureResolvedBy,
+            'failure_resolution_target_date' => $this->failureResolutionTargetDate,
             'scans' => array_map(static fn (ScanEventView $scan): array => $scan->toArray(), $this->scans),
         ];
     }

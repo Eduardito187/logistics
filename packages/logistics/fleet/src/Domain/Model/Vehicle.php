@@ -6,6 +6,8 @@ namespace Logistics\Fleet\Domain\Model;
 
 use DateTimeImmutable;
 use Logistics\Fleet\Domain\Event\VehicleCleared;
+use Logistics\Fleet\Domain\Event\VehicleDedicated;
+use Logistics\Fleet\Domain\Event\VehicleDedicationCleared;
 use Logistics\Fleet\Domain\Event\VehicleMarkedUnfit;
 use Logistics\Fleet\Domain\Event\VehicleProfileUpdated;
 use Logistics\Fleet\Domain\Event\VehicleRegistered;
@@ -55,6 +57,8 @@ final class Vehicle extends AggregateRoot
         private ?string $photoRight = null,
         // Aptitud para despachar (null = apto). Ver markUnfit()/clearFitness().
         private ?VehicleFitness $fitness = null,
+        private ?string $dedicatedCustomerId = null,
+        private ?string $dedicatedCustomerName = null,
     ) {}
 
     /**
@@ -108,6 +112,8 @@ final class Vehicle extends AggregateRoot
         ?string $photoLeft = null,
         ?string $photoRight = null,
         ?VehicleFitness $fitness = null,
+        ?string $dedicatedCustomerId = null,
+        ?string $dedicatedCustomerName = null,
     ): self {
         return new self(
             $id,
@@ -127,6 +133,8 @@ final class Vehicle extends AggregateRoot
             $photoLeft,
             $photoRight,
             $fitness,
+            $dedicatedCustomerId,
+            $dedicatedCustomerName,
         );
     }
 
@@ -349,5 +357,65 @@ final class Vehicle extends AggregateRoot
     public function photoRight(): ?string
     {
         return $this->photoRight;
+    }
+
+    public function dedicatedCustomerId(): ?string
+    {
+        return $this->dedicatedCustomerId;
+    }
+
+    public function dedicatedCustomerName(): ?string
+    {
+        return $this->dedicatedCustomerName;
+    }
+
+    public function isDedicated(): bool
+    {
+        return $this->dedicatedCustomerId !== null;
+    }
+
+    /**
+     * Dedica el vehículo a un cliente corporativo (OLA 1.2, D6): desde ahora el planificador solo le
+     * asigna envíos de ese cliente. Exige id y nombre legible del cliente.
+     *
+     * Idempotente: si ya estaba dedicado al MISMO cliente no cambia nada ni graba evento. Re-dedicarlo a
+     * otro cliente sobrescribe la dedicación y graba el nuevo evento.
+     */
+    public function dedicateToCustomer(string $customerId, string $customerName): void
+    {
+        $customerId = trim($customerId);
+        $customerName = trim($customerName);
+        if ($customerId === '') {
+            throw FleetException::because('Para dedicar el vehículo hay que indicar el cliente corporativo.');
+        }
+        if ($customerName === '') {
+            throw FleetException::because('El cliente corporativo necesita un nombre legible.');
+        }
+
+        if ($this->dedicatedCustomerId === $customerId && $this->dedicatedCustomerName === $customerName) {
+            return;
+        }
+
+        $this->dedicatedCustomerId = $customerId;
+        $this->dedicatedCustomerName = $customerName;
+
+        $this->recordEvent(new VehicleDedicated($this->id->toString(), $customerId, $customerName));
+    }
+
+    /**
+     * Levanta la dedicación: vuelve a ser un camión de uso general. Idempotente: si no estaba dedicado no
+     * hace nada ni graba evento.
+     */
+    public function clearDedication(): void
+    {
+        if ($this->dedicatedCustomerId === null) {
+            return;
+        }
+
+        $previousCustomerId = $this->dedicatedCustomerId;
+        $this->dedicatedCustomerId = null;
+        $this->dedicatedCustomerName = null;
+
+        $this->recordEvent(new VehicleDedicationCleared($this->id->toString(), $previousCustomerId));
     }
 }

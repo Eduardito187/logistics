@@ -165,6 +165,12 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
             windowEnd: $windowEnd,
             requirement: $requirements[$shipmentId] ?? null,
             loadEstimated: $load['estimated'] ?? true,
+            // Dedicación de camión (OLA 1.2 / D6): la clave canónica del cliente corporativo es
+            // `business_account_id` (cuenta B2B de commerce/accounts, la que elige el admin al dedicar el
+            // vehículo). Se cae a `customer_id` por compatibilidad mientras el checkout no rellene el nuevo.
+            customerId: is_string($record->business_account_id) && $record->business_account_id !== ''
+                ? $record->business_account_id
+                : (is_string($record->customer_id) ? $record->customer_id : null),
         );
     }
 

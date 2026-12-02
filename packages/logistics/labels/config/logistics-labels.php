@@ -11,6 +11,15 @@ return [
     // Clave privada Ed25519 activa, en base64 (64 bytes).
     'signing_key' => env('LABELS_SIGNING_KEY'),
 
+    // Despacho sin etiqueta (red de seguridad del Hueco de etiquetas). Con auto-emisión (reactor
+    // EmitLabelsOnRouteStopAttached) + barrido horario (logistics:labels:emit-sweep), un pedido no debería
+    // salir en ruta sin etiqueta. Si igual pasa, al marcar la SALIDA se AVISA al supervisor (siempre). El
+    // BLOQUEO duro (rechazar la salida) está APAGADO por default a propósito: hay que ser flexibles y no
+    // trabar una entrega por este motivo. Para endurecerlo: LABELS_BLOCK_WITHOUT_LABELS=true.
+    'dispatch' => [
+        'block_without_labels' => (bool) env('LABELS_BLOCK_WITHOUT_LABELS', false),
+    ],
+
     // Modo ABIERTO (sin clave): la etiqueta es un JSON abierto y su autenticidad la da el REGISTRO (el
     // label_id es un ULID emitido por el sistema y rastreado toda su vida), no una firma secreta. Así una
     // etiqueta impresa NUNCA se descarta por un problema de clave. Es el DEFAULT (no hay que configurar nada).

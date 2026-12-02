@@ -34,10 +34,13 @@ final class Carrier extends AggregateRoot
         private ?float $ratingAverage,
         private int $ratingCount,
         private array $documents,
+        private ?string $contactPhone,
+        private ?string $contactName,
     ) {}
 
     /**
-     * Registra un transportista nuevo. Arranca activo y sin calificaciones.
+     * Registra un transportista nuevo. Arranca activo y sin calificaciones. El contacto del proveedor
+     * (teléfono y nombre, para la coordinación de llegada tercerizada) es opcional.
      *
      * @param list<array{type: string, reference: string}> $documents
      */
@@ -46,6 +49,8 @@ final class Carrier extends AggregateRoot
         string $name,
         string $taxId,
         array $documents = [],
+        ?string $contactPhone = null,
+        ?string $contactName = null,
     ): self {
         $name = trim($name);
         if ($name === '') {
@@ -56,7 +61,17 @@ final class Carrier extends AggregateRoot
             throw CarriersException::because('El NIT del transportista no puede estar vacío.');
         }
 
-        $carrier = new self($id, $name, $taxId, CarrierStatus::Active, null, 0, array_values($documents));
+        $carrier = new self(
+            $id,
+            $name,
+            $taxId,
+            CarrierStatus::Active,
+            null,
+            0,
+            array_values($documents),
+            self::normalizeContact($contactPhone),
+            self::normalizeContact($contactName),
+        );
         $carrier->recordEvent(new CarrierRegistered(
             $id->toString(),
             $name,
@@ -80,8 +95,20 @@ final class Carrier extends AggregateRoot
         ?float $ratingAverage,
         int $ratingCount,
         array $documents,
+        ?string $contactPhone = null,
+        ?string $contactName = null,
     ): self {
-        return new self($id, $name, $taxId, $status, $ratingAverage, $ratingCount, array_values($documents));
+        return new self(
+            $id,
+            $name,
+            $taxId,
+            $status,
+            $ratingAverage,
+            $ratingCount,
+            array_values($documents),
+            self::normalizeContact($contactPhone),
+            self::normalizeContact($contactName),
+        );
     }
 
     /**
@@ -172,5 +199,28 @@ final class Carrier extends AggregateRoot
     public function documents(): array
     {
         return $this->documents;
+    }
+
+    public function contactPhone(): ?string
+    {
+        return $this->contactPhone;
+    }
+
+    public function contactName(): ?string
+    {
+        return $this->contactName;
+    }
+
+    /**
+     * Recorta un dato de contacto y lo vuelve null si queda vacío.
+     */
+    private static function normalizeContact(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
     }
 }

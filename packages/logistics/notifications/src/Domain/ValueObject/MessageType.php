@@ -51,6 +51,9 @@ enum MessageType: string
     /** La entrega fue reprogramada para otra fecha/ventana. */
     case Rescheduled = 'RESCHEDULED';
 
+    /** El chofer saltó la parada (vuelve más tarde): aviso de demora al cliente. */
+    case DeliverySkipped = 'DELIVERY_SKIPPED';
+
     /** El envío sigue en ruta pero llegará con retraso (p. ej. por un incidente leve del camión). */
     case DelayedEnRoute = 'DELAYED_EN_ROUTE';
 
@@ -65,6 +68,13 @@ enum MessageType: string
 
     /** Se pide al cliente confirmar su ubicación (dirección de baja confianza). */
     case ConfirmLocation = 'CONFIRM_LOCATION';
+
+    /**
+     * El tramo tercerizado llegó a la ciudad de destino: el pedido queda en coordinación y la
+     * transportadora contactará al cliente para acordar la entrega final (OLA 2 — 2.2, evento
+     * `carriers.carrier_trip_arrived`).
+     */
+    case ArrivedAtCityCoordination = 'ARRIVED_AT_CITY_COORDINATION';
 
     // --- Comercio (EC-F0-11): hitos del checkout y del pago, previos al ciclo logístico del envío. ---
 

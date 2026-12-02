@@ -164,6 +164,16 @@ Schedule::command('logistics:promise:autoslot-sweep')
     ->withoutOverlapping(10)
     ->runInBackground();
 
+// Etiquetas (regularizador): red de seguridad por si el reactor EmitLabelsOnRouteStopAttached no emitió las
+// etiquetas de un pedido ya autorizado (en ruta / con entrega en curso). Cada hora emite las que falten
+// —idempotente/parcial, no duplica bultos— para que NINGÚN pedido llegue a la entrega sin etiqueta (el chofer
+// no imprime). El reactor cubre el tiempo real; esto recupera lo que se escape.
+Schedule::command('logistics:labels:emit-sweep --force')
+    ->hourly()
+    ->onOneServer()
+    ->withoutOverlapping(55)
+    ->runInBackground();
+
 // Auto-PUBLICACIÓN diaria de planes (Fase 3.2): publica los planes PROPOSED que pasan la PublishGate, tras
 // el auto-plan de las 21:00. APAGADA por defecto (PLANNING_AUTO_PUBLISH_ENABLED=false); idempotente.
 Schedule::command('logistics:planning:auto-publish')

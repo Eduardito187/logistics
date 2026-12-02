@@ -8,6 +8,7 @@ use Logistics\Execution\Domain\Contract\FailureReasonRepository;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\Model\FailureReason;
 use Logistics\Execution\Domain\ValueObject\FailureReasonCode;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
 
@@ -38,6 +39,15 @@ final class CreateFailureReasonHandler implements CommandHandler
             throw ExecutionException::because("ya existe un motivo de entrega fallida con el código {$code->value}");
         }
 
+        $allowed = array_filter(array_map(
+            static fn (string $v): ?FailureResolution => FailureResolution::tryFromLoose($v),
+            $command->allowedResolutions,
+        ));
+
+        $default = $command->defaultResolution !== null
+            ? FailureResolution::tryFromLoose($command->defaultResolution)
+            : null;
+
         $reason = FailureReason::create(
             $this->reasons->nextIdentity(),
             $code,
@@ -47,6 +57,8 @@ final class CreateFailureReasonHandler implements CommandHandler
             $command->requiresNote,
             $command->noteLabel,
             $command->sortOrder,
+            array_values($allowed),
+            $default,
         );
 
         $this->reasons->save($reason);

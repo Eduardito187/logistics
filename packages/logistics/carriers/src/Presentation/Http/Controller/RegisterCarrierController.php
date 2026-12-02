@@ -28,10 +28,15 @@ final class RegisterCarrierController extends ApiController
             /** @var list<array{type: string, reference: string}> $documents */
             $documents = array_values($request->array('documents'));
 
+            $contactPhone = $request->string('contact_phone')->toString();
+            $contactName = $request->string('contact_name')->toString();
+
             $this->commands->dispatch(new RegisterCarrier(
                 name: $request->string('name')->toString(),
                 taxId: $request->string('tax_id')->toString(),
                 documents: $documents,
+                contactPhone: $contactPhone !== '' ? $contactPhone : null,
+                contactName: $contactName !== '' ? $contactName : null,
             ));
 
             return $this->accepted([

@@ -286,6 +286,67 @@ it('behaves as before when the shipment lookup fails or finds nothing', function
     'envío inexistente' => [null],
 ]);
 
+it('maps the carrier trip arrival to a per-shipment coordination notification', function (): void {
+    $bus = capturingBus();
+    $dispatcher = new DomainEventNotificationDispatcher(notificationsExisting(false), $bus);
+
+    // Hecho a NIVEL VIAJE: trae varios envíos en shipment_ids[] (no un shipment_id único).
+    $dispatcher->dispatch(outboxMessage('carriers.carrier_trip_arrived', [
+        'carrier_id' => 'car-1',
+        'trip_id' => 'trip-1',
+        'destination_municipality' => 'Tarija',
+        'arrived_at' => '2026-12-01T12:00:00+00:00',
+        'actor_id' => 'usr-1',
+        'shipment_ids' => ['shp-1', 'shp-2', 'shp-3'],
+    ]));
+
+    // Un aviso por cada envío del viaje, todos del tipo de coordinación de llegada.
+    expect($bus->dispatched)->toHaveCount(3);
+
+    $shipmentIds = array_map(static fn (QueueNotification $command): string => $command->shipmentId, $bus->dispatched);
+    expect($shipmentIds)->toBe(['shp-1', 'shp-2', 'shp-3']);
+
+    foreach ($bus->dispatched as $command) {
+        /** @var QueueNotification $command */
+        expect($command->messageType)->toBe(MessageType::ArrivedAtCityCoordination->value);
+    }
+});
+
+it('deduplicates the shipment list across shipment_id and shipment_ids', function (): void {
+    $bus = capturingBus();
+    $dispatcher = new DomainEventNotificationDispatcher(notificationsExisting(false), $bus);
+
+    $dispatcher->dispatch(outboxMessage('carriers.carrier_trip_arrived', [
+        'shipment_id' => 'shp-1',
+        'shipment_ids' => ['shp-1', 'shp-2', ''],
+    ]));
+
+    // 'shp-1' no se duplica y los vacíos se descartan: quedan shp-1 y shp-2.
+    $shipmentIds = array_map(static fn (QueueNotification $command): string => $command->shipmentId, $bus->dispatched);
+    expect($shipmentIds)->toBe(['shp-1', 'shp-2']);
+});
+
+it('reuses the existing Delivered type for a carrier shipment delivery', function (): void {
+    $bus = capturingBus();
+    $dispatcher = new DomainEventNotificationDispatcher(notificationsExisting(false), $bus);
+
+    $dispatcher->dispatch(outboxMessage('carriers.carrier_shipment_delivered', [
+        'shipment_id' => 'shp-7',
+        'carrier_id' => 'car-1',
+        'trip_id' => 'trip-1',
+        'delivered_at' => '2026-12-01T12:00:00+00:00',
+        'evidence_photo_url' => null,
+        'evidence_id' => null,
+        'actor_id' => 'usr-1',
+    ]));
+
+    expect($bus->dispatched)->toHaveCount(1);
+    /** @var QueueNotification $command */
+    $command = $bus->dispatched[0];
+    expect($command->shipmentId)->toBe('shp-7')
+        ->and($command->messageType)->toBe(MessageType::Delivered->value);
+});
+
 it('does not read the shipment when the notification already exists or the id is not a uuid', function (): void {
     $bus = capturingBus();
     $queries = shipmentModeBus('transfer');

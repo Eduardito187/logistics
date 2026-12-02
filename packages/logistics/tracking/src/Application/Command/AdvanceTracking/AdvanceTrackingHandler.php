@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\Tracking\Application\Command\AdvanceTracking;
 
+use DateTimeImmutable;
+use Exception;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
@@ -30,14 +32,33 @@ final class AdvanceTrackingHandler implements CommandHandler
             throw TrackingException::because('AdvanceTrackingHandler solo maneja AdvanceTracking');
         }
 
+        $occurredAt = $this->occurredAt($command->occurredAt);
+
         foreach ($this->resolveTargets($command) as $tracking) {
             if ($tracking->status() === $command->status || !$tracking->canApply($command->status)) {
                 continue;
             }
 
-            $tracking->applyStatus($command->status);
+            $tracking->applyStatus($command->status, $occurredAt);
             $this->trackings->save($tracking);
             $this->recordEvents->record($tracking->releaseEvents(), 'tracking.shipment_tracking');
+        }
+    }
+
+    /**
+     * Interpreta el `occurredAt` del comando; null, vacío o con formato inválido devuelve null para que el
+     * agregado use su propio reloj (la proyección es tolerante: una fecha mala no debe tumbar el avance).
+     */
+    private function occurredAt(?string $raw): ?DateTimeImmutable
+    {
+        if ($raw === null || trim($raw) === '') {
+            return null;
+        }
+
+        try {
+            return new DateTimeImmutable($raw);
+        } catch (Exception) {
+            return null;
         }
     }
 

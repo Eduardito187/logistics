@@ -84,6 +84,7 @@ $contextMaps = [
     require __DIR__.'/api/search.php',
     require __DIR__.'/api/seller-portal.php',
     require __DIR__.'/api/sellers.php',
+    require __DIR__.'/api/service.php',
     require __DIR__.'/api/settings.php',
     require __DIR__.'/api/settlements.php',
     require __DIR__.'/api/shipments.php',

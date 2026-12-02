@@ -15,9 +15,10 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * Job de la cola `sap`: lee los pedidos pendientes de SAP y los traduce al modelo propio (ImportSapOrders),
- * fuera del request que lo pidió. El resultado queda en el log (cantidad de pedidos traducidos); quien
- * orqueste la recepción en shipments consumirá los DTOs del handler cuando exista ese puente.
+ * Job de la cola `sap`: lee los pedidos pendientes de SAP, los traduce al modelo propio y los ingresa como
+ * envíos reales por el bus (ImportSapOrders cierra el circuito), fuera del request que lo pidió. El log deja
+ * la cantidad de pedidos ingresados. Idempotente: reimportar los mismos no duplica envíos (clave
+ * (source='SAP', externalId del pedido SAP)).
  *
  * NUNCA lanza: un SAP caído o un pedido intraducible queda en el log y no afecta a nadie.
  */
@@ -40,6 +41,7 @@ final class ImportSapOrdersJob implements ShouldBeUnique, ShouldQueue
             $handler->handle(new ImportSapOrders);
 
             $logger->info('SAP orders import finished', ['orders' => count($handler->importedOrders())]);
+            // Cada pedido ya se ingresó como envío real por el bus dentro de handle() (idempotente).
         } catch (Throwable $error) {
             $logger->warning('SAP orders import failed', ['error' => $error->getMessage()]);
         }

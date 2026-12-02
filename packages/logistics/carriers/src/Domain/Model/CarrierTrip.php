@@ -6,6 +6,8 @@ namespace Logistics\Carriers\Domain\Model;
 
 use DateTimeImmutable;
 use DateTimeInterface;
+use Logistics\Carriers\Domain\Event\CarrierShipmentDelivered;
+use Logistics\Carriers\Domain\Event\CarrierTripArrived;
 use Logistics\Carriers\Domain\Event\CarrierTripCancelled;
 use Logistics\Carriers\Domain\Event\CarrierTripClosed;
 use Logistics\Carriers\Domain\Event\CarrierTripScheduled;
@@ -34,6 +36,7 @@ final class CarrierTrip extends AggregateRoot
 {
     /**
      * @param list<string> $shipmentIds
+     * @param list<string> $deliveredShipmentIds envíos de la carga ya entregados (POD por envío del tercerizado)
      */
     private function __construct(
         private readonly CarrierTripId $id,
@@ -49,6 +52,10 @@ final class CarrierTrip extends AggregateRoot
         private ?DateTimeImmutable $cancelledAt,
         private ?string $startedBy,
         private ?string $closedBy,
+        private array $deliveredShipmentIds,
+        private ?DateTimeImmutable $arrivedAt,
+        private ?string $arrivedBy,
+        private ?string $destinationMunicipality,
     ) {}
 
     /**
@@ -96,6 +103,10 @@ final class CarrierTrip extends AggregateRoot
             null,
             null,
             null,
+            [],
+            null,
+            null,
+            null,
         );
         $trip->recordEvent(new CarrierTripScheduled(
             $id->toString(),
@@ -114,6 +125,7 @@ final class CarrierTrip extends AggregateRoot
      * Reconstituye un viaje desde persistencia, sin grabar eventos (ya ocurrieron).
      *
      * @param list<string> $shipmentIds
+     * @param list<string> $deliveredShipmentIds
      */
     public static function reconstitute(
         CarrierTripId $id,
@@ -129,6 +141,10 @@ final class CarrierTrip extends AggregateRoot
         ?DateTimeImmutable $cancelledAt,
         ?string $startedBy,
         ?string $closedBy,
+        array $deliveredShipmentIds = [],
+        ?DateTimeImmutable $arrivedAt = null,
+        ?string $arrivedBy = null,
+        ?string $destinationMunicipality = null,
     ): self {
         return new self(
             $id,
@@ -144,6 +160,10 @@ final class CarrierTrip extends AggregateRoot
             $cancelledAt,
             $startedBy,
             $closedBy,
+            array_values($deliveredShipmentIds),
+            $arrivedAt,
+            $arrivedBy,
+            $destinationMunicipality,
         );
     }
 
@@ -260,6 +280,93 @@ final class CarrierTrip extends AggregateRoot
     }
 
     /**
+     * Registra la entrega de UN envío de la carga por el tercerizado, con foto + hora (POD por envío,
+     * OLA 2.1). NO cierra el viaje entero. Idempotente por envío: si ese envío ya tenía entrega registrada
+     * devuelve false sin cambios ni evento (reintentos offline de la app). Solo se entrega sobre un viaje en
+     * ruta. Valida que el envío pertenezca a la carga del viaje (un envío ajeno es una regla violada).
+     */
+    public function recordShipmentDelivery(
+        string $shipmentId,
+        ?string $evidencePhotoUrl,
+        ?string $evidenceId,
+        DateTimeImmutable $deliveredAt,
+        string $actorId,
+    ): bool {
+        if ($this->status !== CarrierTripStatus::InProgress) {
+            throw CarriersException::because(
+                "Solo se registra la entrega de un envío en un viaje en ruta; está en {$this->status->value}.",
+            );
+        }
+
+        $shipmentId = strtolower(trim($shipmentId));
+        if ($shipmentId === '') {
+            throw CarriersException::because('El envío de la entrega no puede estar vacío.');
+        }
+        if (!in_array($shipmentId, $this->shipmentIds, true)) {
+            throw CarriersException::because("El envío {$shipmentId} no pertenece a este viaje.");
+        }
+        if (in_array($shipmentId, $this->deliveredShipmentIds, true)) {
+            return false;
+        }
+
+        $evidencePhotoUrl = $evidencePhotoUrl !== null && trim($evidencePhotoUrl) !== '' ? trim($evidencePhotoUrl) : null;
+        $evidenceId = $evidenceId !== null && trim($evidenceId) !== '' ? trim($evidenceId) : null;
+
+        $this->deliveredShipmentIds = [...$this->deliveredShipmentIds, $shipmentId];
+        $this->recordEvent(new CarrierShipmentDelivered(
+            $this->id->toString(),
+            $shipmentId,
+            $this->carrierId,
+            $this->id->toString(),
+            $deliveredAt->format(DateTimeInterface::ATOM),
+            $evidencePhotoUrl,
+            $evidenceId,
+            $actorId,
+        ));
+
+        return true;
+    }
+
+    /**
+     * Marca que el viaje tercerizado llegó a la ciudad destino (hito de coordinación, OLA 2.2). Idempotente:
+     * si ya estaba marcado como llegado devuelve false sin cambios ni evento. Solo se marca sobre un viaje en
+     * ruta. No cierra el viaje. Emite el evento con los `shipment_ids` de la carga.
+     */
+    public function markArrived(
+        ?string $destinationMunicipality,
+        DateTimeImmutable $arrivedAt,
+        string $actorId,
+    ): bool {
+        if ($this->arrivedAt !== null) {
+            return false;
+        }
+        if ($this->status !== CarrierTripStatus::InProgress) {
+            throw CarriersException::because(
+                "Solo se marca la llegada de un viaje en ruta; está en {$this->status->value}.",
+            );
+        }
+
+        $destinationMunicipality = $destinationMunicipality !== null && trim($destinationMunicipality) !== ''
+            ? trim($destinationMunicipality)
+            : null;
+
+        $this->arrivedAt = $arrivedAt;
+        $this->arrivedBy = $actorId;
+        $this->destinationMunicipality = $destinationMunicipality;
+        $this->recordEvent(new CarrierTripArrived(
+            $this->id->toString(),
+            $this->carrierId,
+            $this->id->toString(),
+            $destinationMunicipality,
+            $arrivedAt->format(DateTimeInterface::ATOM),
+            $actorId,
+            $this->shipmentIds,
+        ));
+
+        return true;
+    }
+
+    /**
      * Cancela un viaje programado. Idempotente sobre uno ya cancelado; no se cancela uno en ruta o cerrado.
      */
     public function cancel(DateTimeImmutable $now, ?string $reason = null): bool
@@ -349,6 +456,29 @@ final class CarrierTrip extends AggregateRoot
     public function closedBy(): ?string
     {
         return $this->closedBy;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function deliveredShipmentIds(): array
+    {
+        return $this->deliveredShipmentIds;
+    }
+
+    public function arrivedAt(): ?DateTimeImmutable
+    {
+        return $this->arrivedAt;
+    }
+
+    public function arrivedBy(): ?string
+    {
+        return $this->arrivedBy;
+    }
+
+    public function destinationMunicipality(): ?string
+    {
+        return $this->destinationMunicipality;
     }
 
     private function assertScheduled(string $action): void

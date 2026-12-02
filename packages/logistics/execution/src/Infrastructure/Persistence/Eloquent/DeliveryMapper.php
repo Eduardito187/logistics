@@ -10,6 +10,7 @@ use Logistics\Execution\Domain\Model\ScanEvent;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
 use Logistics\Execution\Domain\ValueObject\MissingUnitDeclaration;
 use Logistics\Execution\Domain\ValueObject\MissingUnitReason;
@@ -68,6 +69,19 @@ final class DeliveryMapper
         // dependa de ella (tolerante si la migración aditiva todavía no corrió).
         if ($delivery->failureNote() !== null) {
             $row['failure_note'] = $delivery->failureNote();
+        }
+
+        // Bultos ya entregados (entrega parcial): la columna solo se escribe cuando hay, tolerante si la
+        // migración aditiva todavía no corrió.
+        if ($delivery->deliveredUnitIds() !== []) {
+            $row['delivered_unit_ids'] = $delivery->deliveredUnitIds();
+        }
+
+        // Resolución del fallo: tolerante si la migración todavía no corrió.
+        if ($delivery->failureResolution() !== null) {
+            $row['failure_resolution'] = $delivery->failureResolution()->value;
+            $row['failure_resolved_by'] = $delivery->failureResolvedBy();
+            $row['failure_resolution_target_date'] = $delivery->failureResolutionTargetDate();
         }
 
         // Cierre con faltantes de un traspaso: igual criterio, las columnas solo se escriben cuando ocurrió.
@@ -149,6 +163,16 @@ final class DeliveryMapper
         $failureNote = $record->getAttribute('failure_note');
         $delivery->restoreFailureNote(is_string($failureNote) && $failureNote !== '' ? $failureNote : null);
 
+        // Resolución del fallo (columna ausente si la migración todavía no corrió: queda null).
+        $rawResolution = $record->getAttribute('failure_resolution');
+        $rawResolvedBy = $record->getAttribute('failure_resolved_by');
+        $rawTargetDate = $record->getAttribute('failure_resolution_target_date');
+        $delivery->restoreFailureResolution(
+            is_string($rawResolution) && $rawResolution !== '' ? FailureResolution::tryFromLoose($rawResolution) : null,
+            is_string($rawResolvedBy) && $rawResolvedBy !== '' ? $rawResolvedBy : null,
+            is_string($rawTargetDate) && $rawTargetDate !== '' ? $rawTargetDate : null,
+        );
+
         $droppedAt = $record->getAttribute('store_dropped_at');
         $dropNode = $record->getAttribute('store_drop_node_id');
         $dropPhoto = $record->getAttribute('store_drop_photo_path');
@@ -158,6 +182,15 @@ final class DeliveryMapper
             is_string($dropPhoto) && $dropPhoto !== '' ? $dropPhoto : null,
             self::missingUnits($record->getAttribute('store_drop_missing_units')),
         );
+
+        // Bultos ya entregados (entrega parcial): columna ausente si la migración todavía no corrió.
+        $rawUnits = $record->getAttribute('delivered_unit_ids');
+        if (is_string($rawUnits)) {
+            $rawUnits = json_decode($rawUnits, true);
+        }
+        if (is_array($rawUnits) && $rawUnits !== []) {
+            $delivery->restoreDeliveredUnits(array_values(array_map('strval', $rawUnits)));
+        }
 
         // Cierre con faltantes (columnas ausentes si la migración todavía no corrió: queda en «no»).
         $shortageAt = $record->getAttribute('shortage_closed_at');

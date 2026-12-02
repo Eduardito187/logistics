@@ -59,6 +59,7 @@ final class ReceiveShipmentRequest extends FormRequest
             // valida el caso de uso (422 con el motivo en `detail`).
             'origin_node_id' => ['nullable', 'uuid'],
             'origin_node_code' => ['nullable', 'string', 'max:64'],
+            'customer_id' => ['nullable', 'uuid'],
         ];
     }
 
@@ -117,6 +118,9 @@ final class ReceiveShipmentRequest extends FormRequest
                 : null,
             originNodeCode: isset($data['origin_node_code']) && $data['origin_node_code'] !== ''
                 ? (string) $data['origin_node_code']
+                : null,
+            customerId: isset($data['customer_id']) && $data['customer_id'] !== ''
+                ? (string) $data['customer_id']
                 : null,
         );
     }

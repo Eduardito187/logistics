@@ -45,7 +45,17 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
         'execution.shipment_loaded' => MessageType::Loaded,
         'execution.shipment_delivered' => MessageType::Delivered,
         'execution.delivery_failed' => MessageType::Failed,
+        'shipments.shipment_rescheduled' => MessageType::Rescheduled,
+        'execution.route_stop_skipped' => MessageType::DeliverySkipped,
         'tracking.status_changed' => MessageType::EnRoute,
+        // Tercerización (OLA 2 — 2.2): el viaje del transportista llegó a la ciudad de destino. Es un
+        // hecho a NIVEL VIAJE con varios envíos (shipment_ids[]): se encola un aviso por cada envío.
+        'carriers.carrier_trip_arrived' => MessageType::ArrivedAtCityCoordination,
+        // El transportista entregó un envío de su viaje: reusa el hito de entrega ya existente.
+        'carriers.carrier_shipment_delivered' => MessageType::Delivered,
+        // El cliente retiró con su propio vehículo (OLA 4.2, modalidad customer_pickup_own_vehicle): el
+        // envío se cierra como entregado y se avisa con el mismo hito de entrega.
+        'shipments.shipment_picked_up_by_customer' => MessageType::Delivered,
     ];
 
     public function __construct(
@@ -62,11 +72,22 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
         }
 
         $payload = $message->payload();
-        $shipmentId = $payload['shipment_id'] ?? null;
-        if (!is_string($shipmentId) || $shipmentId === '') {
-            return;
-        }
 
+        // Soporta el hecho a nivel envío (`shipment_id`) y el hecho a nivel viaje con varios envíos
+        // (`shipment_ids[]`, p. ej. `carriers.carrier_trip_arrived`): se encola un aviso por cada envío.
+        foreach ($this->shipmentIds($payload) as $shipmentId) {
+            $this->queueForShipment($shipmentId, $messageType, $payload);
+        }
+    }
+
+    /**
+     * Encola la notificación de un envío, salvo que ya exista (idempotencia ante reentregas del outbox)
+     * o sea un traspaso interno (sin cliente a quien avisar).
+     *
+     * @param array<string, mixed> $payload
+     */
+    private function queueForShipment(string $shipmentId, MessageType $messageType, array $payload): void
+    {
         // Idempotencia: no re-encolar el mismo hito del mismo envío ante reentregas del outbox.
         if ($this->notifications->existsForShipmentAndType($shipmentId, $messageType)) {
             return;
@@ -88,5 +109,40 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
             $phone,
             $telegramChatId,
         ));
+    }
+
+    /**
+     * Lista de envíos del hecho, sin duplicados y en orden. Toma `shipment_id` (envío único) y cada id
+     * válido de `shipment_ids[]` (nivel viaje). Ignora valores vacíos o no-string.
+     *
+     * @param  array<string, mixed> $payload
+     * @return list<string>
+     */
+    private function shipmentIds(array $payload): array
+    {
+        $candidates = [];
+
+        $single = $payload['shipment_id'] ?? null;
+        if (is_string($single)) {
+            $candidates[] = $single;
+        }
+
+        $many = $payload['shipment_ids'] ?? null;
+        if (is_array($many)) {
+            foreach ($many as $id) {
+                if (is_string($id)) {
+                    $candidates[] = $id;
+                }
+            }
+        }
+
+        $ids = [];
+        foreach ($candidates as $id) {
+            if ($id !== '' && !in_array($id, $ids, true)) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
     }
 }

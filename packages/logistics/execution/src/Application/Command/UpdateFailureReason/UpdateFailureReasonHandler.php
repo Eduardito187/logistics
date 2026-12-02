@@ -7,6 +7,7 @@ namespace Logistics\Execution\Application\Command\UpdateFailureReason;
 use Logistics\Execution\Domain\Contract\FailureReasonRepository;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\ValueObject\FailureReasonCode;
+use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
 
@@ -51,6 +52,19 @@ final class UpdateFailureReasonHandler implements CommandHandler
 
         if ($command->sortOrder !== null) {
             $reason->reorder($command->sortOrder);
+        }
+
+        if ($command->allowedResolutions !== null) {
+            $allowed = array_filter(array_map(
+                static fn (string $v): ?FailureResolution => FailureResolution::tryFromLoose($v),
+                $command->allowedResolutions,
+            ));
+
+            $default = $command->defaultResolution !== null
+                ? FailureResolution::tryFromLoose($command->defaultResolution)
+                : null;
+
+            $reason->setResolutions(array_values($allowed), $default);
         }
 
         $this->reasons->save($reason);

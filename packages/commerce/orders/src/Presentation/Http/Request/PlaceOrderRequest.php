@@ -28,6 +28,9 @@ final class PlaceOrderRequest extends FormRequest
     {
         return [
             'customer_id' => ['nullable', 'uuid'],
+            // Referencia externa legible del pedido (el correlativo del servicio: numérico o alfanumérico). Sin
+            // formato impuesto; solo se acota el largo. Si no llega, el pedido se identifica por su id interno.
+            'order_reference' => ['nullable', 'string', 'max:64'],
             'currency' => ['nullable', 'string', 'size:3'],
             'financing' => ['nullable', 'string', 'in:cash,credit_with_initial,credit_without_initial'],
             'ship_to' => ['required', 'array'],
@@ -49,7 +52,7 @@ final class PlaceOrderRequest extends FormRequest
      */
     public function toCommand(): PlaceOrder
     {
-        /** @var array{customer_id?: string|null, currency?: string|null, financing?: string|null, ship_to: array{customer_name: string, address_text: string, reference?: string|null, phone?: string|null, email?: string|null}, lines: list<array{sku: string, product_name: string, unit_price_cents: int|string, quantity: int|string}>} $data */
+        /** @var array{customer_id?: string|null, order_reference?: string|null, currency?: string|null, financing?: string|null, ship_to: array{customer_name: string, address_text: string, reference?: string|null, phone?: string|null, email?: string|null}, lines: list<array{sku: string, product_name: string, unit_price_cents: int|string, quantity: int|string}>} $data */
         $data = $this->validated();
 
         $shipTo = $data['ship_to'];
@@ -86,6 +89,9 @@ final class PlaceOrderRequest extends FormRequest
             financing: isset($data['financing']) && $data['financing'] !== ''
                 ? (string) $data['financing']
                 : 'cash',
+            reference: isset($data['order_reference']) && $data['order_reference'] !== ''
+                ? (string) $data['order_reference']
+                : null,
         );
     }
 }

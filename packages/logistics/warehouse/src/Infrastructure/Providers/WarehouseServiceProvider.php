@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Logistics\Warehouse\Infrastructure\Providers;
+
+use Illuminate\Support\ServiceProvider;
+use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
+use Logistics\Shared\Application\HandlerRegistry;
+use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocation;
+use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocationHandler;
+use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventory;
+use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventoryHandler;
+use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPick;
+use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPickHandler;
+use Logistics\Warehouse\Application\Command\ConfirmWarehouseLiquidation\ConfirmWarehouseLiquidation;
+use Logistics\Warehouse\Application\Command\ConfirmWarehouseLiquidation\ConfirmWarehouseLiquidationHandler;
+use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocation;
+use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocationHandler;
+use Logistics\Warehouse\Application\Command\CreateWarehouseLiquidation\CreateWarehouseLiquidation;
+use Logistics\Warehouse\Application\Command\CreateWarehouseLiquidation\CreateWarehouseLiquidationHandler;
+use Logistics\Warehouse\Application\Command\DeactivateLocation\DeactivateLocation;
+use Logistics\Warehouse\Application\Command\DeactivateLocation\DeactivateLocationHandler;
+use Logistics\Warehouse\Application\Command\LocateProduct\LocateProduct;
+use Logistics\Warehouse\Application\Command\LocateProduct\LocateProductHandler;
+use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReentry;
+use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReentryHandler;
+use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcode;
+use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcodeHandler;
+use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickReservation;
+use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickReservationHandler;
+use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
+use Logistics\Warehouse\Application\Command\ReservePick\ReservePickHandler;
+use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
+use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventoryHandler;
+use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
+use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSkuHandler;
+use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSku;
+use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSkuHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidation;
+use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidationHandler;
+use Logistics\Warehouse\Application\Query\ListLocationsByNode\ListLocationsByNode;
+use Logistics\Warehouse\Application\Query\ListLocationsByNode\ListLocationsByNodeHandler;
+use Logistics\Warehouse\Application\Query\ListWarehouseLiquidations\ListWarehouseLiquidations;
+use Logistics\Warehouse\Application\Query\ListWarehouseLiquidations\ListWarehouseLiquidationsHandler;
+use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcode;
+use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcodeHandler;
+use Logistics\Warehouse\Domain\Contract\LiquidationQueryStore;
+use Logistics\Warehouse\Domain\Contract\LocationStockRepository;
+use Logistics\Warehouse\Domain\Contract\ProductBarcodeRepository;
+use Logistics\Warehouse\Domain\Contract\ValuationFactorCatalog;
+use Logistics\Warehouse\Domain\Contract\ValuedReentryRepository;
+use Logistics\Warehouse\Domain\Contract\WarehouseLiquidationRepository;
+use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
+use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentLiquidationQueryStore;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentWarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentLocationStockRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentProductBarcodeRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentValuedReentryRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLiquidationRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLocationRepository;
+use Logistics\Warehouse\Infrastructure\Settings\SettingsValuationFactorCatalog;
+use Logistics\Warehouse\Presentation\Filament\Configuration\ValuationFactorsSection;
+
+/**
+ * Registro del bounded context Warehouse (WMS propio: maestro de ubicaciones e inventario por ubicación).
+ *
+ * Se registra explícitamente en bootstrap/providers.php (el package está en dont-discover) para que el
+ * orden de registro lo controle siempre el proyecto.
+ */
+final class WarehouseServiceProvider extends ServiceProvider
+{
+    /**
+     * Pares mensaje → handler que este contexto aporta al bus CQRS compartido.
+     *
+     * @var array<class-string, class-string>
+     */
+    private const HANDLERS = [
+        CreateLocation::class => CreateLocationHandler::class,
+        ActivateLocation::class => ActivateLocationHandler::class,
+        DeactivateLocation::class => DeactivateLocationHandler::class,
+        LocateProduct::class => LocateProductHandler::class,
+        AdjustLocationInventory::class => AdjustLocationInventoryHandler::class,
+        RegisterProductBarcode::class => RegisterProductBarcodeHandler::class,
+        ReservePick::class => ReservePickHandler::class,
+        ConfirmPick::class => ConfirmPickHandler::class,
+        ReleasePickReservation::class => ReleasePickReservationHandler::class,
+        // Valorización fraccional y liquidación de bodega (OLA 5.2).
+        RecordValuedReentry::class => RecordValuedReentryHandler::class,
+        CreateWarehouseLiquidation::class => CreateWarehouseLiquidationHandler::class,
+        ConfirmWarehouseLiquidation::class => ConfirmWarehouseLiquidationHandler::class,
+        ListLocationsByNode::class => ListLocationsByNodeHandler::class,
+        GetLocationsForSku::class => GetLocationsForSkuHandler::class,
+        GetLocationInventory::class => GetLocationInventoryHandler::class,
+        GetPickPlanForSku::class => GetPickPlanForSkuHandler::class,
+        ResolveBarcode::class => ResolveBarcodeHandler::class,
+        ListWarehouseLiquidations::class => ListWarehouseLiquidationsHandler::class,
+        GetWarehouseLiquidation::class => GetWarehouseLiquidationHandler::class,
+    ];
+
+    public function register(): void
+    {
+        $this->app->bind(WarehouseLocationRepository::class, EloquentWarehouseLocationRepository::class);
+        $this->app->bind(LocationStockRepository::class, EloquentLocationStockRepository::class);
+        $this->app->bind(ProductBarcodeRepository::class, EloquentProductBarcodeRepository::class);
+        $this->app->bind(WarehouseQueryStore::class, EloquentWarehouseQueryStore::class);
+
+        // Valorización fraccional y liquidación de bodega (OLA 5.2): persistencia, lectura y catálogo
+        // configurable de factores (leído de la configuración versionada de logistics/settings).
+        $this->app->bind(ValuedReentryRepository::class, EloquentValuedReentryRepository::class);
+        $this->app->bind(WarehouseLiquidationRepository::class, EloquentWarehouseLiquidationRepository::class);
+        $this->app->bind(LiquidationQueryStore::class, EloquentLiquidationQueryStore::class);
+        $this->app->bind(ValuationFactorCatalog::class, SettingsValuationFactorCatalog::class);
+    }
+
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations');
+
+        // Vistas del contexto (el detalle de reingresos de una liquidación vive en resources/views).
+        $this->loadViewsFrom(__DIR__.'/../../../resources/views', 'logistics-warehouse');
+
+        $registry = $this->app->make(HandlerRegistry::class);
+        foreach (self::HANDLERS as $message => $handler) {
+            $registry->register($message, $handler);
+        }
+
+        // Sección de la pantalla «Configuration» (estilo Magento) que aporta Warehouse: el catálogo
+        // configurable de factores de valorización. Se registra en el registro de settings sin que settings
+        // conozca esta clave (cada contexto declara las suyas).
+        $this->app->make(ConfigurationRegistry::class)->register(ValuationFactorsSection::class);
+    }
+}
