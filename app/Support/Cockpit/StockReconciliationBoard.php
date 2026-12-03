@@ -122,8 +122,8 @@ final readonly class StockReconciliationBoard
      * Indexa la lista de ReadModels (objetos con `toArray()` o arrays) por SKU, tomando la columna de
      * cantidad indicada. Ignora filas sin SKU.
      *
-     * @param  mixed  $result   lo que devolvió el QueryBus (se espera una lista)
-     * @param  string $quantity clave de la cantidad a extraer (on_hand | physical_qty)
+     * @param  mixed              $result   lo que devolvió el QueryBus (se espera una lista)
+     * @param  string             $quantity clave de la cantidad a extraer (on_hand | physical_qty)
      * @return array<string, int>
      */
     private function index(mixed $result, string $quantity): array

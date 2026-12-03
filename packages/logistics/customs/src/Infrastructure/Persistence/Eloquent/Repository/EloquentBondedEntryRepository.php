@@ -95,7 +95,7 @@ final readonly class EloquentBondedEntryRepository implements BondedEntryReposit
     }
 
     /**
-     * @param Collection<int, BondedEntryRecord> $records
+     * @param  Collection<int, BondedEntryRecord> $records
      * @return list<BondedEntry>
      */
     private function mapMany(Collection $records): array

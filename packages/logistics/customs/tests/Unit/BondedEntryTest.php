@@ -14,7 +14,7 @@ use Logistics\Customs\Domain\ValueObject\BondedLine;
 use Logistics\Customs\Domain\ValueObject\CustomsDocument;
 use Logistics\Customs\Domain\ValueObject\CustomsDocumentType;
 
-function customsEntry(array $lines = null, array $documents = []): BondedEntry
+function customsEntry(?array $lines = null, array $documents = []): BondedEntry
 {
     return BondedEntry::register(
         BondedEntryId::generate(),

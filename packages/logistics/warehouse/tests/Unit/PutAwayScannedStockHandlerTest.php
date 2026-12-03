@@ -13,6 +13,8 @@ use Logistics\Warehouse\Domain\ValueObject\LocationStockId;
 use Logistics\Warehouse\Domain\ValueObject\StockMovement;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
 
+const PUTAWAYTEST_BARCODE = '7501234567890';
+
 // warehouseHandlerClock() y warehouseHandlerOutbox() viven en CreateLocationHandlerTest (mismo proceso Pest).
 
 const PUT_AWAY_LOC = '0190a0b0-0000-7000-8000-0000000000e1';
@@ -131,7 +133,7 @@ it('ubica por primera vez cuando el SKU no estaba en la ubicación (locate)', fu
         warehouseHandlerClock(),
     );
 
-    $handler->handle(new PutAwayScannedStock('7501234567890', PUT_AWAY_NODE, PUT_AWAY_LOC, 5));
+    $handler->handle(new PutAwayScannedStock(PUTAWAYTEST_BARCODE, PUT_AWAY_NODE, PUT_AWAY_LOC, 5));
 
     expect($stockRepo->saves)->toBe(1)
         ->and($stockRepo->movements)->toHaveCount(1)
@@ -151,7 +153,7 @@ it('ajusta en positivo cuando el SKU ya estaba ubicado (adjust)', function (): v
         warehouseHandlerClock(),
     );
 
-    $handler->handle(new PutAwayScannedStock('7501234567890', PUT_AWAY_NODE, PUT_AWAY_LOC, 5));
+    $handler->handle(new PutAwayScannedStock(PUTAWAYTEST_BARCODE, PUT_AWAY_NODE, PUT_AWAY_LOC, 5));
 
     expect($stockRepo->saves)->toBe(1)
         ->and($stockRepo->movements)->toHaveCount(1)
@@ -169,7 +171,7 @@ it('respeta un motivo explícito en el ledger', function (): void {
         warehouseHandlerClock(),
     );
 
-    $handler->handle(new PutAwayScannedStock('7501234567890', PUT_AWAY_NODE, PUT_AWAY_LOC, 3, 'receiving GR-42'));
+    $handler->handle(new PutAwayScannedStock(PUTAWAYTEST_BARCODE, PUT_AWAY_NODE, PUT_AWAY_LOC, 3, 'receiving GR-42'));
 
     expect($stockRepo->movements[0]->reason)->toBe('receiving GR-42');
 });
@@ -194,6 +196,6 @@ it('rechaza una cantidad no positiva', function (): void {
         warehouseHandlerClock(),
     );
 
-    expect(fn () => $handler->handle(new PutAwayScannedStock('7501234567890', PUT_AWAY_NODE, PUT_AWAY_LOC, 0)))
+    expect(fn () => $handler->handle(new PutAwayScannedStock(PUTAWAYTEST_BARCODE, PUT_AWAY_NODE, PUT_AWAY_LOC, 0)))
         ->toThrow(WarehouseException::class);
 });

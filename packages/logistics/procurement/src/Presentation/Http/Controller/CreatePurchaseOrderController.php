@@ -38,7 +38,7 @@ final class CreatePurchaseOrderController extends ApiController
     }
 
     /**
-     * @param array<int|string, mixed> $raw
+     * @param  array<int|string, mixed>                                      $raw
      * @return list<array{sku: string, quantity: int, unit_cost_cents: int}>
      */
     private function normalizeLines(array $raw): array

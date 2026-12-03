@@ -14,6 +14,8 @@ use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
+const FEFOTEST_DATE = '2026-12-01T10:00:00+00:00';
+
 /**
  * FEFO (orden de picking por vencimiento) y velocity/ABC (lectura derivada del ledger) contra logistics_test.
  * Skip sin PostgreSQL (el orden "NULLS LAST" y la agregación corren en Postgres).
@@ -43,9 +45,9 @@ function fefoReceive(CommandBus $bus, string $warehouse, string $sku, int $qty, 
 
 it('ordena los lotes de picking por FEFO (vence primero), con los sin vencimiento al final', function (): void {
     // Mismo received_at para que decida el vencimiento: B vence antes que A; C no vence (va al final).
-    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 10, '2027-03-01T00:00:00+00:00', '2026-12-01T10:00:00+00:00');
-    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 5, '2027-01-01T00:00:00+00:00', '2026-12-01T10:00:00+00:00');
-    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 7, null, '2026-12-01T10:00:00+00:00');
+    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 10, '2027-03-01T00:00:00+00:00', FEFOTEST_DATE);
+    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 5, '2027-01-01T00:00:00+00:00', FEFOTEST_DATE);
+    fefoReceive($this->commands, $this->warehouse, 'FEFO-1', 7, null, FEFOTEST_DATE);
 
     /** @var list<LotView> $lots */
     $lots = $this->queries->ask(new GetLotsForPicking(warehouseId: $this->warehouse, sku: 'FEFO-1'));
@@ -70,7 +72,7 @@ it('ordena los lotes de picking por FIFO (entra primero) cuando se pide esa estr
 });
 
 it('excluye del picking los lotes sin disponible', function (): void {
-    fefoReceive($this->commands, $this->warehouse, 'FEFO-2', 6, '2027-02-01T00:00:00+00:00', '2026-12-01T10:00:00+00:00');
+    fefoReceive($this->commands, $this->warehouse, 'FEFO-2', 6, '2027-02-01T00:00:00+00:00', FEFOTEST_DATE);
     /** @var InventoryLotRecord $lot */
     $lot = InventoryLotRecord::query()->where('warehouse_id', $this->warehouse)->where('sku', 'FEFO-2')->firstOrFail();
     $this->commands->dispatch(new ReserveStock(lotId: (string) $lot->getKey(), quantity: 6));

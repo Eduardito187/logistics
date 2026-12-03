@@ -10,11 +10,13 @@ use Logistics\Warehouse\Application\ReadModel\CycleCountView;
 use Logistics\Warehouse\Application\ReadModel\PhysicalOnHandView;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
 
+const PHYSREADTEST_ID = '0190a0b0-0000-7000-8000-0000000000aa';
+
 /**
  * Lado de lectura falso con filas predefinidas para aseverar el SHAPE de los ReadModels (CONTRATO con el
  * coordinador), sin tocar la base.
  *
- * @param list<array{sku: string, physical_qty: int, reserved: int}>                                                                                                           $onHand
+ * @param list<array{sku: string, physical_qty: int, reserved: int}>                                                                                                                                  $onHand
  * @param list<array{id: string, node_id: string, location_id: string, code: ?string, sku: string, system_quantity: int, counted_quantity: int, delta: int, counted_by: ?string, counted_at: string}> $counts
  */
 function readFakeStore(array $onHand = [], array $counts = []): WarehouseQueryStore
@@ -22,7 +24,7 @@ function readFakeStore(array $onHand = [], array $counts = []): WarehouseQuerySt
     return new class($onHand, $counts) implements WarehouseQueryStore
     {
         /**
-         * @param list<array{sku: string, physical_qty: int, reserved: int}>                                                                                                           $onHand
+         * @param list<array{sku: string, physical_qty: int, reserved: int}>                                                                                                                                  $onHand
          * @param list<array{id: string, node_id: string, location_id: string, code: ?string, sku: string, system_quantity: int, counted_quantity: int, delta: int, counted_by: ?string, counted_at: string}> $counts
          */
         public function __construct(private array $onHand, private array $counts) {}
@@ -71,7 +73,7 @@ it('ListPhysicalOnHandByNode mapea a PhysicalOnHandView con el disponible deriva
     ]);
 
     /** @var list<PhysicalOnHandView> $views */
-    $views = (new ListPhysicalOnHandByNodeHandler($store))->handle(new ListPhysicalOnHandByNode('0190a0b0-0000-7000-8000-0000000000aa'));
+    $views = (new ListPhysicalOnHandByNodeHandler($store))->handle(new ListPhysicalOnHandByNode(PHYSREADTEST_ID));
 
     expect($views)->toHaveCount(2)
         ->and($views[0])->toBeInstanceOf(PhysicalOnHandView::class)
@@ -88,7 +90,7 @@ it('ListCycleCounts mapea a CycleCountView con el código de la ubicación', fun
     $store = readFakeStore(counts: [
         [
             'id' => '0190a0b0-0000-7000-8000-0000000000c1',
-            'node_id' => '0190a0b0-0000-7000-8000-0000000000aa',
+            'node_id' => PHYSREADTEST_ID,
             'location_id' => '0190a0b0-0000-7000-8000-0000000000e1',
             'code' => 'A-01-03-B',
             'sku' => 'SKU-1',
@@ -101,7 +103,7 @@ it('ListCycleCounts mapea a CycleCountView con el código de la ubicación', fun
     ]);
 
     /** @var list<CycleCountView> $views */
-    $views = (new ListCycleCountsHandler($store))->handle(new ListCycleCounts(nodeId: '0190a0b0-0000-7000-8000-0000000000aa'));
+    $views = (new ListCycleCountsHandler($store))->handle(new ListCycleCounts(nodeId: PHYSREADTEST_ID));
 
     expect($views)->toHaveCount(1)
         ->and($views[0]->locationCode)->toBe('A-01-03-B')
@@ -112,7 +114,7 @@ it('ListCycleCounts mapea a CycleCountView con el código de la ubicación', fun
 it('CycleCountView tolera un código de ubicación nulo', function (): void {
     $view = CycleCountView::fromRow([
         'id' => '0190a0b0-0000-7000-8000-0000000000c2',
-        'node_id' => '0190a0b0-0000-7000-8000-0000000000aa',
+        'node_id' => PHYSREADTEST_ID,
         'location_id' => '0190a0b0-0000-7000-8000-0000000000e2',
         'code' => null,
         'sku' => 'SKU-7',

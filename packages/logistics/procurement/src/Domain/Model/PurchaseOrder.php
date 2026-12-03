@@ -260,7 +260,7 @@ final class PurchaseOrder extends AggregateRoot
     }
 
     /**
-     * @param list<PoLine> $lines
+     * @param  list<PoLine> $lines
      * @return list<PoLine>
      */
     private static function normalizeLines(array $lines): array

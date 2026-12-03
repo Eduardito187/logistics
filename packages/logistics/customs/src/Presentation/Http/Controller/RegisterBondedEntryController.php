@@ -44,7 +44,7 @@ final class RegisterBondedEntryController extends ApiController
     }
 
     /**
-     * @param array<int|string, mixed> $raw
+     * @param  array<int|string, mixed>                                      $raw
      * @return list<array{sku: string, quantity: int, unit_cost_cents: int}>
      */
     private function normalizeLines(array $raw): array
@@ -65,7 +65,7 @@ final class RegisterBondedEntryController extends ApiController
     }
 
     /**
-     * @param array<int|string, mixed> $raw
+     * @param  array<int|string, mixed>                                         $raw
      * @return list<array{type: string, reference: string, issued_at: ?string}>
      */
     private function normalizeDocuments(array $raw): array

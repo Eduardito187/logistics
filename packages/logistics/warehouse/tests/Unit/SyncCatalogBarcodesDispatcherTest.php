@@ -11,6 +11,8 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
 use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcode;
 use Logistics\Warehouse\Infrastructure\Dispatch\SyncCatalogBarcodesDispatcher;
 
+const SYNCBARCODETEST_GTIN = '7891234567890';
+
 /**
  * Adaptador de outbox catalog.product_barcodes_changed → RegisterProductBarcode. Por cada GTIN del producto
  * despacha un comando (barcode = gtin, sku = sku concreto; cae a canonical_sku si falta). PHP puro: un
@@ -70,7 +72,7 @@ it('despacha un RegisterProductBarcode por cada entrada con el gtin y el sku cor
     $dispatcher->dispatch(warehouseCatalogOutboxMessage('catalog.product_barcodes_changed', [
         'canonical_sku' => 'DIS-WASH-900',
         'barcodes' => [
-            ['gtin' => '7891234567890', 'pack_level' => 'each', 'sku' => 'DIS-WASH-900'],
+            ['gtin' => SYNCBARCODETEST_GTIN, 'pack_level' => 'each', 'sku' => 'DIS-WASH-900'],
             ['gtin' => '7891234567891', 'pack_level' => 'case', 'sku' => 'DIS-WASH-900-CASE'],
         ],
     ]));
@@ -79,7 +81,7 @@ it('despacha un RegisterProductBarcode por cada entrada con el gtin y el sku cor
 
     $first = $bus->commands[0];
     assert($first instanceof RegisterProductBarcode);
-    expect($first->barcode)->toBe('7891234567890')
+    expect($first->barcode)->toBe(SYNCBARCODETEST_GTIN)
         ->and($first->sku)->toBe('DIS-WASH-900')
         ->and($first->nodeId)->toBeNull();
 
@@ -117,14 +119,14 @@ it('usa el canonical_sku como respaldo cuando la entrada no trae sku', function 
     $dispatcher->dispatch(warehouseCatalogOutboxMessage('catalog.product_barcodes_changed', [
         'canonical_sku' => 'DIS-WASH-900',
         'barcodes' => [
-            ['gtin' => '7891234567890', 'pack_level' => 'each'],
+            ['gtin' => SYNCBARCODETEST_GTIN, 'pack_level' => 'each'],
         ],
     ]));
 
     expect($bus->commands)->toHaveCount(1);
     $command = $bus->commands[0];
     assert($command instanceof RegisterProductBarcode);
-    expect($command->barcode)->toBe('7891234567890')
+    expect($command->barcode)->toBe(SYNCBARCODETEST_GTIN)
         ->and($command->sku)->toBe('DIS-WASH-900');
 });
 
@@ -134,7 +136,7 @@ it('no hace nada cuando el evento no es catalog.product_barcodes_changed', funct
 
     $dispatcher->dispatch(warehouseCatalogOutboxMessage('otro.evento', [
         'canonical_sku' => 'DIS-WASH-900',
-        'barcodes' => [['gtin' => '7891234567890', 'sku' => 'DIS-WASH-900']],
+        'barcodes' => [['gtin' => SYNCBARCODETEST_GTIN, 'sku' => 'DIS-WASH-900']],
     ]));
 
     expect($bus->commands)->toBe([]);

@@ -7,6 +7,9 @@ use Commerce\Catalog\Infrastructure\Persistence\Eloquent\Model\ProductRecord;
 use Illuminate\Support\Facades\DB;
 use Logistics\Shared\Application\Command\CommandBus;
 
+const SOURCINGEP_URL = '/api/v1/integrations/catalog/products/HEL-SRC/barcodes';
+const SOURCINGEP_GTIN = '96385074';
+
 /**
  * Endpoints de sourcing del catálogo (OLA I, F4.1/F4.2/F3) contra PostgreSQL real (logistics_test): los
  * tres PUT de integraciones por SKU (barcodes, supplier, priority).
@@ -27,12 +30,12 @@ it('PUT barcodes guarda el juego por SKU, devuelve la lista y es idempotente', f
 
     $this->putJson('/api/v1/integrations/catalog/products/TV-SRC/barcodes', [
         'barcodes' => [
-            ['gtin' => '96385074', 'pack_level' => 'each'],
+            ['gtin' => SOURCINGEP_GTIN, 'pack_level' => 'each'],
             ['gtin' => '4006381333931', 'pack_level' => 'case', 'sku' => 'TV-SRC-BOX'],
         ],
     ])->assertOk()
         ->assertJsonPath('data.canonical_sku', 'TV-SRC')
-        ->assertJsonPath('data.barcodes.0.gtin', '96385074')
+        ->assertJsonPath('data.barcodes.0.gtin', SOURCINGEP_GTIN)
         ->assertJsonPath('data.barcodes.1.sku', 'TV-SRC-BOX');
 
     $record = ProductRecord::query()->where('canonical_sku', 'TV-SRC')->firstOrFail();
@@ -41,7 +44,7 @@ it('PUT barcodes guarda el juego por SKU, devuelve la lista y es idempotente', f
     // Reenviar el mismo juego no graba un segundo evento.
     $this->putJson('/api/v1/integrations/catalog/products/TV-SRC/barcodes', [
         'barcodes' => [
-            ['gtin' => '96385074', 'pack_level' => 'each'],
+            ['gtin' => SOURCINGEP_GTIN, 'pack_level' => 'each'],
             ['gtin' => '4006381333931', 'pack_level' => 'case', 'sku' => 'TV-SRC-BOX'],
         ],
     ])->assertOk();
@@ -56,18 +59,18 @@ it('PUT barcodes guarda el juego por SKU, devuelve la lista y es idempotente', f
 it('PUT barcodes rechaza con 422 un GTIN no numérico o un dígito verificador inválido', function (): void {
     $this->commands->dispatch(new DraftProduct('Heladera', 'hel-src'));
 
-    $this->putJson('/api/v1/integrations/catalog/products/HEL-SRC/barcodes', [
+    $this->putJson(SOURCINGEP_URL, [
         'barcodes' => [['gtin' => 'abc', 'pack_level' => 'each']],
     ])->assertStatus(422);
 
     // Forma válida pero dígito verificador incorrecto: lo rechaza el dominio (Gtin::of) → 422.
-    $this->putJson('/api/v1/integrations/catalog/products/HEL-SRC/barcodes', [
+    $this->putJson(SOURCINGEP_URL, [
         'barcodes' => [['gtin' => '4006381333930', 'pack_level' => 'each']],
     ])->assertStatus(422);
 
     // pack_level fuera del enum (each|inner|case): lo rechaza la validación → 422.
-    $this->putJson('/api/v1/integrations/catalog/products/HEL-SRC/barcodes', [
-        'barcodes' => [['gtin' => '96385074', 'pack_level' => 'pallet']],
+    $this->putJson(SOURCINGEP_URL, [
+        'barcodes' => [['gtin' => SOURCINGEP_GTIN, 'pack_level' => 'pallet']],
     ])->assertStatus(422);
 });
 
@@ -75,7 +78,7 @@ it('PUT barcodes con lista vacía borra los códigos', function (): void {
     $this->commands->dispatch(new DraftProduct('Microondas', 'mic-src'));
 
     $this->putJson('/api/v1/integrations/catalog/products/MIC-SRC/barcodes', [
-        'barcodes' => [['gtin' => '96385074', 'pack_level' => 'each']],
+        'barcodes' => [['gtin' => SOURCINGEP_GTIN, 'pack_level' => 'each']],
     ])->assertOk();
 
     $this->putJson('/api/v1/integrations/catalog/products/MIC-SRC/barcodes', [
@@ -111,7 +114,7 @@ it('PUT priority fija la prioridad y rechaza un valor inválido', function (): v
 
 it('los PUT de sourcing devuelven 404 si el SKU no existe', function (): void {
     $this->putJson('/api/v1/integrations/catalog/products/NO-EXISTE/barcodes', [
-        'barcodes' => [['gtin' => '96385074', 'pack_level' => 'each']],
+        'barcodes' => [['gtin' => SOURCINGEP_GTIN, 'pack_level' => 'each']],
     ])->assertNotFound()
         ->assertJsonPath('error.code', 'not_found');
 

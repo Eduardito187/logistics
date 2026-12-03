@@ -15,13 +15,13 @@ use Logistics\Procurement\Database\Factories\PurchaseOrderFactory;
  * La PK es un UUID en texto (lo genera el dominio). Las líneas se guardan como JSONB en la misma fila
  * (son value objects del agregado, no entidades consultables aparte).
  *
- * @property string                                                                                     $id
- * @property string                                                                                     $number
- * @property string                                                                                     $supplier_id
- * @property string                                                                                     $currency
- * @property string                                                                                     $incoterm
- * @property string                                                                                     $status
- * @property list<array{sku: string, quantity: int, unit_cost_cents: int, received_quantity: int}>      $lines
+ * @property string                                                                                $id
+ * @property string                                                                                $number
+ * @property string                                                                                $supplier_id
+ * @property string                                                                                $currency
+ * @property string                                                                                $incoterm
+ * @property string                                                                                $status
+ * @property list<array{sku: string, quantity: int, unit_cost_cents: int, received_quantity: int}> $lines
  */
 final class PurchaseOrderRecord extends Model
 {

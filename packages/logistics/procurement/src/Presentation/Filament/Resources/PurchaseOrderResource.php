@@ -440,7 +440,7 @@ final class PurchaseOrderResource extends Resource
     }
 
     /**
-     * @param array<int|string, mixed> $raw
+     * @param  array<int|string, mixed>                                      $raw
      * @return list<array{sku: string, quantity: int, unit_cost_cents: int}>
      */
     private static function normalizeFormLines(array $raw): array

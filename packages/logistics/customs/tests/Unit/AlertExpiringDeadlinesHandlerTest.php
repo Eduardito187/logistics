@@ -15,6 +15,8 @@ use Logistics\Outbox\Domain\Contract\OutboxStore;
 use Logistics\Outbox\Domain\OutboxMessage;
 use Logistics\Shared\Domain\Clock\Clock;
 
+const ALERTDEADLINESTEST_DATE = '2026-12-01';
+
 // --- Fakes en memoria (PHP puro, sin Laravel) -------------------------------------------------
 
 function customsBondedEntry(string $deadline, ?string $dui = null): BondedEntry
@@ -56,7 +58,10 @@ function customsInBondRepo(array $entries): BondedEntryRepository
             return 'BOND-000000';
         }
 
-        public function save(BondedEntry $entry): void {}
+        public function save(BondedEntry $entry): void
+        {
+            // Fake de test: el barrido no persiste entradas, solo las lee; no se guarda nada.
+        }
 
         public function findById(BondedEntryId $id): ?BondedEntry
         {
@@ -97,7 +102,10 @@ function customsCollectingStore(): OutboxStore
             return [];
         }
 
-        public function save(OutboxMessage $message): void {}
+        public function save(OutboxMessage $message): void
+        {
+            // Fake de test: el store colecciona en `append()`; `save()` no se ejercita en este barrido.
+        }
     };
 }
 
@@ -114,7 +122,7 @@ function customsFixedClock(string $date): Clock
     };
 }
 
-function customsAlertHandler(array $entries, OutboxStore $store, string $today = '2026-12-01'): AlertExpiringDeadlinesHandler
+function customsAlertHandler(array $entries, OutboxStore $store, string $today = ALERTDEADLINESTEST_DATE): AlertExpiringDeadlinesHandler
 {
     $clock = customsFixedClock($today);
 
@@ -136,7 +144,7 @@ it('emite la alerta con las entradas dentro de la ventana y clasifica vencidas /
             customsBondedEntry('2027-06-01'),          // fuera de la ventana
         ],
         $store,
-        '2026-12-01',
+        ALERTDEADLINESTEST_DATE,
     );
 
     $handler->handle(new AlertExpiringDeadlines(days: 15));
@@ -160,7 +168,7 @@ it('emite la alerta con las entradas dentro de la ventana y clasifica vencidas /
 
 it('no emite nada si no hay entradas dentro de la ventana (no ensucia el outbox)', function (): void {
     $store = customsCollectingStore();
-    $handler = customsAlertHandler([customsBondedEntry('2027-06-01')], $store, '2026-12-01');
+    $handler = customsAlertHandler([customsBondedEntry('2027-06-01')], $store, ALERTDEADLINESTEST_DATE);
 
     $handler->handle(new AlertExpiringDeadlines(days: 15));
 
@@ -172,7 +180,7 @@ it('no emite nada si no hay entradas dentro de la ventana (no ensucia el outbox)
 it('usa el umbral por defecto del handler cuando no se fuerza', function (): void {
     $store = customsCollectingStore();
     // Plazo a 10 días: dentro del default de 15.
-    $handler = customsAlertHandler([customsBondedEntry('2026-12-11')], $store, '2026-12-01');
+    $handler = customsAlertHandler([customsBondedEntry('2026-12-11')], $store, ALERTDEADLINESTEST_DATE);
 
     $handler->handle(new AlertExpiringDeadlines);
 

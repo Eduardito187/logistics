@@ -51,7 +51,7 @@ final readonly class GetSkuVelocityHandler implements QueryHandler
             throw InventoryException::because('El rango de fechas es inválido: "from" es posterior a "to".');
         }
 
-        // Rango inclusivo por día: un `to` como fecha (medianoche) debe cubrir todo ese día, para no dejar
+        // Rango inclusivo por día: un `to` como fecha (medianoche) debe cubrir el día entero, para no dejar
         // fuera las salidas de la fecha final. Se normaliza al inicio y al fin del día de cada extremo.
         $from = $fromRaw->setTime(0, 0, 0);
         $to = $toRaw->setTime(23, 59, 59);

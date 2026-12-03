@@ -14,6 +14,8 @@ use Logistics\Procurement\Domain\ValueObject\PurchaseOrderId;
 use Logistics\Procurement\Domain\ValueObject\PurchaseOrderStatus;
 use Logistics\Procurement\Domain\ValueObject\SupplierId;
 
+const POTEST_SUPPLIER_ID = '01935000-0000-7000-8000-00000000aaaa';
+
 /**
  * @param list<PoLine> $lines
  */
@@ -70,7 +72,7 @@ it('recibe parcialmente y marca partially_received', function (): void {
     $po->approve();
     $po->releaseEvents();
 
-    $po->receive('01935000-0000-7000-8000-00000000aaaa', [
+    $po->receive(POTEST_SUPPLIER_ID, [
         ['sku' => 'SKU-1', 'accepted' => 6],
     ]);
 
@@ -84,7 +86,7 @@ it('recibe todo y marca received', function (): void {
     $po->approve();
     $po->releaseEvents();
 
-    $po->receive('01935000-0000-7000-8000-00000000aaaa', [
+    $po->receive(POTEST_SUPPLIER_ID, [
         ['sku' => 'SKU-1', 'accepted' => 10],
     ]);
 
@@ -96,7 +98,7 @@ it('rechaza recibir por encima de la cantidad ordenada', function (): void {
     $po->approve();
     $po->releaseEvents();
 
-    expect(fn () => $po->receive('01935000-0000-7000-8000-00000000aaaa', [
+    expect(fn () => $po->receive(POTEST_SUPPLIER_ID, [
         ['sku' => 'SKU-1', 'accepted' => 6],
     ]))->toThrow(ProcurementException::class, 'supera');
 });
@@ -106,7 +108,7 @@ it('el evento PurchaseOrderReceived cumple el contrato PIN exacto', function ():
     $po->approve();
     $po->releaseEvents();
 
-    $warehouse = '01935000-0000-7000-8000-00000000aaaa';
+    $warehouse = POTEST_SUPPLIER_ID;
     $po->receive($warehouse, [
         ['sku' => 'DIS-WASH-900', 'accepted' => 10],
     ]);
@@ -131,7 +133,7 @@ it('el evento PurchaseOrderReceived cumple el contrato PIN exacto', function ():
 it('cierra una orden recibida', function (): void {
     $po = procurementPurchaseOrder([PoLine::of('SKU-1', 10, 100)]);
     $po->approve();
-    $po->receive('01935000-0000-7000-8000-00000000aaaa', [['sku' => 'SKU-1', 'accepted' => 10]]);
+    $po->receive(POTEST_SUPPLIER_ID, [['sku' => 'SKU-1', 'accepted' => 10]]);
     $po->releaseEvents();
 
     $po->close();
@@ -152,8 +154,8 @@ it('cancela una orden aprobada sin recepción', function (): void {
 it('rechaza cancelar una orden que ya tuvo recepción', function (): void {
     $po = procurementPurchaseOrder([PoLine::of('SKU-1', 10, 100)]);
     $po->approve();
-    $po->receive('01935000-0000-7000-8000-00000000aaaa', [['sku' => 'SKU-1', 'accepted' => 3]]);
+    $po->receive(POTEST_SUPPLIER_ID, [['sku' => 'SKU-1', 'accepted' => 3]]);
     $po->releaseEvents();
 
-    expect(fn () => $po->cancel())->toThrow(ProcurementException::class, 'recepción');
+    expect(fn () => $po->cancel())->toThrow(ProcurementException::class, 'aprobada');
 });

@@ -7,6 +7,8 @@ use Logistics\Outbox\Domain\OutboxMessage;
 use Logistics\Shared\Domain\Event\BaseDomainEvent;
 use Psr\Log\AbstractLogger;
 
+const CUSTOMSNOTIFTEST_DATE = '2026-12-03';
+
 /**
  * Logger en memoria que solo captura lo registrado (PHP puro, sin Laravel).
  */
@@ -39,7 +41,7 @@ function customsAlertMessage(): OutboxMessage
         public function payload(): array
         {
             return [
-                'reference_date' => '2026-12-03',
+                'reference_date' => CUSTOMSNOTIFTEST_DATE,
                 'threshold_days' => 15,
                 'expired_count' => 1,
                 'expiring_count' => 2,
@@ -51,7 +53,7 @@ function customsAlertMessage(): OutboxMessage
         }
     };
 
-    return OutboxMessage::fromDomainEvent($event, 'customs.deadline_expiry', new DateTimeImmutable('2026-12-03'));
+    return OutboxMessage::fromDomainEvent($event, 'customs.deadline_expiry', new DateTimeImmutable(CUSTOMSNOTIFTEST_DATE));
 }
 
 it('ignora eventos que no son la alerta de vencimientos de aduana', function (): void {
@@ -71,7 +73,7 @@ it('ignora eventos que no son la alerta de vencimientos de aduana', function ():
     $logger = customsCapturingLogger();
     $dispatcher = new CustomsDeadlineExpiryNotificationDispatcher($logger, null, 'from@dismac.test', 'Dismac');
 
-    $dispatcher->dispatch(OutboxMessage::fromDomainEvent($other, 'shipments.shipment', new DateTimeImmutable('2026-12-03')));
+    $dispatcher->dispatch(OutboxMessage::fromDomainEvent($other, 'shipments.shipment', new DateTimeImmutable(CUSTOMSNOTIFTEST_DATE)));
 
     expect($logger->records)->toHaveCount(0);
 });
@@ -89,5 +91,5 @@ it('registra la alerta en el log y no envía correo si no hay email de superviso
         ->and($logger->records[0]['context']['total'])->toBe(3)
         ->and($logger->records[0]['context']['expired'])->toBe(1)
         ->and($logger->records[0]['context']['expiring'])->toBe(2)
-        ->and($logger->records[0]['context']['reference_date'])->toBe('2026-12-03');
+        ->and($logger->records[0]['context']['reference_date'])->toBe(CUSTOMSNOTIFTEST_DATE);
 });

@@ -21,7 +21,6 @@ final class EditSupplier extends EditRecord
     protected static string $resource = SupplierResource::class;
 
     /**
-     * @param Model                $record
      * @param array<string, mixed> $data
      */
     protected function handleRecordUpdate(Model $record, array $data): Model

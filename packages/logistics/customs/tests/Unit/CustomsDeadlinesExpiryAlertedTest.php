@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Logistics\Customs\Domain\Event\CustomsDeadlinesExpiryAlerted;
 
+const CUSTOMSALERTEDTEST_DATE = '2026-12-01';
+
 function customsAlertEvent(string $date): CustomsDeadlinesExpiryAlerted
 {
     return new CustomsDeadlinesExpiryAlerted(
@@ -19,13 +21,13 @@ function customsAlertEvent(string $date): CustomsDeadlinesExpiryAlerted
 }
 
 it('tiene el eventName del contrato', function (): void {
-    expect(customsAlertEvent('2026-12-01')->eventName())->toBe('customs.deadlines_expiry_alerted');
+    expect(customsAlertEvent(CUSTOMSALERTEDTEST_DATE)->eventName())->toBe('customs.deadlines_expiry_alerted');
 });
 
 it('arma el payload con total_count derivado', function (): void {
-    $payload = customsAlertEvent('2026-12-01')->payload();
+    $payload = customsAlertEvent(CUSTOMSALERTEDTEST_DATE)->payload();
 
-    expect($payload['reference_date'])->toBe('2026-12-01')
+    expect($payload['reference_date'])->toBe(CUSTOMSALERTEDTEST_DATE)
         ->and($payload['threshold_days'])->toBe(15)
         ->and($payload['expired_count'])->toBe(1)
         ->and($payload['expiring_count'])->toBe(1)
@@ -34,8 +36,8 @@ it('arma el payload con total_count derivado', function (): void {
 });
 
 it('es idempotente por día: el mismo día da el mismo eventId, otro día uno distinto', function (): void {
-    $a = customsAlertEvent('2026-12-01')->eventId()->value;
-    $b = customsAlertEvent('2026-12-01')->eventId()->value;
+    $a = customsAlertEvent(CUSTOMSALERTEDTEST_DATE)->eventId()->value;
+    $b = customsAlertEvent(CUSTOMSALERTEDTEST_DATE)->eventId()->value;
     $c = customsAlertEvent('2026-12-02')->eventId()->value;
 
     expect($a)->toBe($b)

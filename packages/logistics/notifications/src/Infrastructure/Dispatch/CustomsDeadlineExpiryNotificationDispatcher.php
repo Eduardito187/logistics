@@ -75,7 +75,7 @@ final readonly class CustomsDeadlineExpiryNotificationDispatcher implements Mess
     /**
      * Extrae las filas de registros aduaneros del payload de forma defensiva (vienen del evento de customs).
      *
-     * @param  array<string, mixed>                                                                                    $payload
+     * @param  array<string, mixed>                                                                              $payload
      * @return list<array{reference: string, bonded_node: string, dui: string, deadline: string, expired: bool}>
      */
     private function entryRows(array $payload): array
@@ -136,6 +136,10 @@ final readonly class CustomsDeadlineExpiryNotificationDispatcher implements Mess
 
     private function asInt(mixed $value): int
     {
-        return is_int($value) ? $value : (is_numeric($value) ? (int) $value : 0);
+        if (is_int($value)) {
+            return $value;
+        }
+
+        return is_numeric($value) ? (int) $value : 0;
     }
 }

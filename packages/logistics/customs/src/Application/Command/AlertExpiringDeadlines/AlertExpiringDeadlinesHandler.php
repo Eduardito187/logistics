@@ -7,7 +7,6 @@ namespace Logistics\Customs\Application\Command\AlertExpiringDeadlines;
 use DateTimeImmutable;
 use Logistics\Customs\Domain\Contract\BondedEntryRepository;
 use Logistics\Customs\Domain\Event\CustomsDeadlinesExpiryAlerted;
-use Logistics\Customs\Domain\Model\BondedEntry;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
@@ -62,7 +61,9 @@ final class AlertExpiringDeadlinesHandler implements CommandHandler
             ? new DateTimeImmutable($command->referenceDate)
             : $this->clock->now();
 
-        $days = $command->days ?? $this->configuredDays();
+        // La ventana sale del comando (el Console la resuelve de config) o, en su defecto, de la constante.
+        // Application es PHP puro: no se llama al helper global config() acá (rompería en unit test y viola la regla).
+        $days = $command->days ?? self::DEFAULT_ALERT_DAYS;
         if ($days < 0) {
             $days = 0;
         }
@@ -129,16 +130,6 @@ final class AlertExpiringDeadlinesHandler implements CommandHandler
         }
 
         return self::THRESHOLD_UPCOMING;
-    }
-
-    /**
-     * Ventana configurada (customs.deadline_alert_days) con respaldo por la constante del handler.
-     */
-    private function configuredDays(): int
-    {
-        $configured = function_exists('config') ? config('customs.deadline_alert_days') : null;
-
-        return is_numeric($configured) ? (int) $configured : self::DEFAULT_ALERT_DAYS;
     }
 
     public function lastExpired(): int

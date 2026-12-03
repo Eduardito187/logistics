@@ -12,8 +12,8 @@ use Logistics\Shared\Application\Command\Command;
 final readonly class RegisterBondedEntry implements Command
 {
     /**
-     * @param list<array{sku: string, quantity: int, unit_cost_cents: int}>              $lines
-     * @param list<array{type: string, reference: string, issued_at?: ?string}>          $documents
+     * @param list<array{sku: string, quantity: int, unit_cost_cents: int}>     $lines
+     * @param list<array{type: string, reference: string, issued_at?: ?string}> $documents
      */
     public function __construct(
         public string $bondedNodeId,

@@ -15,6 +15,9 @@ use Logistics\Inventory\Domain\ValueObject\Money;
 use Logistics\Shared\Domain\ValueObject\Ownership;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
+const STOCKLOTTEST_EXP_DATE = '2027-03-01T00:00:00+00:00';
+const STOCKLOTTEST_RECV_DATE = '2026-10-16T10:00:00+00:00';
+
 /**
  * Lote propio de Dismac con 100 disponibles.
  */
@@ -27,7 +30,7 @@ function inventoryOwnedLot(int $quantity = 100): StockLot
         Ownership::dismacOwned(),
         $quantity,
         Money::of(180000),
-        new DateTimeImmutable('2026-10-16T10:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
     );
 }
 
@@ -54,9 +57,9 @@ it('recibe stock con fecha de vencimiento (FEFO) y la propaga al evento StockRec
         Ownership::dismacOwned(),
         20,
         Money::of(5000),
-        new DateTimeImmutable('2026-10-16T10:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
         null,
-        new DateTimeImmutable('2027-03-01T00:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_EXP_DATE),
     );
 
     expect($lot->expiresAt())->toBeInstanceOf(DateTimeImmutable::class)
@@ -64,8 +67,8 @@ it('recibe stock con fecha de vencimiento (FEFO) y la propaga al evento StockRec
 
     $events = $lot->releaseEvents();
     expect($events[0])->toBeInstanceOf(StockReceived::class)
-        ->and($events[0]->expiresAt)->toBe('2027-03-01T00:00:00+00:00')
-        ->and($events[0]->payload()['expires_at'])->toBe('2027-03-01T00:00:00+00:00');
+        ->and($events[0]->expiresAt)->toBe(STOCKLOTTEST_EXP_DATE)
+        ->and($events[0]->payload()['expires_at'])->toBe(STOCKLOTTEST_EXP_DATE);
 });
 
 it('recibe stock sin vencimiento dejando expiresAt en null (retail no perecedero)', function (): void {
@@ -84,7 +87,7 @@ it('recibe stock en consignación de un seller (FBD) con el dueño correcto', fu
         Ownership::sellerFbd($seller, 'BEL-TV-55'),
         40,
         Money::of(320000),
-        new DateTimeImmutable('2026-10-16T10:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
         'GR-0001',
     );
 

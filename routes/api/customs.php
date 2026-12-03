@@ -11,7 +11,7 @@ use Logistics\Customs\Presentation\Http\Controller\NationalizeBondedEntryControl
 use Logistics\Customs\Presentation\Http\Controller\RegisterBondedEntryController;
 
 /*
- * Rutas del contexto Customs (depósito transitorio aduanero). Todo en la puerta `integrations`
+ * Rutas del contexto Customs (depósito transitorio aduanero). Van en la puerta `integrations`
  * (credenciales de servicio): el régimen de importación lo gestiona un sistema integrado / backoffice,
  * no la app de campo ni los canales de clientes. Contrato en openapi/v1.yaml (OLA III / F2 del roadmap
  * de plataforma logística integral).

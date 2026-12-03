@@ -60,6 +60,7 @@ it('exporta su forma primitiva con el costo unitario anidado', function (): void
         'on_hand' => 50,
         'unit_cost' => ['cents' => 320000, 'currency' => 'BOB'],
         'received_at' => '2026-10-16 10:00:00',
+        'expires_at' => null,
         'goods_receipt_ref' => 'GR-0001',
     ]);
 });

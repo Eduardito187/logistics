@@ -19,7 +19,7 @@ use Logistics\Procurement\Presentation\Http\Controller\SuspendSupplierController
 use Logistics\Procurement\Presentation\Http\Controller\UpdateSupplierController;
 
 /*
- * Rutas del contexto Procurement (compras). Todo en la puerta `integrations` (credenciales de servicio):
+ * Rutas del contexto Procurement (compras). Van en la puerta `integrations` (credenciales de servicio):
  * las compras a proveedores las gestiona un sistema integrado / backoffice, no la app de campo ni los
  * canales de clientes. Contrato en openapi/v1.yaml (OLA II / F1 del roadmap de plataforma integral).
  */

@@ -213,8 +213,7 @@ final class SourcingForm
     /**
      * Normaliza la lista de códigos del formulario al shape del comando SetProductBarcodes.
      *
-     * @param array<string, mixed> $data
-     *
+     * @param  array<string, mixed>                                        $data
      * @return list<array{gtin: string, pack_level: string, sku: ?string}>
      */
     private static function barcodesFrom(array $data): array

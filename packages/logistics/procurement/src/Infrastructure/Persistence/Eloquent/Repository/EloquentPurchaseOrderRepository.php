@@ -83,7 +83,7 @@ final readonly class EloquentPurchaseOrderRepository implements PurchaseOrderRep
     }
 
     /**
-     * @param Collection<int, PurchaseOrderRecord> $records
+     * @param  Collection<int, PurchaseOrderRecord> $records
      * @return list<PurchaseOrder>
      */
     private function mapMany(Collection $records): array

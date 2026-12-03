@@ -32,7 +32,7 @@ use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 final class BondedEntry extends AggregateRoot
 {
     /**
-     * @param list<BondedLine>     $lines
+     * @param list<BondedLine>      $lines
      * @param list<CustomsDocument> $documents
      */
     private function __construct(
@@ -247,7 +247,7 @@ final class BondedEntry extends AggregateRoot
     }
 
     /**
-     * @param list<BondedLine> $lines
+     * @param  list<BondedLine> $lines
      * @return list<BondedLine>
      */
     private static function normalizeLines(array $lines): array
@@ -267,7 +267,7 @@ final class BondedEntry extends AggregateRoot
     }
 
     /**
-     * @param list<CustomsDocument> $documents
+     * @param  list<CustomsDocument> $documents
      * @return list<CustomsDocument>
      */
     private static function normalizeDocuments(array $documents): array

@@ -21,7 +21,12 @@ final class AlertExpiringDeadlinesCommand extends Command
 
     public function handle(AlertExpiringDeadlinesHandler $handler): int
     {
-        $handler->handle(new AlertExpiringDeadlines);
+        // La ventana es configurable por `customs.deadline_alert_days`; el helper config() vive aquí
+        // (Presentation), no en el handler (Application, PHP puro). Si no está, el handler usa su default.
+        $configured = config('customs.deadline_alert_days');
+        $days = is_numeric($configured) ? (int) $configured : null;
+
+        $handler->handle(new AlertExpiringDeadlines(days: $days));
 
         $this->info(sprintf(
             'Customs deadline scan finished: %d in window (%d expired, %d expiring); alert %s.',

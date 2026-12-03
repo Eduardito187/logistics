@@ -12,6 +12,8 @@ use Logistics\Procurement\Domain\ValueObject\ContactInfo;
 use Logistics\Procurement\Domain\ValueObject\SupplierId;
 use Logistics\Procurement\Domain\ValueObject\SupplierStatus;
 
+const SUPPLIERTEST_EMAIL = 'a@b.co';
+
 function procurementRegisterSupplier(): Supplier
 {
     return Supplier::register(
@@ -44,9 +46,9 @@ it('da de alta un proveedor activo y normaliza país/moneda/incoterm', function 
 it('rechaza país que no sea ISO-2 o moneda que no sea ISO-3', function (callable $build): void {
     expect($build)->toThrow(ProcurementException::class);
 })->with([
-    'país inválido' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BOL', 'BOB', 'EXW', ContactInfo::of('A', 'a@b.co'))],
-    'moneda inválida' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BO', 'BO', 'EXW', ContactInfo::of('A', 'a@b.co'))],
-    'incoterm vacío' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BO', 'BOB', '  ', ContactInfo::of('A', 'a@b.co'))],
+    'país inválido' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BOL', 'BOB', 'EXW', ContactInfo::of('A', SUPPLIERTEST_EMAIL))],
+    'moneda inválida' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BO', 'BO', 'EXW', ContactInfo::of('A', SUPPLIERTEST_EMAIL))],
+    'incoterm vacío' => [fn () => Supplier::register(SupplierId::generate(), 'ACME', 'NIT-1', 'BO', 'BOB', '  ', ContactInfo::of('A', SUPPLIERTEST_EMAIL))],
 ]);
 
 it('actualiza datos editables y graba el evento', function (): void {

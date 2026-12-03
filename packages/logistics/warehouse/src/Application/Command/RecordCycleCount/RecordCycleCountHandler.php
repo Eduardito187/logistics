@@ -21,7 +21,7 @@ use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
  * Registra un conteo cíclico (F10.2): compara la cantidad contada con la del sistema y, si difieren, aplica
  * el ajuste por la MISMA mecánica del inventario (adjust si el SKU ya está ubicado, locate si no), con motivo
  * `cycle count` y su asiento en el ledger. El conteo SIEMPRE se registra como historial de auditoría, aunque
- * el delta sea 0. Todo se publica al outbox.
+ * el delta sea 0. Cada hecho se publica al outbox.
  *
  * @implements CommandHandler<RecordCycleCount>
  */

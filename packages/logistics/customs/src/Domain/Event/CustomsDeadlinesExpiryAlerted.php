@@ -57,12 +57,14 @@ final readonly class CustomsDeadlinesExpiryAlerted extends BaseDomainEvent
     }
 
     /**
-     * Deriva un UUID estable (name-based, estilo v5) a partir de la semilla del barrido. El mismo día
-     * de referencia siempre produce el mismo id, lo que da la idempotencia a través del outbox.
+     * Deriva un UUID estable a partir de la semilla del barrido. El mismo día de referencia siempre
+     * produce el mismo id, lo que da la idempotencia a través del outbox. Se usa SHA-256 (no SHA-1/MD5)
+     * por higiene: aunque el id no es un contexto criptográfico (es solo una semilla determinista), se
+     * evita un algoritmo débil y se toman los primeros 32 hex para armar el UUID.
      */
     private static function deterministicId(string $seed): Uuid
     {
-        $hash = sha1('customs.deadlines_expiry_alerted|'.$seed);
+        $hash = hash('sha256', 'customs.deadlines_expiry_alerted|'.$seed);
 
         $timeHiAndVersion = (((int) hexdec(substr($hash, 12, 4))) & 0x0FFF) | 0x5000;
         $clockSeq = (((int) hexdec(substr($hash, 16, 4))) & 0x3FFF) | 0x8000;

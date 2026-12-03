@@ -22,6 +22,10 @@ use Commerce\Catalog\Domain\ValueObject\Sku;
 use Commerce\Catalog\Domain\ValueObject\SupplierRef;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
+const PRODUCTTEST_GTIN_A = '96385074';
+const PRODUCTTEST_GTIN_B = '4006381333931';
+const PRODUCTTEST_SUPPLIER = 'Acme S.A.';
+
 function catalogDraftProduct(): Product
 {
     return Product::draft(
@@ -97,8 +101,8 @@ it('setBarcodes graba el evento solo si cambia y el payload rellena el sku null 
     expect($product->barcodes())->toBe([]);
 
     $product->setBarcodes(Barcodes::of([
-        Barcode::of(Gtin::of('96385074'), PackLevel::Each),
-        Barcode::of(Gtin::of('4006381333931'), PackLevel::Case, 'REF-01-BOX'),
+        Barcode::of(Gtin::of(PRODUCTTEST_GTIN_A), PackLevel::Each),
+        Barcode::of(Gtin::of(PRODUCTTEST_GTIN_B), PackLevel::Case, 'REF-01-BOX'),
     ]));
     $events = $product->releaseEvents();
 
@@ -110,16 +114,16 @@ it('setBarcodes graba el evento solo si cambia y el payload rellena el sku null 
     expect($payload['canonical_sku'])->toBe('REF-01')
         ->and($payload['barcodes'])->toBe([
             // PIN: el sku null se rellena con el SKU canónico del producto.
-            ['gtin' => '96385074', 'pack_level' => 'each', 'sku' => 'REF-01'],
-            ['gtin' => '4006381333931', 'pack_level' => 'case', 'sku' => 'REF-01-BOX'],
+            ['gtin' => PRODUCTTEST_GTIN_A, 'pack_level' => 'each', 'sku' => 'REF-01'],
+            ['gtin' => PRODUCTTEST_GTIN_B, 'pack_level' => 'case', 'sku' => 'REF-01-BOX'],
         ]);
 
     expect($product->barcodes())->toHaveCount(2);
 
     // Idempotente: el mismo juego no graba otro evento.
     $product->setBarcodes(Barcodes::of([
-        Barcode::of(Gtin::of('96385074'), PackLevel::Each),
-        Barcode::of(Gtin::of('4006381333931'), PackLevel::Case, 'REF-01-BOX'),
+        Barcode::of(Gtin::of(PRODUCTTEST_GTIN_A), PackLevel::Each),
+        Barcode::of(Gtin::of(PRODUCTTEST_GTIN_B), PackLevel::Case, 'REF-01-BOX'),
     ]));
     expect($product->releaseEvents())->toBe([]);
 });
@@ -128,7 +132,7 @@ it('assignSupplier graba ProductSupplierChanged solo si cambia', function (): vo
     $product = Product::draft(ProductId::generate(), null, 'Cocina', Sku::of('coc-01'));
     $product->releaseEvents();
 
-    $product->assignSupplier(SupplierRef::of('ACME-01', 'Acme S.A.'));
+    $product->assignSupplier(SupplierRef::of('ACME-01', PRODUCTTEST_SUPPLIER));
     $events = $product->releaseEvents();
 
     expect($events)->toHaveCount(1)
@@ -137,11 +141,11 @@ it('assignSupplier graba ProductSupplierChanged solo si cambia', function (): vo
         ->and($events[0]->payload())->toBe([
             'canonical_sku' => 'COC-01',
             'supplier_code' => 'ACME-01',
-            'supplier_name' => 'Acme S.A.',
+            'supplier_name' => PRODUCTTEST_SUPPLIER,
         ]);
 
     // Idempotente: la misma referencia no graba otro evento.
-    $product->assignSupplier(SupplierRef::of('ACME-01', 'Acme S.A.'));
+    $product->assignSupplier(SupplierRef::of('ACME-01', PRODUCTTEST_SUPPLIER));
     expect($product->releaseEvents())->toBe([]);
 });
 
