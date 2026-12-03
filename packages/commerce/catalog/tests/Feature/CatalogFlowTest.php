@@ -6,9 +6,14 @@ use Commerce\Catalog\Application\Command\AddProductVariant\AddProductVariant;
 use Commerce\Catalog\Application\Command\CreateCategory\CreateCategory;
 use Commerce\Catalog\Application\Command\DraftProduct\DraftProduct;
 use Commerce\Catalog\Application\Command\PublishProduct\PublishProduct;
+use Commerce\Catalog\Application\Command\SetProductBarcodes\SetProductBarcodes;
+use Commerce\Catalog\Application\Command\SetProductPriority\SetProductPriority;
+use Commerce\Catalog\Application\Command\SetProductSupplier\SetProductSupplier;
 use Commerce\Catalog\Application\Query\GetProduct\GetProduct;
+use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
 use Commerce\Catalog\Application\Query\ListCategories\ListCategories;
 use Commerce\Catalog\Application\Query\ListProducts\ListProducts;
+use Commerce\Catalog\Application\ReadModel\ProductView;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 
@@ -61,4 +66,25 @@ it('da de alta, agrega variante, publica y consulta un producto', function (): v
 
     expect($this->queries->ask(new ListProducts('published')))->toHaveCount(1);
     expect($this->queries->ask(new ListProducts('draft')))->toHaveCount(0);
+});
+
+it('define sourcing (códigos de barras, proveedor y prioridad) por SKU y lo lee', function (): void {
+    $this->commands->dispatch(new DraftProduct('Lavadora 10kg', 'lav-src'));
+
+    $this->commands->dispatch(new SetProductBarcodes(sku: 'LAV-SRC', barcodes: [
+        ['gtin' => '96385074', 'pack_level' => 'each'],
+        ['gtin' => '4006381333931', 'pack_level' => 'case', 'sku' => 'LAV-SRC-BOX'],
+    ]));
+    $this->commands->dispatch(new SetProductSupplier(sku: 'LAV-SRC', code: 'ACME-01', name: 'Acme S.A.'));
+    $this->commands->dispatch(new SetProductPriority(sku: 'LAV-SRC', priority: 'hot'));
+
+    /** @var ProductView $view */
+    $view = $this->queries->ask(new GetProductBySku('LAV-SRC'));
+
+    expect($view->priority)->toBe('hot')
+        ->and($view->supplier)->toBe(['code' => 'ACME-01', 'name' => 'Acme S.A.'])
+        ->and($view->barcodes)->toBe([
+            ['gtin' => '96385074', 'pack_level' => 'each', 'sku' => null],
+            ['gtin' => '4006381333931', 'pack_level' => 'case', 'sku' => 'LAV-SRC-BOX'],
+        ]);
 });

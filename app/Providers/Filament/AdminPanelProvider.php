@@ -34,9 +34,12 @@ use Logistics\Fleet\Presentation\Filament\Pages\DriverHistory;
 use Logistics\FleetOps\Presentation\Filament\Pages\FleetCostDashboard;
 use Logistics\Inbound\Presentation\Filament\Pages\InboundBoard;
 use Logistics\Inbound\Presentation\Filament\Pages\ReceivingCalendar;
+use Logistics\Inventory\Presentation\Filament\Pages\StockVelocityDashboard;
 use Logistics\Labels\Presentation\Filament\Pages\LabelFormatSettings;
 use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
+use Logistics\Warehouse\Presentation\Filament\Pages\CycleCount;
+use Logistics\Warehouse\Presentation\Filament\Pages\PutAwayScan;
 
 /**
  * Admin web de la plataforma: datos maestros, reglas, flota, reconciliación.
@@ -294,6 +297,14 @@ final class AdminPanelProvider extends PanelProvider
                 for: 'Logistics\Sellers\Presentation\Filament',
             )
             ->discoverResources(
+                in: base_path('packages/logistics/procurement/src/Presentation/Filament'),
+                for: 'Logistics\Procurement\Presentation\Filament',
+            )
+            ->discoverResources(
+                in: base_path('packages/logistics/customs/src/Presentation/Filament'),
+                for: 'Logistics\Customs\Presentation\Filament',
+            )
+            ->discoverResources(
                 in: base_path('packages/logistics/inbound/src/Presentation/Filament'),
                 for: 'Logistics\Inbound\Presentation\Filament',
             )
@@ -349,6 +360,11 @@ final class AdminPanelProvider extends PanelProvider
                 FleetCostDashboard::class,
                 // Historial operativo del chofer (desempeño cuantificable) del contexto Fleet.
                 DriverHistory::class,
+                // Rotación de stock por SKU y clasificación ABC derivada (OLA I, F3) del contexto Inventory.
+                StockVelocityDashboard::class,
+                // WMS (OLA II, F10): put-away por escaneo del código de fábrica y conteo cíclico (contexto Warehouse).
+                PutAwayScan::class,
+                CycleCount::class,
                 // Ajuste del formato (simbología) de las etiquetas: QR, Zebra o ambos (contexto Labels).
                 LabelFormatSettings::class,
                 // Configuración centralizada estilo Magento (pestañas → secciones → fieldsets, un «Save Config»).

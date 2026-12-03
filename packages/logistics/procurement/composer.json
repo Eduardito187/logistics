@@ -1,0 +1,26 @@
+{
+    "name": "logistics/procurement",
+    "description": "Procurement — proveedores y órdenes de compra (recepción de stock propio) — plataforma logística Dismac",
+    "type": "library",
+    "version": "0.1.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "logistics/shared": "^0.1",
+        "logistics/outbox": "^0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Logistics\\Procurement\\": "src/",
+            "Logistics\\Procurement\\Database\\Factories\\": "database/factories/",
+            "Logistics\\Procurement\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Logistics\\Procurement\\Infrastructure\\Providers\\ProcurementServiceProvider"
+            ]
+        }
+    }
+}

@@ -5,17 +5,24 @@ declare(strict_types=1);
 namespace Commerce\Catalog\Domain\Model;
 
 use Commerce\Catalog\Domain\Event\ProductArchived;
+use Commerce\Catalog\Domain\Event\ProductBarcodesChanged;
 use Commerce\Catalog\Domain\Event\ProductDrafted;
 use Commerce\Catalog\Domain\Event\ProductPhysicalSpecChanged;
+use Commerce\Catalog\Domain\Event\ProductPriorityChanged;
 use Commerce\Catalog\Domain\Event\ProductPublished;
+use Commerce\Catalog\Domain\Event\ProductSupplierChanged;
 use Commerce\Catalog\Domain\Exception\CatalogException;
+use Commerce\Catalog\Domain\ValueObject\Barcode;
+use Commerce\Catalog\Domain\ValueObject\Barcodes;
 use Commerce\Catalog\Domain\ValueObject\CategoryId;
 use Commerce\Catalog\Domain\ValueObject\MediaAsset;
 use Commerce\Catalog\Domain\ValueObject\PhysicalSpec;
 use Commerce\Catalog\Domain\ValueObject\ProductId;
+use Commerce\Catalog\Domain\ValueObject\ProductPriority;
 use Commerce\Catalog\Domain\ValueObject\ProductStatus;
 use Commerce\Catalog\Domain\ValueObject\ProductVariant;
 use Commerce\Catalog\Domain\ValueObject\Sku;
+use Commerce\Catalog\Domain\ValueObject\SupplierRef;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
@@ -39,6 +46,7 @@ final class Product extends AggregateRoot
     /**
      * @param list<ProductVariant> $variants
      * @param list<MediaAsset>     $media
+     * @param list<Barcode>        $barcodes
      */
     private function __construct(
         private readonly ProductId $id,
@@ -51,6 +59,9 @@ final class Product extends AggregateRoot
         private array $variants,
         private array $media,
         private PhysicalSpec $physicalSpec,
+        private array $barcodes,
+        private SupplierRef $supplier,
+        private ProductPriority $priority,
     ) {}
 
     /**
@@ -81,6 +92,9 @@ final class Product extends AggregateRoot
             [],
             [],
             PhysicalSpec::empty(),
+            [],
+            SupplierRef::empty(),
+            ProductPriority::default(),
         );
         $product->recordEvent(new ProductDrafted(
             $id->toString(),
@@ -97,6 +111,7 @@ final class Product extends AggregateRoot
      *
      * @param list<ProductVariant> $variants
      * @param list<MediaAsset>     $media
+     * @param ?list<Barcode>       $barcodes
      */
     public static function reconstitute(
         ProductId $id,
@@ -109,6 +124,9 @@ final class Product extends AggregateRoot
         array $variants,
         array $media,
         ?PhysicalSpec $physicalSpec = null,
+        ?array $barcodes = null,
+        ?SupplierRef $supplier = null,
+        ?ProductPriority $priority = null,
     ): self {
         return new self(
             $id,
@@ -121,6 +139,9 @@ final class Product extends AggregateRoot
             $variants,
             $media,
             $physicalSpec ?? PhysicalSpec::empty(),
+            $barcodes ?? [],
+            $supplier ?? SupplierRef::empty(),
+            $priority ?? ProductPriority::default(),
         );
     }
 
@@ -142,6 +163,58 @@ final class Product extends AggregateRoot
             $spec->widthCm,
             $spec->heightCm,
             $spec->volumeM3(),
+        ));
+    }
+
+    /**
+     * Define (reemplaza) los códigos de barras de fábrica del producto (F4.1). Idempotente: si el juego no
+     * cambia, no graba evento. Un juego vacío es válido (el producto todavía no tiene códigos cargados).
+     */
+    public function setBarcodes(Barcodes $barcodes): void
+    {
+        if (Barcodes::of($this->barcodes)->equals($barcodes)) {
+            return;
+        }
+        $this->barcodes = $barcodes->all();
+        $this->recordEvent(new ProductBarcodesChanged(
+            $this->id->toString(),
+            $this->canonicalSku->value,
+            $barcodes,
+        ));
+    }
+
+    /**
+     * Asigna (reemplaza) la referencia de proveedor del producto (F4.2). Idempotente: si no cambia, no
+     * graba evento. Una referencia vacía es válida (sin proveedor asignado).
+     */
+    public function assignSupplier(SupplierRef $supplier): void
+    {
+        if ($this->supplier->equals($supplier)) {
+            return;
+        }
+        $this->supplier = $supplier;
+        $this->recordEvent(new ProductSupplierChanged(
+            $this->id->toString(),
+            $this->canonicalSku->value,
+            $supplier->code,
+            $supplier->name,
+        ));
+    }
+
+    /**
+     * Fija la prioridad operativa del producto (F3 catálogo): hot | normal. Idempotente: si no cambia, no
+     * graba evento.
+     */
+    public function setPriority(ProductPriority $priority): void
+    {
+        if ($this->priority === $priority) {
+            return;
+        }
+        $this->priority = $priority;
+        $this->recordEvent(new ProductPriorityChanged(
+            $this->id->toString(),
+            $this->canonicalSku->value,
+            $priority->value,
         ));
     }
 
@@ -277,5 +350,23 @@ final class Product extends AggregateRoot
     public function physicalSpec(): PhysicalSpec
     {
         return $this->physicalSpec;
+    }
+
+    /**
+     * @return list<Barcode>
+     */
+    public function barcodes(): array
+    {
+        return $this->barcodes;
+    }
+
+    public function supplier(): SupplierRef
+    {
+        return $this->supplier;
+    }
+
+    public function priority(): ProductPriority
+    {
+        return $this->priority;
     }
 }

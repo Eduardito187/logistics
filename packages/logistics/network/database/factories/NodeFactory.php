@@ -37,6 +37,7 @@ final class NodeFactory extends Factory
             NodeType::PickupPoint => 'PK',
             NodeType::CentralWarehouse => 'AC',
             NodeType::CarrierHub => 'CH',
+            NodeType::BondedWarehouse => 'BW',
         };
 
         return [

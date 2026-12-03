@@ -16,12 +16,15 @@ use Logistics\Fleet\Infrastructure\Outbox\EnsureCrewOnPlanPublished;
 use Logistics\Fleet\Infrastructure\Outbox\VehicleIncidentFleetDispatcher;
 use Logistics\FleetOps\Infrastructure\Outbox\CloseDepartureOnRouteClosed;
 use Logistics\FleetOps\Infrastructure\Outbox\OpenDepartureOnRouteStarted;
+use Logistics\Inventory\Infrastructure\Dispatch\GoodsNationalizedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\GoodsReceivedStockDispatcher;
+use Logistics\Inventory\Infrastructure\Dispatch\PurchaseOrderReceivedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\ReturnRestockDispatcher;
 use Logistics\Labels\Infrastructure\Outbox\EmitLabelsOnRouteStopAttached;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\ReadyForPickupNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\VehicleIncidentNotificationDispatcher;
@@ -56,6 +59,7 @@ use Logistics\Tracking\Infrastructure\Outbox\RescheduledOnReschedule;
 use Logistics\Tracking\Infrastructure\Outbox\ReturnedOnReturnInitiated;
 use Logistics\Tracking\Infrastructure\Outbox\SyncRouteStopsOnRouteChange;
 use Logistics\Tracking\Infrastructure\Outbox\TruckPositionOnVehicleReport;
+use Logistics\Warehouse\Infrastructure\Dispatch\SyncCatalogBarcodesDispatcher;
 use Logistics\Warehouse\Infrastructure\Outbox\RecordValuedReentryOnServiceResolved;
 
 // Configuración del Transactional Outbox (ADR 002). Valores afinables por entorno vía .env.
@@ -97,6 +101,7 @@ return [
             'tracking.' => 'notifications',
             'notifications.' => 'notifications',
             'fleet.documents_expiry_alerted' => 'notifications',
+            'customs.deadlines_expiry_alerted' => 'notifications',
             // Conector SAP (ADR 002): los mensajes con destino SAP van a su PROPIA cola `sap`, con workers
             // dedicados. Así un SAP lento o caído nunca frena a los demás reactores de la cola `outbox`.
             'sap_connector.' => 'sap',
@@ -145,12 +150,23 @@ return [
         // Alerta de documentos de flota por vencer / vencidos (P1-FLT-04): el barrido programado emite
         // este resumen y notificaciones avisa al supervisor con un correo consolidado.
         'fleet.documents_expiry_alerted' => FleetDocumentExpiryNotificationDispatcher::class,
+        // OLA III (customs, F2): plazos del depósito transitorio por vencer/vencidos → aviso al supervisor.
+        'customs.deadlines_expiry_alerted' => CustomsDeadlineExpiryNotificationDispatcher::class,
         // Baja de un vehículo en flota: telemetría limpia su estado caliente y difunde `fleet.removed`.
         'fleet.vehicle_status_changed' => BroadcastFleetRemovedOnVehicleRetired::class,
 
         // Marketplace (ADR 017): la recepción de proveedores se vuelve stock con dueño. El evento
         // `inbound.goods_received` crea un lote de inventario por cada línea aceptada (propio o consignación).
         'inbound.goods_received' => GoodsReceivedStockDispatcher::class,
+
+        // OLA II (procurement, F1): la recepción de una orden de compra se vuelve stock PROPIO. Crea un lote
+        // por cada línea aceptada, con el número de PO (`goods_receipt_ref`) como trazabilidad al proveedor.
+        // Un único reactor → ruta directa (el prefijo `procurement.` no tenía ruta; este nombre exacto la define).
+        'procurement.purchase_order_received' => PurchaseOrderReceivedStockDispatcher::class,
+
+        // OLA III (customs, F2): al NACIONALIZAR una importación del depósito transitorio, su stock PROPIO
+        // entra como disponible a inventory (un lote por línea nacionalizada; ref de la entrada = trazabilidad).
+        'customs.goods_nationalized' => GoodsNationalizedStockDispatcher::class,
 
         // Logística inversa (Fase 4): una devolución dispuesta como "restock" reingresa su producto al
         // lote del dueño correcto. El dispatcher ignora disposiciones return_to_seller/scrap.
@@ -159,6 +175,10 @@ return [
         // Búsqueda (ADR 018, Fase 0): indexado incremental del catálogo en la proyección FTS. El prefijo
         // 'catalog.product_' cubre drafted/published/archived (gana por longest-prefix; no la categoría).
         'catalog.product_' => CatalogProductIndexerDispatcher::class,
+        // OLA I (F4 — datos maestros): el cambio de códigos de barras del catálogo tiene DOS reactores (re-
+        // indexar FTS + sincronizar el mapeo código→SKU del WMS), así que su nombre EXACTO va por abanico y
+        // gana al prefijo 'catalog.product_'. Ver 'fanout' más abajo.
+        'catalog.product_barcodes_changed' => FanOutMessageDispatcher::class,
 
         // Comercio (ADR 018/019, Fase 0): pagos → órdenes → fulfillment + avisos al cliente. Varios
         // eventos tienen MÁS de un reactor, así que van por abanico (ver 'fanout'):
@@ -257,6 +277,16 @@ return [
     // FanOutMessageDispatcher entrega el mensaje, en orden, a cada adapter configurado acá. Cada adapter
     // es idempotente (el outbox reentrega at-least-once).
     'fanout' => [
+        // OLA I (F4 — datos maestros): al cambiar los códigos de barras de fábrica de un producto, DOS
+        // reactores idempotentes. El catálogo es la fuente de verdad del escaneo.
+        'catalog.product_barcodes_changed' => [
+            // Búsqueda: mantiene fresco el índice FTS del catálogo (los códigos quedan buscables en el admin).
+            CatalogProductIndexerDispatcher::class,
+            // WMS (warehouse): sincroniza el mapeo código de barras → SKU usado por el escaneo (picking/
+            // recepción), despachando RegisterProductBarcode por cada código (upsert idempotente por barcode).
+            SyncCatalogBarcodesDispatcher::class,
+        ],
+
         'execution.vehicle_incident_reported' => [
             // Flota: si es MAYOR, el vehículo pasa a fuera de servicio (mantenimiento).
             VehicleIncidentFleetDispatcher::class,

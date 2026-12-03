@@ -39,6 +39,13 @@ enum NodeType: string
     case CarrierHub = 'carrier_hub';
 
     /**
+     * Depósito transitorio aduanero (OLA III, F2 — régimen de importación, ley Bolivia): la mercadería
+     * importada espera acá su nacionalización. Recibe la importación (inbound) pero su stock NO está
+     * disponible hasta que se nacionaliza (eso lo gobierna el contexto `customs`, no la red).
+     */
+    case BondedWarehouse = 'bonded_warehouse';
+
+    /**
      * Etiqueta legible en inglés para el admin y la consola.
      */
     public function label(): string
@@ -49,6 +56,7 @@ enum NodeType: string
             self::PickupPoint => 'Pickup point',
             self::CentralWarehouse => 'Central warehouse',
             self::CarrierHub => 'Carrier hub',
+            self::BondedWarehouse => 'Bonded warehouse',
         };
     }
 
@@ -59,6 +67,6 @@ enum NodeType: string
      */
     public function receivesInbound(): bool
     {
-        return $this === self::CentralWarehouse || $this === self::CarrierHub;
+        return $this === self::CentralWarehouse || $this === self::CarrierHub || $this === self::BondedWarehouse;
     }
 }

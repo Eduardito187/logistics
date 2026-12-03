@@ -22,6 +22,8 @@ use Logistics\Network\Database\Seeders\NetworkSeeder;
 use Logistics\Notifications\Database\Seeders\NotificationsSeeder;
 use Logistics\Outbox\Infrastructure\Persistence\Eloquent\Seeders\OutboxSeeder;
 use Logistics\Planning\Database\Seeders\PlanningDemoSeeder;
+use Logistics\Customs\Database\Seeders\CustomsDemoSeeder;
+use Logistics\Procurement\Database\Seeders\ProcurementDemoSeeder;
 use Logistics\Promise\Database\Seeders\PromiseSeeder;
 use Logistics\Returns\Database\Seeders\ReturnsDemoSeeder;
 use Logistics\SapConnector\Infrastructure\Persistence\Seeders\SapConnectorSeeder;
@@ -82,6 +84,14 @@ class DatabaseSeeder extends Seeder
 
             // 3c) Marketplace: sellers/proveedores (ADR 017). Party independiente; sin dependencias.
             SellersDemoSeeder::class,
+
+            // 3c-bis) Compras (OLA II/F1): proveedores + órdenes de compra. Sin dependencias; su recepción
+            // genera stock propio en inventory por outbox.
+            ProcurementDemoSeeder::class,
+
+            // 3c-ter) Aduana (OLA III/F2): entradas en depósito transitorio (una por vencer, una ok). Sin
+            // dependencias; al nacionalizar generan stock propio en inventory por outbox.
+            CustomsDemoSeeder::class,
 
             // 3d) Recepción de proveedores (inbound) e inventario con dueño: dependen de sellers y de un
             // almacén central de la red. Inbound siembra un ASN recibido; inventory, lotes propios y de consignación.

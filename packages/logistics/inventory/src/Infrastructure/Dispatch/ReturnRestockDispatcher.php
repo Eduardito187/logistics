@@ -48,6 +48,8 @@ final readonly class ReturnRestockDispatcher implements MessageDispatcher
         $fulfillmentMode = $this->string($payload, 'fulfillment_mode') ?? 'owned';
         $ownerPartyId = $this->string($payload, 'owner_party_id');
         $returnRef = $this->string($payload, 'return_id');
+        // FEFO: vencimiento a nivel de cabecera (fallback); cada línea puede traer el suyo (tiene prioridad).
+        $headerExpiresAt = $this->string($payload, 'expires_at');
 
         foreach ($lines as $line) {
             if (!is_array($line)) {
@@ -67,6 +69,8 @@ final readonly class ReturnRestockDispatcher implements MessageDispatcher
                 'fulfillment_mode' => $fulfillmentMode,
                 'owner_party_id' => $ownerPartyId,
                 'goods_receipt_ref' => $returnRef,
+                // Vencimiento del lote reingresado (opcional): el de la línea manda; si no, el de la cabecera.
+                'expires_at' => $this->string($line, 'expires_at') ?? $headerExpiresAt,
             ]);
         }
     }

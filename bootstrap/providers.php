@@ -30,6 +30,8 @@ use Logistics\Network\Infrastructure\Providers\NetworkServiceProvider;
 use Logistics\Notifications\Infrastructure\Providers\NotificationsServiceProvider;
 use Logistics\Outbox\Infrastructure\Providers\OutboxServiceProvider;
 use Logistics\Planning\Infrastructure\Providers\PlanningServiceProvider;
+use Logistics\Customs\Infrastructure\Providers\CustomsServiceProvider;
+use Logistics\Procurement\Infrastructure\Providers\ProcurementServiceProvider;
 use Logistics\Promise\Infrastructure\Providers\PromiseServiceProvider;
 use Logistics\Returns\Infrastructure\Providers\ReturnsServiceProvider;
 use Logistics\SapConnector\Infrastructure\Providers\SapConnectorServiceProvider;
@@ -103,6 +105,14 @@ return [
     // Marketplace / sellers (ADR 017, Fase 1): el seller como party. Depende solo del núcleo
     // compartido y el outbox (ya registrados arriba); el stock e inbound de terceros llegan en fases siguientes.
     SellersServiceProvider::class,
+
+    // Procurement (OLA II/F1): proveedores + órdenes de compra → recepción de stock PROPIO. Emite el evento
+    // procurement.purchase_order_received que inventory consume por outbox. Depende solo de shared+outbox.
+    ProcurementServiceProvider::class,
+
+    // Customs (OLA III/F2): depósito transitorio aduanero (régimen de importación). Emite el evento PIN
+    // customs.goods_nationalized que inventory consume por outbox para crear stock PROPIO al nacionalizar.
+    CustomsServiceProvider::class,
 
     // Marketplace fases 2-5 (ADR 017): recepción de proveedores (inbound usa capacity, ya registrado),
     // inventario con atribución de dueño, liquidación de sellers, devoluciones (logística inversa) y el

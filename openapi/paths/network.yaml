@@ -187,7 +187,7 @@ components:
   schemas:
     NodeType:
       type: string
-      enum: [distribution_center, store, pickup_point]
+      enum: [distribution_center, store, pickup_point, central_warehouse, carrier_hub, bonded_warehouse]
     NodeStatus:
       type: string
       enum: [active, inactive]

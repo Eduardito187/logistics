@@ -42,6 +42,10 @@ final readonly class ReceiveStockHandler implements CommandHandler
         $receivedAt = $command->receivedAt !== null
             ? new DateTimeImmutable($command->receivedAt)
             : $this->clock->now();
+        // FEFO: fecha de vencimiento del lote. Null (SKU no perecedero) conserva el comportamiento FIFO.
+        $expiresAt = $command->expiresAt !== null
+            ? new DateTimeImmutable($command->expiresAt)
+            : null;
 
         $lot = StockLot::receive(
             $this->lots->nextIdentity(),
@@ -52,6 +56,7 @@ final readonly class ReceiveStockHandler implements CommandHandler
             Money::of($command->unitCostCents, $command->currency),
             $receivedAt,
             $command->goodsReceiptRef,
+            $expiresAt,
         );
 
         $this->lots->save($lot);

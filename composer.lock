@@ -4482,6 +4482,43 @@
             }
         },
         {
+            "name": "logistics/customs",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/customs",
+                "reference": "b2c3d4e5f6071829304a5b6c7d8e9f0123456789"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Customs\\Infrastructure\\Providers\\CustomsServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Customs\\": "src/",
+                    "Logistics\\Customs\\Database\\Factories\\": "database/factories/",
+                    "Logistics\\Customs\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Customs — depósito transitorio aduanero (régimen de importación) — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
             "name": "logistics/execution",
             "version": "0.1.0",
             "dist": {
@@ -4838,6 +4875,43 @@
                 "proprietary"
             ],
             "description": "Planificación — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "logistics/procurement",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/procurement",
+                "reference": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Procurement\\Infrastructure\\Providers\\ProcurementServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Procurement\\": "src/",
+                    "Logistics\\Procurement\\Database\\Factories\\": "database/factories/",
+                    "Logistics\\Procurement\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Procurement — proveedores y órdenes de compra (recepción de stock propio) — plataforma logística Dismac",
             "transport-options": {
                 "symlink": true,
                 "relative": true

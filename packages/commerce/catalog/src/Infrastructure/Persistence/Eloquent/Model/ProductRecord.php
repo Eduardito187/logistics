@@ -27,6 +27,10 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null                                                               $length_cm
  * @property string|null                                                               $width_cm
  * @property string|null                                                               $height_cm
+ * @property list<array{gtin: string, pack_level: string, sku: ?string}>               $barcodes
+ * @property string|null                                                               $supplier_code
+ * @property string|null                                                               $supplier_name
+ * @property string                                                                    $priority
  */
 final class ProductRecord extends Model
 {
@@ -47,6 +51,8 @@ final class ProductRecord extends Model
     protected $casts = [
         'variants' => 'array',
         'media' => 'array',
+        // Códigos de barras de fábrica (F4.1): JSONB → array; el mapper arma los VO Barcode.
+        'barcodes' => 'array',
         // Medidas físicas (Fase 2.0): decimal → string; el mapper las convierte a float.
         'weight_kg' => 'decimal:3',
         'length_cm' => 'decimal:2',

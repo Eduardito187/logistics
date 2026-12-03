@@ -67,6 +67,7 @@ use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\NotificationChannelDispatcher;
@@ -321,6 +322,20 @@ final class NotificationsServiceProvider extends ServiceProvider
             $mailer = $config->get('logistics-notifications.email.mailer');
 
             return new FleetDocumentExpiryNotificationDispatcher(
+                $app->make(LoggerInterface::class),
+                $email,
+                (string) $config->get('logistics-notifications.email.from_address', 'no-reply@dismac.test'),
+                (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
+                is_string($mailer) && $mailer !== '' ? $mailer : null,
+            );
+        });
+
+        $this->app->bind(CustomsDeadlineExpiryNotificationDispatcher::class, function ($app): CustomsDeadlineExpiryNotificationDispatcher {
+            $config = $app->make('config');
+            [$email] = $this->supervisorContacts($app);
+            $mailer = $config->get('logistics-notifications.email.mailer');
+
+            return new CustomsDeadlineExpiryNotificationDispatcher(
                 $app->make(LoggerInterface::class),
                 $email,
                 (string) $config->get('logistics-notifications.email.from_address', 'no-reply@dismac.test'),
