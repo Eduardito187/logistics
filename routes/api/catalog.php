@@ -13,11 +13,6 @@ use Commerce\Catalog\Presentation\Http\Controller\SetProductPriorityController;
 use Commerce\Catalog\Presentation\Http\Controller\SetProductSupplierController;
 use Illuminate\Support\Facades\Route;
 
-// Restricción de ruta para el segmento {sku}: acepta cualquier cosa salvo la barra (SKU con símbolos). Es
-// una variable local (NO una const de archivo: este archivo se re-incluye en cada boot y una const
-// redeclararía). Las closures que la usan la capturan por `use`.
-$skuPattern = '[^/]+';
-
 /*
  * Rutas del contexto Catalog (frente comercial). Las lecturas del catálogo viven en la puerta
  * `channels` (storefront / clientes): las consume la app y el storefront, no las integraciones de
@@ -39,26 +34,26 @@ return [
         });
     },
 
-    'integrations' => static function () use ($skuPattern): void {
+    'integrations' => static function (): void {
         Route::prefix('catalog')->name('catalog.')->group(function (): void {
             // POST /api/v1/integrations/catalog/products/physical-specs — lote de medidas por SKU (200).
             Route::post('products/physical-specs', BatchSetProductPhysicalSpecsController::class)
                 ->name('products.physical-specs.batch');
             // PUT /api/v1/integrations/catalog/products/{sku}/physical-spec — medidas de un SKU (200).
             Route::put('products/{sku}/physical-spec', SetProductPhysicalSpecController::class)
-                ->where('sku', $skuPattern)
+                ->where('sku', '[^/]+')
                 ->name('products.physical-spec.put');
             // PUT /api/v1/integrations/catalog/products/{sku}/barcodes — códigos de barras de un SKU (F4.1).
             Route::put('products/{sku}/barcodes', SetProductBarcodesController::class)
-                ->where('sku', $skuPattern)
+                ->where('sku', '[^/]+')
                 ->name('products.barcodes.put');
             // PUT /api/v1/integrations/catalog/products/{sku}/supplier — referencia de proveedor (F4.2).
             Route::put('products/{sku}/supplier', SetProductSupplierController::class)
-                ->where('sku', $skuPattern)
+                ->where('sku', '[^/]+')
                 ->name('products.supplier.put');
             // PUT /api/v1/integrations/catalog/products/{sku}/priority — prioridad operativa (F3 catálogo).
             Route::put('products/{sku}/priority', SetProductPriorityController::class)
-                ->where('sku', $skuPattern)
+                ->where('sku', '[^/]+')
                 ->name('products.priority.put');
         });
     },
