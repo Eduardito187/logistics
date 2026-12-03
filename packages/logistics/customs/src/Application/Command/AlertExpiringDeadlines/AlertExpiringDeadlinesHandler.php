@@ -110,7 +110,7 @@ final class AlertExpiringDeadlinesHandler implements CommandHandler
             $days,
             $this->lastExpired,
             $this->lastExpiring,
-            array_values($entries),
+            $entries,
         );
 
         $this->recordEvents->record([$event], 'customs.deadline_expiry');

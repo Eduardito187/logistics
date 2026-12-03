@@ -148,6 +148,9 @@ final class PurchaseOrder extends AggregateRoot
             throw ProcurementException::because('La recepción debe incluir al menos una línea.');
         }
 
+        // Se muta una copia local (sigue siendo lista: solo se reemplazan índices existentes) y al final se
+        // reasigna con array_values, para conservar el tipo `list<PoLine>` de la propiedad.
+        $lines = $this->lines;
         $eventLines = [];
         foreach ($acceptedLines as $accepted) {
             $sku = strtoupper(trim((string) ($accepted['sku'] ?? '')));
@@ -164,9 +167,9 @@ final class PurchaseOrder extends AggregateRoot
                 throw ProcurementException::because("El SKU {$sku} no pertenece a la orden de compra.");
             }
 
-            $line = $this->lines[$index];
+            $line = $lines[$index];
             // PoLine::receive valida el tope (no exceder la cantidad ordenada).
-            $this->lines[$index] = $line->receive($quantity);
+            $lines[$index] = $line->receive($quantity);
 
             $expiresAt = $accepted['expiresAt'] ?? null;
             $eventLines[] = [
@@ -178,6 +181,7 @@ final class PurchaseOrder extends AggregateRoot
             ];
         }
 
+        $this->lines = array_values($lines);
         $this->status = $this->recalculateStatus();
         $this->recordEvent(new PurchaseOrderReceived(
             $this->id->toString(),

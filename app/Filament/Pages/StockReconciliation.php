@@ -50,7 +50,7 @@ final class StockReconciliation extends Page
         return __('Stock reconciliation');
     }
 
-    public function getSubheading(): ?string
+    public function getSubheading(): string
     {
         return __('Physical stock located in the WMS versus logical on-hand in inventory, by node.');
     }
