@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Support\Cockpit;
+
+use Logistics\Inventory\Application\Query\ListLogicalOnHandByWarehouse\ListLogicalOnHandByWarehouse;
+use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Warehouse\Application\Query\ListPhysicalOnHandByNode\ListPhysicalOnHandByNode;
+use Throwable;
+
+/**
+ * Compositor de LECTURA de la reconciliación físico↔lógico de stock (OLA II, F10.2). Cruza, por nodo, el
+ * stock FÍSICO por ubicación del WMS (`warehouse`, sumado por SKU) con el stock LÓGICO con dueño/ATP del
+ * inventario (`inventory`, sumado por SKU sobre todos los dueños). El mismo nodo es `node_id` en warehouse y
+ * `warehouse_id` en inventory (misma UUID de nodo).
+ *
+ * Es SOLO lectura y tolerante: cada lado por el QueryBus en su try/catch; si un contexto no responde, su
+ * columna degrada a vacío sin romper la página. No acopla tablas: consume las queries públicas de cada
+ * contexto. Clasifica cada SKU en match / over (sobra físico) / short (falta físico) / missing_physical
+ * (hay lógico pero nada ubicado) / missing_logical (hay físico ubicado pero sin lote lógico).
+ */
+final readonly class StockReconciliationBoard
+{
+    public function __construct(private QueryBus $queries) {}
+
+    /**
+     * Reconciliación de un nodo: filas por SKU (lógico, físico, delta, estado) y un resumen por estado.
+     *
+     * @return array{rows: list<array{sku: string, logical: int, physical: int, delta: int, status: string, tone: string}>, summary: array<string, int>, has_node: bool}
+     */
+    public function overview(?string $nodeId): array
+    {
+        $summary = [
+            'match' => 0,
+            'over' => 0,
+            'short' => 0,
+            'missing_physical' => 0,
+            'missing_logical' => 0,
+            'total' => 0,
+            'discrepancies' => 0,
+        ];
+
+        if ($nodeId === null || $nodeId === '') {
+            return ['rows' => [], 'summary' => $summary, 'has_node' => false];
+        }
+
+        $logical = $this->logical($nodeId);
+        $physical = $this->physical($nodeId);
+
+        $skus = array_values(array_unique([...array_keys($logical), ...array_keys($physical)]));
+        sort($skus);
+
+        $rows = [];
+        foreach ($skus as $sku) {
+            $log = $logical[$sku] ?? null;   // ?int on-hand lógico
+            $phy = $physical[$sku] ?? null;  // ?int cantidad física
+            $logN = $log ?? 0;
+            $phyN = $phy ?? 0;
+            $delta = $phyN - $logN;          // físico − lógico
+
+            $status = match (true) {
+                $phy === null => 'missing_physical',
+                $log === null => 'missing_logical',
+                $delta === 0 => 'match',
+                $delta > 0 => 'over',
+                default => 'short',
+            };
+
+            $summary[$status]++;
+            $summary['total']++;
+            if ($status !== 'match') {
+                $summary['discrepancies']++;
+            }
+
+            $rows[] = [
+                'sku' => $sku,
+                'logical' => $logN,
+                'physical' => $phyN,
+                'delta' => $delta,
+                'status' => $status,
+                'tone' => $this->tone($status),
+            ];
+        }
+
+        return ['rows' => $rows, 'summary' => $summary, 'has_node' => true];
+    }
+
+    /**
+     * On-hand LÓGICO por SKU del inventario para el almacén (suma de dueños), vía QueryBus. Tolerante.
+     *
+     * @return array<string, int> sku => on_hand
+     */
+    private function logical(string $nodeId): array
+    {
+        try {
+            $result = $this->queries->ask(new ListLogicalOnHandByWarehouse($nodeId));
+
+            return $this->index($result, 'on_hand');
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Cantidad FÍSICA por SKU del WMS para el nodo (suma de ubicaciones), vía QueryBus. Tolerante.
+     *
+     * @return array<string, int> sku => physical_qty
+     */
+    private function physical(string $nodeId): array
+    {
+        try {
+            $result = $this->queries->ask(new ListPhysicalOnHandByNode($nodeId));
+
+            return $this->index($result, 'physical_qty');
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Indexa la lista de ReadModels (objetos con `toArray()` o arrays) por SKU, tomando la columna de
+     * cantidad indicada. Ignora filas sin SKU.
+     *
+     * @param  mixed              $result   lo que devolvió el QueryBus (se espera una lista)
+     * @param  string             $quantity clave de la cantidad a extraer (on_hand | physical_qty)
+     * @return array<string, int>
+     */
+    private function index(mixed $result, string $quantity): array
+    {
+        if (!is_iterable($result)) {
+            return [];
+        }
+
+        $indexed = [];
+        foreach ($result as $item) {
+            $row = $this->toRow($item);
+            $sku = $row['sku'] ?? null;
+            if (!is_string($sku) || $sku === '') {
+                continue;
+            }
+            $indexed[$sku] = (int) ($row[$quantity] ?? 0);
+        }
+
+        return $indexed;
+    }
+
+    /**
+     * Normaliza un ReadModel a array primitivo (soporta objeto con `toArray()` o un array ya plano).
+     *
+     * @return array<string, mixed>
+     */
+    private function toRow(mixed $item): array
+    {
+        if (is_object($item) && method_exists($item, 'toArray')) {
+            $out = $item->toArray();
+
+            return is_array($out) ? $out : [];
+        }
+
+        return is_array($item) ? $item : [];
+    }
+
+    /** Color semántico de cada estado de reconciliación. */
+    private function tone(string $status): string
+    {
+        return match ($status) {
+            'match' => 'positive',
+            'over' => 'warning',
+            'short' => 'danger',
+            'missing_physical' => 'danger',
+            'missing_logical' => 'warning',
+            default => '',
+        };
+    }
+}

@@ -45,6 +45,8 @@ final readonly class GoodsReceivedStockDispatcher implements MessageDispatcher
         $ownerPartyId = $this->string($payload, 'owner_party_id');
         $sellerSkuRef = $this->string($payload, 'seller_sku_ref');
         $goodsReceiptRef = $this->string($payload, 'asn_id');
+        // FEFO: vencimiento a nivel de cabecera (fallback). Cada línea puede traer el suyo (tiene prioridad).
+        $headerExpiresAt = $this->string($payload, 'expires_at');
 
         foreach ($lines as $line) {
             if (!is_array($line)) {
@@ -65,6 +67,8 @@ final readonly class GoodsReceivedStockDispatcher implements MessageDispatcher
                 'owner_party_id' => $ownerPartyId,
                 'seller_sku_ref' => $sellerSkuRef,
                 'goods_receipt_ref' => $goodsReceiptRef,
+                // Vencimiento del lote recibido (opcional): el de la línea manda; si no, el de la cabecera.
+                'expires_at' => $this->string($line, 'expires_at') ?? $headerExpiresAt,
             ]);
         }
     }

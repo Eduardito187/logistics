@@ -167,4 +167,79 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
 
         return $row !== null ? (string) $row->sku : null;
     }
+
+    public function cycleCounts(
+        ?string $nodeId = null,
+        ?string $sku = null,
+        int $limit = 100,
+        int $offset = 0,
+    ): array {
+        $query = DB::table('warehouse_cycle_counts AS cc')
+            ->leftJoin('warehouse_locations AS loc', 'loc.id', '=', 'cc.location_id');
+
+        if ($nodeId !== null) {
+            $query->where('cc.node_id', $nodeId);
+        }
+        if ($sku !== null) {
+            $query->where('cc.sku', trim($sku));
+        }
+
+        $rows = $query
+            ->orderByDesc('cc.counted_at')
+            ->limit(max(1, $limit))
+            ->offset(max(0, $offset))
+            ->get([
+                'cc.id',
+                'cc.node_id',
+                'cc.location_id',
+                'loc.code',
+                'cc.sku',
+                'cc.system_quantity',
+                'cc.counted_quantity',
+                'cc.delta',
+                'cc.counted_by',
+                'cc.counted_at',
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'id' => (string) $row->id,
+                'node_id' => (string) $row->node_id,
+                'location_id' => (string) $row->location_id,
+                'code' => $row->code !== null ? (string) $row->code : null,
+                'sku' => (string) $row->sku,
+                'system_quantity' => (int) $row->system_quantity,
+                'counted_quantity' => (int) $row->counted_quantity,
+                'delta' => (int) $row->delta,
+                'counted_by' => $row->counted_by !== null ? (string) $row->counted_by : null,
+                'counted_at' => (string) $row->counted_at,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array
+    {
+        // Suma de cantidad y reservado por SKU para el nodo. Expresiones fijas (sin valores de usuario).
+        $rows = DB::table('warehouse_location_inventory')
+            ->where('node_id', $nodeId)
+            ->selectRaw('sku, SUM(quantity) AS physical_qty, SUM(reserved) AS reserved')
+            ->groupBy('sku')
+            ->orderBy('sku')
+            ->limit(max(1, $limit))
+            ->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'sku' => (string) $row->sku,
+                'physical_qty' => (int) $row->physical_qty,
+                'reserved' => (int) $row->reserved,
+            ];
+        }
+
+        return $result;
+    }
 }

@@ -8,6 +8,7 @@ use Commerce\Catalog\Application\Command\DraftProduct\DraftProduct;
 use Commerce\Catalog\Application\Command\SetProductPhysicalSpec\SetProductPhysicalSpec;
 use Commerce\Catalog\Infrastructure\Persistence\Eloquent\Model\ProductRecord;
 use Commerce\Catalog\Presentation\Filament\Resources\ProductResource;
+use Commerce\Catalog\Presentation\Filament\Support\SourcingForm;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Logistics\Shared\Application\Command\CommandBus;
@@ -67,7 +68,26 @@ final class CreateProduct extends CreateRecord
             $record->refresh();
         }
 
+        // Sourcing opcional (F4.1/F4.2/F3): solo si se cargó algún código, proveedor o prioridad distinta.
+        if (self::hasSourcing($data)) {
+            SourcingForm::dispatchSafely((string) $record->getKey(), $data);
+            $record->refresh();
+        }
+
         return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private static function hasSourcing(array $data): bool
+    {
+        $barcodes = is_array($data['barcodes'] ?? null) ? $data['barcodes'] : [];
+        $supplierCode = trim((string) ($data['supplier_code'] ?? ''));
+        $supplierName = trim((string) ($data['supplier_name'] ?? ''));
+        $priority = (string) ($data['priority'] ?? 'normal');
+
+        return $barcodes !== [] || $supplierCode !== '' || $supplierName !== '' || $priority !== 'normal';
     }
 
     private static function toFloat(mixed $value): ?float

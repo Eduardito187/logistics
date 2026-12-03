@@ -61,4 +61,25 @@ interface WarehouseQueryStore
      * mapeado. Base de 3.3 (validar el escaneo del código de barras del producto).
      */
     public function resolveBarcode(string $barcode): ?string;
+
+    /**
+     * Historial de conteos cíclicos (F10.2), más reciente primero. Acota a un nodo y/o a un SKU si se
+     * indican. Incluye el código legible de la ubicación (join).
+     *
+     * @return list<array{id: string, node_id: string, location_id: string, code: ?string, sku: string, system_quantity: int, counted_quantity: int, delta: int, counted_by: ?string, counted_at: string}>
+     */
+    public function cycleCounts(
+        ?string $nodeId = null,
+        ?string $sku = null,
+        int $limit = 100,
+        int $offset = 0,
+    ): array;
+
+    /**
+     * Existencia FÍSICA por SKU de un nodo (F10.2): suma de la cantidad y de lo reservado sobre todas sus
+     * ubicaciones, ordenada por SKU. El coordinador la cruza con el on-hand lógico de inventory.
+     *
+     * @return list<array{sku: string, physical_qty: int, reserved: int}>
+     */
+    public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array;
 }

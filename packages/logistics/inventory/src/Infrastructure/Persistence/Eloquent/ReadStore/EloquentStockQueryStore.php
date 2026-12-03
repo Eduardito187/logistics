@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Inventory\Infrastructure\Persistence\Eloquent\ReadStore;
 
+use DateTimeImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Logistics\Inventory\Domain\Contract\StockQueryStore;
@@ -79,6 +80,7 @@ final class EloquentStockQueryStore implements StockQueryStore
             $ownerValue = $row->owner_party_id;
             $sellerSkuRef = $row->seller_sku_ref;
             $goodsReceiptRef = $row->goods_receipt_ref;
+            $expiresAt = $row->expires_at ?? null;
             $result[] = [
                 'id' => (string) $row->id,
                 'warehouse_id' => (string) $row->warehouse_id,
@@ -92,6 +94,7 @@ final class EloquentStockQueryStore implements StockQueryStore
                 'unit_cost_cents' => (int) $row->unit_cost_cents,
                 'currency' => (string) $row->currency,
                 'received_at' => (string) $row->received_at,
+                'expires_at' => $expiresAt !== null ? (string) $expiresAt : null,
                 'goods_receipt_ref' => $goodsReceiptRef !== null ? (string) $goodsReceiptRef : null,
             ];
         }
@@ -150,5 +153,127 @@ final class EloquentStockQueryStore implements StockQueryStore
 
         /** @var Builder $query */
         return (int) $query->sum('available_quantity');
+    }
+
+    public function lotsForPicking(
+        string $warehouseId,
+        string $sku,
+        string $strategy = 'fefo',
+        ?string $ownerPartyId = null,
+        int $limit = 100,
+    ): array {
+        $query = DB::table('inventory_lots')
+            ->where('warehouse_id', $warehouseId)
+            ->where('sku', $sku)
+            ->where('available_quantity', '>', 0);
+
+        if ($ownerPartyId !== null) {
+            $query->where('owner_party_id', $ownerPartyId);
+        }
+
+        // FEFO: lo que vence primero sale primero; los lotes sin vencimiento van al final (NULLS LAST,
+        // orden de Postgres). FIFO: lo que entró primero sale primero. En ambos, el id (UUID v7) desempata.
+        if (strtolower($strategy) === 'fifo') {
+            $query->orderBy('received_at')->orderBy('id');
+        } else {
+            $query->orderByRaw('expires_at ASC NULLS LAST')->orderBy('received_at')->orderBy('id');
+        }
+
+        $rows = $query->limit(max(1, $limit))->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $available = (int) $row->available_quantity;
+            $reserved = (int) $row->reserved_quantity;
+            $ownerValue = $row->owner_party_id;
+            $sellerSkuRef = $row->seller_sku_ref;
+            $goodsReceiptRef = $row->goods_receipt_ref;
+            $expiresAt = $row->expires_at ?? null;
+            $result[] = [
+                'id' => (string) $row->id,
+                'warehouse_id' => (string) $row->warehouse_id,
+                'sku' => (string) $row->sku,
+                'fulfillment_mode' => (string) $row->fulfillment_mode,
+                'owner_party_id' => $ownerValue !== null ? (string) $ownerValue : null,
+                'seller_sku_ref' => $sellerSkuRef !== null ? (string) $sellerSkuRef : null,
+                'available_quantity' => $available,
+                'reserved_quantity' => $reserved,
+                'on_hand' => $available + $reserved,
+                'unit_cost_cents' => (int) $row->unit_cost_cents,
+                'currency' => (string) $row->currency,
+                'received_at' => (string) $row->received_at,
+                'expires_at' => $expiresAt !== null ? (string) $expiresAt : null,
+                'goods_receipt_ref' => $goodsReceiptRef !== null ? (string) $goodsReceiptRef : null,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array
+    {
+        // On-hand lógico por sku en el almacén, sumando TODOS los dueños (propio + consignación). Agrega en
+        // SQL apoyado en el índice por (warehouse_id, sku, ...); no carga lotes en memoria.
+        $rows = DB::table('inventory_lots')
+            ->where('warehouse_id', $warehouseId)
+            ->groupBy('sku')
+            ->orderBy('sku')
+            ->limit(max(1, $limit))
+            ->get([
+                'sku',
+                DB::raw('SUM(available_quantity + reserved_quantity) AS on_hand'),
+                DB::raw('SUM(reserved_quantity) AS reserved'),
+                DB::raw('SUM(available_quantity) AS available'),
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'sku' => (string) $row->sku,
+                'on_hand' => (int) $row->on_hand,
+                'reserved' => (int) $row->reserved,
+                'available' => (int) $row->available,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function velocity(
+        ?string $warehouseId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        int $limit = 500,
+    ): array {
+        // Salidas reales = movimientos de tipo 'picked' (la mercadería dejó el almacén) en el rango.
+        $query = DB::table('inventory_movements')
+            ->where('movement_type', 'picked')
+            ->where('occurred_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('occurred_at', '<=', $to->format('Y-m-d H:i:s'));
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $rows = $query
+            ->groupBy('sku')
+            ->orderByRaw('SUM(quantity) DESC')
+            ->limit(max(1, $limit))
+            ->get([
+                'sku',
+                DB::raw('SUM(quantity) AS outflow_qty'),
+                DB::raw('COUNT(*) AS movements'),
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'sku' => (string) $row->sku,
+                'outflow_qty' => (int) $row->outflow_qty,
+                'movements' => (int) $row->movements,
+            ];
+        }
+
+        return $result;
     }
 }

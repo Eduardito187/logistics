@@ -6922,6 +6922,151 @@ paths:
           description: Invalid payload
       security:
       - serviceCredential: []
+  /integrations/catalog/products/{sku}/barcodes:
+    put:
+      tags:
+      - catalog
+      operationId: setCatalogProductBarcodes
+      summary: Set the factory barcodes (GTIN/EAN) of one product by SKU
+      parameters:
+      - name: sku
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductBarcodesInput'
+      responses:
+        '200':
+          description: Product barcodes after the update
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - canonical_sku
+                    - barcodes
+                    properties:
+                      canonical_sku:
+                        type: string
+                      name:
+                        type: string
+                      barcodes:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProductBarcode'
+        '404':
+          description: No product found for the SKU
+        '422':
+          description: Invalid barcodes (each GTIN 8/12/13/14 digits with a valid check digit, no duplicates)
+      security:
+      - serviceCredential: []
+  /integrations/catalog/products/{sku}/supplier:
+    put:
+      tags:
+      - catalog
+      operationId: setCatalogProductSupplier
+      summary: Assign the supplier reference of one product by SKU
+      parameters:
+      - name: sku
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupplierRef'
+      responses:
+        '200':
+          description: Product supplier reference after the update
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - canonical_sku
+                    - supplier
+                    properties:
+                      canonical_sku:
+                        type: string
+                      name:
+                        type: string
+                      supplier:
+                        $ref: '#/components/schemas/SupplierRef'
+        '404':
+          description: No product found for the SKU
+        '422':
+          description: Invalid supplier reference
+      security:
+      - serviceCredential: []
+  /integrations/catalog/products/{sku}/priority:
+    put:
+      tags:
+      - catalog
+      operationId: setCatalogProductPriority
+      summary: Set the operational priority (hot/normal) of one product by SKU
+      parameters:
+      - name: sku
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - priority
+              properties:
+                priority:
+                  $ref: '#/components/schemas/ProductPriority'
+      responses:
+        '200':
+          description: Product priority after the update
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - canonical_sku
+                    - priority
+                    properties:
+                      canonical_sku:
+                        type: string
+                      name:
+                        type: string
+                      priority:
+                        $ref: '#/components/schemas/ProductPriority'
+        '404':
+          description: No product found for the SKU
+        '422':
+          description: Invalid priority (hot or normal)
+      security:
+      - serviceCredential: []
   /integrations/capacity/buckets:
     post:
       tags:
@@ -10751,6 +10896,361 @@ paths:
                 $ref: '#/components/schemas/LotCollection'
       security:
       - serviceCredential: []
+  /integrations/inventory/lots-for-picking:
+    get:
+      tags:
+      - Inventory
+      summary: List stock lots ordered for picking (FEFO/FIFO)
+      operationId: listLotsForPicking
+      parameters:
+      - name: warehouse_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sku
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: strategy
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [fefo, fifo]
+          default: fefo
+      - name: owner_party_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Lots with available stock, ordered for picking
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Lot'
+      security:
+      - serviceCredential: []
+  /integrations/inventory/velocity:
+    get:
+      tags:
+      - Inventory
+      summary: SKU outflow velocity and derived ABC classification
+      operationId: getSkuVelocity
+      parameters:
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: warehouse_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Velocity by SKU with ABC class (last 30 days by default)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SkuVelocity'
+      security:
+      - serviceCredential: []
+  /integrations/inventory/logical-on-hand:
+    get:
+      tags:
+      - Inventory
+      summary: Logical on-hand by SKU for a warehouse (physical-to-logical reconciliation)
+      operationId: getInventoryLogicalOnHand
+      parameters:
+      - name: warehouse_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Logical on-hand by SKU, summed across owners.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [sku, on_hand, reserved, available]
+                      properties:
+                        sku: { type: string }
+                        on_hand: { type: integer }
+                        reserved: { type: integer }
+                        available: { type: integer }
+      security:
+      - serviceCredential: []
+  /integrations/procurement/suppliers:
+    post:
+      tags: [Procurement]
+      summary: Register a supplier
+      operationId: registerSupplier
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RegisterSupplierRequest' } } }
+      responses:
+        '202': { description: Supplier registration accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    get:
+      tags: [Procurement]
+      summary: List suppliers
+      operationId: listSuppliers
+      parameters:
+      - { name: status, in: query, required: false, schema: { type: string, enum: [active, suspended] } }
+      responses:
+        '200': { description: The list of suppliers, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierCollection' } } } }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/suppliers/{supplierId}:
+    get:
+      tags: [Procurement]
+      summary: Get a supplier
+      operationId: getSupplier
+      parameters: [ { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The supplier, content: { application/json: { schema: { $ref: '#/components/schemas/SupplierEnvelope' } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    put:
+      tags: [Procurement]
+      summary: Update a supplier
+      operationId: updateSupplier
+      parameters: [ { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/UpdateSupplierRequest' } } }
+      responses:
+        '202': { description: Supplier update accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/suppliers/{supplierId}/suspend:
+    post:
+      tags: [Procurement]
+      summary: Suspend a supplier
+      operationId: suspendSupplier
+      parameters: [ { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/suppliers/{supplierId}/activate:
+    post:
+      tags: [Procurement]
+      summary: Activate a supplier
+      operationId: activateSupplier
+      parameters: [ { name: supplierId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders:
+    post:
+      tags: [Procurement]
+      summary: Create a purchase order
+      operationId: createPurchaseOrder
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CreatePurchaseOrderRequest' } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    get:
+      tags: [Procurement]
+      summary: List purchase orders
+      operationId: listPurchaseOrders
+      parameters:
+      - { name: status, in: query, required: false, schema: { type: string, enum: [draft, approved, partially_received, received, closed, cancelled] } }
+      - { name: supplier_id, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: The list of purchase orders, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderCollection' } } } }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}:
+    get:
+      tags: [Procurement]
+      summary: Get a purchase order
+      operationId: getPurchaseOrder
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The purchase order, content: { application/json: { schema: { $ref: '#/components/schemas/PurchaseOrderEnvelope' } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}/lines:
+    put:
+      tags: [Procurement]
+      summary: Replace purchase order lines (draft only)
+      operationId: setPurchaseOrderLines
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/SetPurchaseOrderLinesRequest' } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}/approve:
+    post:
+      tags: [Procurement]
+      summary: Approve a purchase order
+      operationId: approvePurchaseOrder
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}/receive:
+    post:
+      tags: [Procurement]
+      summary: Receive goods against a purchase order
+      operationId: receivePurchaseOrder
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReceivePurchaseOrderRequest' } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}/close:
+    post:
+      tags: [Procurement]
+      summary: Close a purchase order
+      operationId: closePurchaseOrder
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/procurement/purchase-orders/{purchaseOrderId}/cancel:
+    post:
+      tags: [Procurement]
+      summary: Cancel a purchase order
+      operationId: cancelPurchaseOrder
+      parameters: [ { name: purchaseOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/customs/bonded-entries:
+    post:
+      tags: [Customs]
+      summary: Register a bonded-warehouse entry (transitory import regime)
+      operationId: registerBondedEntry
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RegisterBondedEntryRequest' } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    get:
+      tags: [Customs]
+      summary: List bonded-warehouse entries
+      operationId: listBondedEntries
+      parameters:
+      - { name: status, in: query, required: false, schema: { type: string, enum: [in_bond, nationalized, cancelled] } }
+      - { name: bonded_node_id, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The list of bonded entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/BondedEntry' } }
+                  meta: { $ref: '#/components/schemas/ListMeta' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/customs/bonded-entries/{bondedEntryId}:
+    get:
+      tags: [Customs]
+      summary: Get a bonded-warehouse entry
+      operationId: getBondedEntry
+      parameters: [ { name: bondedEntryId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The bonded entry, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/BondedEntry' } } } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/customs/bonded-entries/{bondedEntryId}/documents:
+    post:
+      tags: [Customs]
+      summary: Attach a customs document to a bonded entry
+      operationId: attachCustomsDocument
+      parameters: [ { name: bondedEntryId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CustomsDocument' } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/customs/bonded-entries/{bondedEntryId}/nationalize:
+    post:
+      tags: [Customs]
+      summary: Nationalize a bonded entry (goods become owned stock at destination)
+      operationId: nationalizeBondedEntry
+      parameters: [ { name: bondedEntryId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { warehouse_id: { type: string, format: uuid, description: Optional destination override } } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/customs/bonded-entries/{bondedEntryId}/cancel:
+    post:
+      tags: [Customs]
+      summary: Cancel a bonded entry
+      operationId: cancelBondedEntry
+      parameters: [ { name: bondedEntryId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 255 } } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
   /integrations/settlements:
     get:
       tags:
@@ -15250,6 +15750,169 @@ components:
               type: string
               format: date-time
               nullable: true
+    Supplier:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        legal_name: { type: string }
+        tax_id: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        default_incoterm: { type: string }
+        status: { type: string, enum: [active, suspended] }
+        contact:
+          type: object
+          properties:
+            contact_name: { type: string }
+            email: { type: string, format: email }
+            phone: { type: string, nullable: true }
+    SupplierEnvelope:
+      type: object
+      properties: { data: { $ref: '#/components/schemas/Supplier' } }
+    SupplierCollection:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/Supplier' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    RegisterSupplierRequest:
+      type: object
+      required: [legal_name, tax_id, country, currency, default_incoterm, contact_name, email]
+      properties:
+        legal_name: { type: string }
+        tax_id: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        default_incoterm: { type: string }
+        contact_name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+    UpdateSupplierRequest:
+      type: object
+      required: [legal_name, country, currency, default_incoterm, contact_name, email]
+      properties:
+        legal_name: { type: string }
+        country: { type: string, minLength: 2, maxLength: 2 }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        default_incoterm: { type: string }
+        contact_name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string, nullable: true }
+    PoLine:
+      type: object
+      properties:
+        sku: { type: string }
+        quantity: { type: integer }
+        unit_cost_cents: { type: integer }
+        received_quantity: { type: integer }
+        outstanding: { type: integer }
+    PurchaseOrder:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: PO-000123 }
+        supplier_id: { type: string, format: uuid }
+        currency: { type: string }
+        incoterm: { type: string }
+        status: { type: string, enum: [draft, approved, partially_received, received, closed, cancelled] }
+        lines: { type: array, items: { $ref: '#/components/schemas/PoLine' } }
+    PurchaseOrderEnvelope:
+      type: object
+      properties: { data: { $ref: '#/components/schemas/PurchaseOrder' } }
+    PurchaseOrderCollection:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/PurchaseOrder' } }
+        meta: { $ref: '#/components/schemas/ListMeta' }
+    CreatePurchaseOrderRequest:
+      type: object
+      required: [supplier_id, currency, incoterm, lines]
+      properties:
+        supplier_id: { type: string, format: uuid }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        incoterm: { type: string }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, quantity, unit_cost_cents]
+            properties:
+              sku: { type: string }
+              quantity: { type: integer, minimum: 1 }
+              unit_cost_cents: { type: integer, minimum: 0 }
+    SetPurchaseOrderLinesRequest:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, quantity, unit_cost_cents]
+            properties:
+              sku: { type: string }
+              quantity: { type: integer, minimum: 1 }
+              unit_cost_cents: { type: integer, minimum: 0 }
+    ReceivePurchaseOrderRequest:
+      type: object
+      required: [warehouse_id, lines]
+      properties:
+        warehouse_id: { type: string, format: uuid }
+        lines:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [sku, accepted]
+            properties:
+              sku: { type: string }
+              accepted: { type: integer, minimum: 1 }
+              expires_at: { type: string, format: date, nullable: true }
+    BondedLine:
+      type: object
+      required: [sku, quantity, unit_cost_cents]
+      properties:
+        sku: { type: string, maxLength: 64 }
+        quantity: { type: integer, minimum: 1 }
+        unit_cost_cents: { type: integer, minimum: 0 }
+    CustomsDocument:
+      type: object
+      required: [type, reference]
+      properties:
+        type: { type: string, enum: [dui, poliza, manifiesto, other] }
+        reference: { type: string, maxLength: 128 }
+        issued_at: { type: string, format: date, nullable: true }
+    RegisterBondedEntryRequest:
+      type: object
+      required: [bonded_node_id, destination_warehouse_id, currency, deadline, lines]
+      properties:
+        bonded_node_id: { type: string, format: uuid }
+        destination_warehouse_id: { type: string, format: uuid }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        deadline: { type: string, format: date }
+        incoterm: { type: string, maxLength: 16, nullable: true }
+        supplier_id: { type: string, format: uuid, nullable: true }
+        purchase_order_number: { type: string, maxLength: 64, nullable: true }
+        lines: { type: array, minItems: 1, items: { $ref: '#/components/schemas/BondedLine' } }
+        documents: { type: array, items: { $ref: '#/components/schemas/CustomsDocument' } }
+    BondedEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: BOND-000123 }
+        bonded_node_id: { type: string, format: uuid }
+        destination_warehouse_id: { type: string, format: uuid }
+        currency: { type: string }
+        incoterm: { type: string, nullable: true }
+        supplier_id: { type: string, format: uuid, nullable: true }
+        purchase_order_number: { type: string, nullable: true }
+        deadline: { type: string, format: date }
+        status: { type: string, enum: [in_bond, nationalized, cancelled] }
+        days_to_deadline: { type: integer }
+        overdue: { type: boolean }
+        lines: { type: array, items: { $ref: '#/components/schemas/BondedLine' } }
+        documents: { type: array, items: { $ref: '#/components/schemas/CustomsDocument' } }
     ListMeta:
       type: object
       description: >-
@@ -16657,6 +17320,7 @@ components:
       - unit_cost
       - received_at
       - goods_receipt_ref
+      - expires_at
       properties:
         id:
           type: string
@@ -16691,6 +17355,34 @@ components:
         goods_receipt_ref:
           type: string
           nullable: true
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Lot expiry date for FEFO (null = no expiry).
+    SkuVelocity:
+      type: object
+      required:
+      - sku
+      - outflow_qty
+      - movements
+      - abc_class
+      - share_pct
+      properties:
+        sku:
+          type: string
+        outflow_qty:
+          type: integer
+          minimum: 0
+        movements:
+          type: integer
+          minimum: 0
+        abc_class:
+          type: string
+          enum: [A, B, C]
+        share_pct:
+          type: number
+          format: float
     LotCollection:
       type: object
       required:
@@ -20973,6 +21665,7 @@ components:
       - pickup_point
       - central_warehouse
       - carrier_hub
+      - bonded_warehouse
     OperationalCorridor:
       type: object
       description: |
@@ -24820,6 +25513,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CommerceProductMedia'
+        barcodes:
+          type: array
+          description: Factory barcodes (GTIN/EAN). SKU null means the canonical SKU.
+          items:
+            $ref: '#/components/schemas/ProductBarcode'
+        supplier:
+          $ref: '#/components/schemas/SupplierRef'
+        priority:
+          $ref: '#/components/schemas/ProductPriority'
     CommerceProductVariant:
       type: object
       required: [sku, name, attributes]
@@ -24842,6 +25544,37 @@ components:
           type: string
         position:
           type: integer
+    ProductBarcode:
+      type: object
+      required: [gtin, pack_level]
+      properties:
+        gtin:
+          type: string
+          description: Digits only; 8, 12, 13 or 14 with a valid GS1 check digit.
+        pack_level:
+          type: string
+          enum: [each, inner, case]
+        sku:
+          type: [string, 'null']
+          description: Null means the product canonical SKU.
+    ProductBarcodesInput:
+      type: object
+      required: [barcodes]
+      properties:
+        barcodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductBarcode'
+    SupplierRef:
+      type: object
+      properties:
+        code:
+          type: [string, 'null']
+        name:
+          type: [string, 'null']
+    ProductPriority:
+      type: string
+      enum: [hot, normal]
     CommerceCategory:
       type: object
       required: [id, name, slug]

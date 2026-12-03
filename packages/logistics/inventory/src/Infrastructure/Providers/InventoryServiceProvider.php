@@ -19,8 +19,14 @@ use Logistics\Inventory\Application\Command\TransferStock\TransferStock;
 use Logistics\Inventory\Application\Command\TransferStock\TransferStockHandler;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromise;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromiseHandler;
+use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPicking;
+use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPickingHandler;
+use Logistics\Inventory\Application\Query\GetSkuVelocity\GetSkuVelocity;
+use Logistics\Inventory\Application\Query\GetSkuVelocity\GetSkuVelocityHandler;
 use Logistics\Inventory\Application\Query\GetStockOnHand\GetStockOnHand;
 use Logistics\Inventory\Application\Query\GetStockOnHand\GetStockOnHandHandler;
+use Logistics\Inventory\Application\Query\ListLogicalOnHandByWarehouse\ListLogicalOnHandByWarehouse;
+use Logistics\Inventory\Application\Query\ListLogicalOnHandByWarehouse\ListLogicalOnHandByWarehouseHandler;
 use Logistics\Inventory\Application\Query\ListLots\ListLots;
 use Logistics\Inventory\Application\Query\ListLots\ListLotsHandler;
 use Logistics\Inventory\Domain\Contract\StockLotRepository;
@@ -52,6 +58,11 @@ final class InventoryServiceProvider extends ServiceProvider
         GetStockOnHand::class => GetStockOnHandHandler::class,
         ListLots::class => ListLotsHandler::class,
         GetAvailableToPromise::class => GetAvailableToPromiseHandler::class,
+        // Ola I: FEFO (lotes ordenados para picking) y velocity/ABC (lectura derivada del ledger).
+        GetLotsForPicking::class => GetLotsForPickingHandler::class,
+        GetSkuVelocity::class => GetSkuVelocityHandler::class,
+        // Ola II: on-hand lógico por almacén (suma de dueños) para la reconciliación físico↔lógico.
+        ListLogicalOnHandByWarehouse::class => ListLogicalOnHandByWarehouseHandler::class,
     ];
 
     public function register(): void
@@ -63,6 +74,8 @@ final class InventoryServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations');
+        // Vistas Blade del contexto (p. ej. el cockpit de velocity/ABC del admin).
+        $this->loadViewsFrom(__DIR__.'/../../../resources/views', 'logistics-inventory');
 
         $registry = $this->app->make(HandlerRegistry::class);
         foreach (self::HANDLERS as $message => $handler) {

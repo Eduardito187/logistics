@@ -11,7 +11,7 @@ use Logistics\Shared\Application\Command\Command;
  *
  * `fulfillmentMode` es el valor del enum FulfillmentMode (`owned` | `fbd` | `dropship`). Para stock propio
  * va `owned` y `ownerPartyId` null; para consignación de un seller va `fbd`/`dropship` con el id del seller.
- * `receivedAt` en ISO-8601; null = ahora.
+ * `receivedAt` en ISO-8601; null = ahora. `expiresAt` en ISO-8601 (FEFO); null = el SKU no vence.
  */
 final readonly class ReceiveStock implements Command
 {
@@ -26,5 +26,6 @@ final readonly class ReceiveStock implements Command
         public string $currency = 'BOB',
         public ?string $receivedAt = null,
         public ?string $goodsReceiptRef = null,
+        public ?string $expiresAt = null,
     ) {}
 }

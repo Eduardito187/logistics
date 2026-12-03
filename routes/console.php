@@ -76,6 +76,13 @@ Schedule::command('logistics:fleet:document-alerts')
     ->withoutOverlapping()
     ->runInBackground();
 
+// OLA III (customs, F2): barre a diario las entradas en depósito transitorio y, si algún plazo del régimen
+// cae dentro de la ventana (default 15 días) o ya venció, emite el resumen al outbox para avisar al supervisor.
+Schedule::command('logistics:customs:deadline-alerts')
+    ->dailyAt('07:05')
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Expiración de órdenes comerciales impagas (ADR 020): cancela las órdenes Pending cuya ventana por
 // método de pago venció (qr_bcb 6h / card 12h / bank_transfer y cash 24h / default; configurable por
 // env en config/commerce.php), liberando así el cupo reservado. source='cron', reason='unpaid_timeout'.

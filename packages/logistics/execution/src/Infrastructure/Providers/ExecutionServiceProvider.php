@@ -528,13 +528,15 @@ final class ExecutionServiceProvider extends ServiceProvider
 
                 $bus = $app->make(QueryBus::class);
                 $result = $bus instanceof QueryBus ? $bus->ask($query) : null;
-                if (!is_object($result)) {
-                    return null;
-                }
 
-                // La vista pública de warehouse expone el SKU como propiedad `sku`; se lee sin acoplarse al
-                // tipo concreto (get_object_vars evita el acceso a una propiedad desconocida).
-                $sku = get_object_vars($result)['sku'] ?? null;
+                // `ResolveBarcode` de warehouse devuelve el SKU como string (o null si el código no está
+                // mapeado). Se tolera además, sin acoplarse al tipo concreto, una eventual vista/objeto que
+                // exponga el SKU en una propiedad `sku`, por compatibilidad hacia adelante.
+                $sku = match (true) {
+                    is_string($result) => $result,
+                    is_object($result) => (get_object_vars($result)['sku'] ?? null),
+                    default => null,
+                };
 
                 return is_string($sku) && trim($sku) !== '' ? $sku : null;
             };

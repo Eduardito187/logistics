@@ -28,13 +28,15 @@ final class StockLotMapper
             // El atributo es Carbon (cast datetime): convertir con toDateTimeImmutable (ver gotcha 22).
             $record->received_at->toDateTimeImmutable(),
             $record->goods_receipt_ref,
+            // FEFO: la fecha de vencimiento es nullable (filas viejas o SKU no perecedero) → null.
+            $record->expires_at?->toDateTimeImmutable(),
         );
     }
 
     /**
      * Fila de la tabla `inventory_lots`.
      *
-     * @return array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, unit_cost_cents: int, currency: string, received_at: string, goods_receipt_ref: ?string}
+     * @return array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, unit_cost_cents: int, currency: string, received_at: string, expires_at: ?string, goods_receipt_ref: ?string}
      */
     public function toRow(StockLot $lot): array
     {
@@ -52,6 +54,7 @@ final class StockLotMapper
             'unit_cost_cents' => $lot->unitCost()->cents,
             'currency' => $lot->unitCost()->currency,
             'received_at' => $lot->receivedAt()->format('Y-m-d H:i:s'),
+            'expires_at' => $lot->expiresAt()?->format('Y-m-d H:i:s'),
             'goods_receipt_ref' => $lot->goodsReceiptRef(),
         ];
     }

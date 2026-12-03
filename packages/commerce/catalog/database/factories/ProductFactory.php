@@ -32,6 +32,11 @@ final class ProductFactory extends Factory
             'status' => 'draft',
             'variants' => [],
             'media' => [],
+            // Sourcing (F4.1/F4.2/F3): defaults vacíos / prioridad normal.
+            'barcodes' => [],
+            'supplier_code' => null,
+            'supplier_name' => null,
+            'priority' => 'normal',
         ];
     }
 

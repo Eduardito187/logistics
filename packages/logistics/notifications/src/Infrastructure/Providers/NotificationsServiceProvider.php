@@ -67,6 +67,7 @@ use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\NotificationChannelDispatcher;
@@ -102,6 +103,9 @@ use Psr\Log\LoggerInterface;
  */
 final class NotificationsServiceProvider extends ServiceProvider
 {
+    /** Remitente por defecto de los correos internos cuando no hay `email.from_address` configurado. */
+    private const DEFAULT_FROM_ADDRESS = 'no-reply@dismac.test';
+
     /**
      * Pares mensaje → handler del contexto (comandos y consultas).
      *
@@ -323,7 +327,21 @@ final class NotificationsServiceProvider extends ServiceProvider
             return new FleetDocumentExpiryNotificationDispatcher(
                 $app->make(LoggerInterface::class),
                 $email,
-                (string) $config->get('logistics-notifications.email.from_address', 'no-reply@dismac.test'),
+                (string) $config->get('logistics-notifications.email.from_address', self::DEFAULT_FROM_ADDRESS),
+                (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
+                is_string($mailer) && $mailer !== '' ? $mailer : null,
+            );
+        });
+
+        $this->app->bind(CustomsDeadlineExpiryNotificationDispatcher::class, function ($app): CustomsDeadlineExpiryNotificationDispatcher {
+            $config = $app->make('config');
+            [$email] = $this->supervisorContacts($app);
+            $mailer = $config->get('logistics-notifications.email.mailer');
+
+            return new CustomsDeadlineExpiryNotificationDispatcher(
+                $app->make(LoggerInterface::class),
+                $email,
+                (string) $config->get('logistics-notifications.email.from_address', self::DEFAULT_FROM_ADDRESS),
                 (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
                 is_string($mailer) && $mailer !== '' ? $mailer : null,
             );
@@ -373,7 +391,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             Channel::Telegram->value => new TelegramChannelSender($telegramConfig, $pushImages),
             Channel::Email->value => new EmailChannelSender(
                 is_string($config['email']['mailer'] ?? null) ? $config['email']['mailer'] : null,
-                (string) ($config['email']['from_address'] ?? 'no-reply@dismac.test'),
+                (string) ($config['email']['from_address'] ?? self::DEFAULT_FROM_ADDRESS),
                 (string) ($config['email']['from_name'] ?? 'DisTrack'),
                 $app->make(ViewFactory::class),
                 $app->make(ProductImageResolver::class),
