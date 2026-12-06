@@ -145,10 +145,16 @@ USER logistics
 COPY --chown=${UID}:${GID} . /var/www/html
 
 # Cache mount de Composer: reusa los tarballs descargados entre builds (se persiste con
-# `cache-to: gha,mode=max` del job `image`). NO se hace `composer clear-cache`: la caché vive en el
-# mount, no en la capa de la imagen, así que no la infla y borrarla solo desperdiciaría la reutilización.
+# `cache-to: gha,mode=max` del job `image`). En el camino feliz NO se limpia la caché: vive en el mount,
+# no en la capa de la imagen, así que no la infla y borrarla desperdiciaría la reutilización.
+# AUTO-SANACIÓN: la caché persistida puede corromperse (p. ej. un archivo donde composer espera un
+# directorio → "exists and is not a directory"). Si el install falla, se limpia la caché y se reintenta:
+# solo paga el costo cuando ya está rota, sin perder el cacheo en los builds normales.
 RUN --mount=type=cache,target=/home/logistics/.composer/cache,uid=1000,gid=1000 \
-    composer install --no-dev --no-interaction --prefer-dist --no-progress --no-scripts
+    composer install --no-dev --no-interaction --prefer-dist --no-progress --no-scripts \
+      || { echo "composer install falló; limpio la caché posiblemente corrupta y reintento…"; \
+           composer clear-cache; \
+           composer install --no-dev --no-interaction --prefer-dist --no-progress --no-scripts; }
 
 # ============================================================
 # Assets stage — compila el tema Filament y los assets con Vite
@@ -222,9 +228,14 @@ COPY --chown=${UID}:${GID} . /var/www/html
 USER logistics
 
 # Dependencias de producción, autoloader autoritativo (sin escaneo de FS en runtime).
+# Mismo auto-sanado que el stage `vendor`: si una caché corrupta tumba el install, se limpia y reintenta.
 RUN --mount=type=cache,target=/home/logistics/.composer/cache,uid=1000,gid=1000 \
     composer install --no-dev --no-interaction --prefer-dist --no-progress \
-        --optimize-autoloader --classmap-authoritative --no-scripts
+        --optimize-autoloader --classmap-authoritative --no-scripts \
+      || { echo "composer install falló; limpio la caché posiblemente corrupta y reintento…"; \
+           composer clear-cache; \
+           composer install --no-dev --no-interaction --prefer-dist --no-progress \
+               --optimize-autoloader --classmap-authoritative --no-scripts; }
 
 # Assets compilados por Vite (tema Filament + app) desde el stage `assets`, y los
 # assets propios de Filament/Livewire publicados a public/ (vendor/filament, etc.).

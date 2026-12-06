@@ -24,6 +24,7 @@ use Logistics\Shipments\Domain\ValueObject\Money;
 use Logistics\Shipments\Domain\ValueObject\OrderSource;
 use Logistics\Shipments\Domain\ValueObject\ProductImageUrl;
 use Logistics\Shipments\Domain\ValueObject\ProductName;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentLineId;
 use Logistics\Shipments\Domain\ValueObject\Sku;
@@ -136,6 +137,10 @@ final class ReceiveShipmentHandler implements CommandHandler
             $command->customerId,
             $this->transportModeOf($command),
             $command->businessAccountId,
+            $command->codAmountCents,
+            $command->codCurrency,
+            $this->serviceLevelOf($command),
+            $command->slaMinutes,
         );
 
         $this->shipments->save($shipment);
@@ -255,6 +260,21 @@ final class ReceiveShipmentHandler implements CommandHandler
         }
 
         return TransportMode::default();
+    }
+
+    /**
+     * NIVEL DE SERVICIO del pedido (OLA 4), en cascada:
+     *
+     *  1. el nivel EXPLÍCITO del comando (standard | express | same_day), si vino y es válido;
+     *  2. estándar (default) para todo lo demás.
+     *
+     * A diferencia de la modalidad de transporte, la cuenta B2B no define aquí un default: `BusinessAccountView`
+     * no expone el nivel de servicio y no se amplía desde este contexto. Tolerante: un valor desconocido cae
+     * a estándar, nunca rompe el ingreso.
+     */
+    private function serviceLevelOf(ReceiveShipment $command): ServiceLevel
+    {
+        return ServiceLevel::tryFromLoose($command->serviceLevel) ?? ServiceLevel::default();
     }
 
     private function geoPointFrom(?float $lat, ?float $lng): ?GeoPoint

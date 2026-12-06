@@ -45,7 +45,13 @@ final readonly class RegisterVehicleHandler implements CommandHandler
         $vehicle = Vehicle::register(
             $this->vehicles->nextIdentity(),
             PlateNumber::of($command->plate),
-            Capacity::of($command->capacityKg, $command->capacityM3),
+            Capacity::of(
+                $command->capacityKg,
+                $command->capacityM3,
+                $command->cargoLengthCm,
+                $command->cargoWidthCm,
+                $command->cargoHeightCm,
+            ),
             $command->homeBaseNodeId,
             array_values($documents),
             VehicleStatus::fromLoose($command->status),

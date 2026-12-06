@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Logistics\Planning\Domain\Service;
 
 use Logistics\Planning\Domain\ValueObject\DeliveryCandidate;
+use Logistics\Planning\Domain\ValueObject\PackBox;
+use Logistics\Planning\Domain\ValueObject\PackResult;
 use Logistics\Planning\Domain\ValueObject\VehicleRouteProfile;
 
 /**
@@ -31,6 +33,11 @@ final class PackingBin
     /** @var list<DeliveryCandidate> */
     private array $candidates = [];
 
+    /** Método con que se validó el contenido actual del bin (para reportería): volumetric | heuristic. */
+    private string $method = PackResult::METHOD_HEURISTIC;
+
+    private readonly VolumetricPacker $packer;
+
     public function __construct(
         private readonly string $vehicleId,
         private readonly ?string $vehicleDepartmentId,
@@ -39,7 +46,13 @@ final class PackingBin
         private readonly VehicleRouteProfile $profile,
         private readonly VehicleCompatibility $compatibility,
         private readonly ?string $dedicatedCustomerId = null,
-    ) {}
+        private readonly ?float $cargoLengthCm = null,
+        private readonly ?float $cargoWidthCm = null,
+        private readonly ?float $cargoHeightCm = null,
+        ?VolumetricPacker $packer = null,
+    ) {
+        $this->packer = $packer ?? new VolumetricPacker;
+    }
 
     /**
      * ¿Puede este bin tomar un pedido del departamento/franja dados sin violar las invariantes?
@@ -68,8 +81,16 @@ final class PackingBin
             return false;
         }
 
-        return $this->usedKg + $candidate->weightKg <= $this->usableKg
+        $heuristicFits = $this->usedKg + $candidate->weightKg <= $this->usableKg
             && $this->usedM3 + $candidate->volumeM3 <= $this->usableM3;
+
+        // Refinamiento volumétrico (F11.5): solo si el chequeo kg/m3 ya pasó. Si falta geometría (del
+        // cajón o de algún bulto), el packer degrada y devuelve el mismo veredicto kg/m3 (sin cambios).
+        if (!$heuristicFits) {
+            return false;
+        }
+
+        return $this->evaluatePacking($candidate)->fits;
     }
 
     /**
@@ -86,6 +107,9 @@ final class PackingBin
         $this->usedKg += $candidate->weightKg;
         $this->usedM3 += $candidate->volumeM3;
         $this->candidates[] = $candidate;
+
+        // El método del bin lo marca su contenido ya colocado: volumétrico solo si hay geometría completa.
+        $this->method = $this->evaluatePackingOf($this->candidates)->method;
     }
 
     public function isEmpty(): bool
@@ -119,6 +143,54 @@ final class PackingBin
     public function candidates(): array
     {
         return $this->candidates;
+    }
+
+    /**
+     * Método con que quedó validado el contenido del bin: 'volumetric' si se usó geometría real, o
+     * 'heuristic' si se decidió por kg/m3 (faltaban dimensiones). Para reportería del empaque.
+     */
+    public function method(): string
+    {
+        return $this->method;
+    }
+
+    /**
+     * Evalúa el empaque de los candidatos ya colocados MÁS uno nuevo (para decidir si aceptarlo).
+     */
+    private function evaluatePacking(DeliveryCandidate $incoming): PackResult
+    {
+        $candidates = $this->candidates;
+        $candidates[] = $incoming;
+
+        return $this->evaluatePackingOf($candidates);
+    }
+
+    /**
+     * Corre el empaque volumétrico sobre un conjunto de candidatos. Degrada a la heurística kg/m3 (ya
+     * chequeada aguas arriba, de ahí fits=true) cuando falta geometría del cajón o de algún bulto.
+     *
+     * @param list<DeliveryCandidate> $candidates
+     */
+    private function evaluatePackingOf(array $candidates): PackResult
+    {
+        $utilization = $this->usableM3 > 0.0 ? $this->usedM3 / $this->usableM3 : 0.0;
+
+        return $this->packer->pack(
+            $this->cargoLengthCm,
+            $this->cargoWidthCm,
+            $this->cargoHeightCm,
+            array_values(array_map(
+                static fn (DeliveryCandidate $c): PackBox => PackBox::of(
+                    $c->lengthCm,
+                    $c->widthCm,
+                    $c->heightCm,
+                ),
+                $candidates,
+            )),
+            // El chequeo kg/m3 ya pasó antes de llegar aquí: la rama heurística conserva ese veredicto.
+            true,
+            $utilization,
+        );
     }
 
     /**

@@ -29,6 +29,7 @@ final readonly class NetworkItineraryRouter implements ItineraryRouter
         string $haulageMode,
         ?string $carrierId,
         ?string $carrierHubNodeId,
+        string $deliveryMode = '',
     ): array {
         return $this->planner->planLegs(
             $originNodeId,
@@ -38,6 +39,7 @@ final readonly class NetworkItineraryRouter implements ItineraryRouter
             $haulageMode,
             $carrierId,
             $carrierHubNodeId,
+            $deliveryMode,
         );
     }
 }

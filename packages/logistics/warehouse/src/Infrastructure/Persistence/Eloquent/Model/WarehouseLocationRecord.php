@@ -21,6 +21,15 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Factory\WarehouseLoc
  * @property string|null $rack
  * @property string|null $bin
  * @property bool        $active
+ * @property string|null $pos_x
+ * @property string|null $pos_y
+ * @property string|null $pos_z
+ * @property string|null $dim_w
+ * @property string|null $dim_d
+ * @property string|null $dim_h
+ * @property string|null $max_weight_kg
+ * @property string|null $max_volume_m3
+ * @property int|null    $level
  */
 final class WarehouseLocationRecord extends Model
 {

@@ -37,9 +37,18 @@ enum Channel: string
     case Sms = 'SMS';
 
     /**
+     * WhatsApp: un canal más de la mensajería del cliente (OLA V / F8a). El proveedor es pluggable
+     * (self-host vs Cloud API/Meta) y se resuelve en runtime por configuración. No entra en la cascada
+     * por defecto (es opcional; se activa por regla en el admin) para no sumar costo/saturación por
+     * defecto.
+     */
+    case Whatsapp = 'WHATSAPP';
+
+    /**
      * Valores que se persistieron con versiones anteriores del enum y su equivalente actual. El push
      * se llamó `PUSH_FCM` (primera versión) y luego `PUSH_NTFY` (transporte ntfy, ya retirado); hoy es
-     * `FCM`. `WEB_PUSH` y `WHATSAPP` no tienen equivalente: se descartan al leer.
+     * `FCM`. `WEB_PUSH` no tiene equivalente: se descarta al leer. `WHATSAPP` vuelve a ser un canal
+     * vigente (ver `Channel::Whatsapp`), así que ya no se descarta.
      */
     private const LEGACY_ALIASES = [
         'PUSH_FCM' => 'FCM',
@@ -60,13 +69,13 @@ enum Channel: string
     }
 
     /**
-     * ¿El canal admite una imagen (collage de productos / thumbnail)? Push (FCM) y Telegram sí; SMS no;
-     * email arma su propio HTML con el listado de productos (no una sola imagen).
+     * ¿El canal admite una imagen (collage de productos / thumbnail)? Push (FCM), Telegram y WhatsApp
+     * sí; SMS no; email arma su propio HTML con el listado de productos (no una sola imagen).
      */
     public function supportsImage(): bool
     {
         return match ($this) {
-            self::Fcm, self::Telegram => true,
+            self::Fcm, self::Telegram, self::Whatsapp => true,
             self::Email, self::Sms => false,
         };
     }

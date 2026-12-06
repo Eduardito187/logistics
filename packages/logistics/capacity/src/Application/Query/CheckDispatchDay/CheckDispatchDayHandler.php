@@ -38,8 +38,12 @@ final readonly class CheckDispatchDayHandler implements QueryHandler
             $blackout = $this->blackouts->findByDate($date, null);
         }
 
-        $horizon = $this->horizons->findFor($municipalityId);
-        // Sin horizonte registrado, no se restringe por horizonte (compatibilidad con cupos a mano).
+        // El horizonte evaluado es el de la ZONA cuando la consulta es por zona (eje alternativo); si no,
+        // el del municipio (o global). Sin horizonte registrado, no se restringe (compatibilidad con cupos
+        // definidos a mano antes de activar por rango).
+        $horizon = $query->zoneId !== null
+            ? $this->horizons->findForZone($query->zoneId)
+            : $this->horizons->findFor($municipalityId);
         $withinHorizon = $horizon === null || $horizon->covers($date);
 
         return new DispatchDayAvailabilityView(

@@ -16,7 +16,8 @@ use Logistics\Planning\Domain\Model\PlannedStop;
  * Se arma desde el agregado con fromPlan(); las consultas nunca exponen el objeto de dominio. Los datos
  * humanos —placa del camión, chofer del día, de dónde sale el camión y los datos legibles de cada parada
  * (pedido, cliente, dirección corta, modalidad, unidades, hora elegida por el cliente)— los resuelve EN
- * LOTE el PlanViewAssembler; quedan en null si no se conocen.
+ * LOTE el PlanViewAssembler; quedan en null si no se conocen. El nivel de servicio y su prioridad salen de
+ * la propia parada (no del lote de envíos).
  *
  * `distanceKm` / `durationMinutes` son los totales del recorrido por calles ya calculado y guardado con el
  * plan (su geometría); null mientras el plan no la tenga.
@@ -141,6 +142,8 @@ final readonly class PlanView
             $facts === null
                 ? null
                 : CustomerTimeWindow::on($planDate, $facts->windowStart, $facts->windowEnd, $timezone)?->toArray(),
+            $stop->serviceLevel()->value,
+            $stop->serviceLevel()->priority(),
         );
     }
 }

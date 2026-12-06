@@ -13,6 +13,7 @@ use Logistics\Planning\Domain\Contract\PendingDeliveryProvider;
 use Logistics\Planning\Domain\Contract\ReplanBacklogRepository;
 use Logistics\Planning\Domain\ValueObject\DeliveryCandidate;
 use Logistics\Planning\Domain\ValueObject\PlanDate;
+use Logistics\Planning\Domain\ValueObject\ServiceLevel;
 use Logistics\Planning\Domain\ValueObject\ShipmentRouteRequirement;
 use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
@@ -40,7 +41,8 @@ use Throwable;
  * producto y marca de "carga estimada" en el candidato. Requisitos de ruteo (R-04): leídos solo para los
  * envíos del lote. Cada lectura va en LOTES (chunkById + whereIn por lote), sin N+1, para escalar a miles de
  * pedidos sin cargarlos todos de golpe. La franja se lee de la ventana horaria del envío
- * (delivery_window_start/end) si la trae.
+ * (delivery_window_start/end) si la trae. El nivel de servicio (`service_level`: standard|express|same_day)
+ * se lee del envío y se propaga al candidato para priorizar las entregas urgentes dentro del día.
  */
 final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryProvider
 {
@@ -61,6 +63,7 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
         private ShipmentLoadReader $loads,
         private ReplanBacklogRepository $backlog,
         private Clock $clock,
+        private ShipmentBoxReader $boxes,
     ) {}
 
     public function pendingFor(PlanDate $date): array
@@ -104,12 +107,13 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
                     $ids[] = (string) $record->id;
                 }
 
-                // Carga y requisitos EN LOTE, solo de los envíos de este lote (whereIn, sin N+1).
+                // Carga, requisitos y caja representativa EN LOTE, solo de los envíos de este lote (whereIn, sin N+1).
                 $loads = $this->loads->loadsFor($ids);
                 $requirements = $this->shipmentRequirements($ids);
+                $boxes = $this->boxes->boxesFor($ids);
 
                 foreach ($chunk as $record) {
-                    $candidate = $this->toCandidate($record, $loads, $requirements);
+                    $candidate = $this->toCandidate($record, $loads, $requirements, $boxes);
                     if ($candidate !== null) {
                         $candidates[] = $candidate;
                     }
@@ -123,10 +127,11 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
      * Traduce una fila de envío a un candidato, resolviendo departamento y su carga. Devuelve null si el
      * envío no tiene coordenadas numéricas (no se puede rutear ni ubicar).
      *
-     * @param array<string, array{kg: float, m3: float, estimated: bool}> $loads        carga por envío
-     * @param array<string, ShipmentRouteRequirement>                     $requirements requisitos (R-04) por envío
+     * @param array<string, array{kg: float, m3: float, estimated: bool}>                           $loads        carga por envío
+     * @param array<string, ShipmentRouteRequirement>                                               $requirements requisitos (R-04) por envío
+     * @param array<string, array{lengthCm: float|null, widthCm: float|null, heightCm: float|null}> $boxes        caja representativa por envío
      */
-    private function toCandidate(ShipmentRecord $record, array $loads, array $requirements): ?DeliveryCandidate
+    private function toCandidate(ShipmentRecord $record, array $loads, array $requirements, array $boxes): ?DeliveryCandidate
     {
         if (!is_numeric($record->lat) || !is_numeric($record->lng)) {
             return null;
@@ -148,6 +153,16 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
         $windowStart = is_string($record->delivery_window_start) ? $record->delivery_window_start : null;
         $windowEnd = is_string($record->delivery_window_end) ? $record->delivery_window_end : null;
         $slot = $windowStart !== null && $windowEnd !== null ? "{$windowStart}-{$windowEnd}" : null;
+
+        // Nivel de servicio del envío (standard|express|same_day): se lee del contrato PIN `service_level`.
+        // Se accede por getAttribute (no por propiedad tipada) para no acoplar Planificación al esquema de
+        // Envíos. Tolerante: los envíos viejos (o un entorno sin la columna) no traen el dato → Standard.
+        $serviceLevelRaw = $record->getAttribute('service_level');
+        $serviceLevel = ServiceLevel::fromShipment(is_string($serviceLevelRaw) ? $serviceLevelRaw : null);
+
+        // Caja representativa del envío (máx por eje entre sus líneas, desde el catálogo). Si el envío no
+        // trae ninguna medida, las tres quedan null y el empaque degrada a la heurística kg/m³.
+        $box = $boxes[$shipmentId] ?? null;
 
         return DeliveryCandidate::of(
             shipmentId: $shipmentId,
@@ -171,6 +186,10 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
             customerId: is_string($record->business_account_id) && $record->business_account_id !== ''
                 ? $record->business_account_id
                 : (is_string($record->customer_id) ? $record->customer_id : null),
+            serviceLevel: $serviceLevel,
+            lengthCm: $box['lengthCm'] ?? null,
+            widthCm: $box['widthCm'] ?? null,
+            heightCm: $box['heightCm'] ?? null,
         );
     }
 

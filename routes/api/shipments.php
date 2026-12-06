@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Api\V1\App\ShipmentItineraryController;
 use Illuminate\Support\Facades\Route;
 use Logistics\Shipments\Presentation\Http\Controller\BusinessAccountBalanceController;
+use Logistics\Shipments\Presentation\Http\Controller\ChangeServiceLevelController;
 use Logistics\Shipments\Presentation\Http\Controller\DailyKpisController;
 use Logistics\Shipments\Presentation\Http\Controller\GeocodeShipmentAddressController;
 use Logistics\Shipments\Presentation\Http\Controller\ImportShipmentsController;
@@ -13,6 +15,7 @@ use Logistics\Shipments\Presentation\Http\Controller\LookupOrdersController;
 use Logistics\Shipments\Presentation\Http\Controller\ReceiveShipmentController;
 use Logistics\Shipments\Presentation\Http\Controller\RecordCustomerPickupController;
 use Logistics\Shipments\Presentation\Http\Controller\RescheduleShipmentsController;
+use Logistics\Shipments\Presentation\Http\Controller\SetCodController;
 use Logistics\Shipments\Presentation\Http\Controller\ShipmentBalanceController;
 use Logistics\Shipments\Presentation\Http\Controller\ShipmentSummaryController;
 use Logistics\Shipments\Presentation\Http\Controller\ShowShipmentController;
@@ -58,6 +61,9 @@ return [
             // Saldo «x de n» (backorder, OLA 4.5) de un pedido: entregado vs pendiente por SKU/bulto. Antes de
             // {shipment} para que "balance" no se tome como id; el alcance por rol lo resuelve el controller.
             Route::get('shipments/{shipment}/balance', ShipmentBalanceController::class)->name('balance');
+            // Itinerario multi-tramo del envío con puntos de control (OLA VII). Antes de {shipment} para que
+            // "legs" no se tome como id; el alcance por rol lo resuelve el propio controller.
+            Route::get('shipments/{shipment}/legs', ShipmentItineraryController::class)->name('legs');
             Route::get('shipments/{shipment}', ShowShipmentController::class)->name('show');
             Route::post('shipments/{shipment}/geocode', GeocodeShipmentAddressController::class)
                 ->middleware('order.scope')
@@ -67,6 +73,14 @@ return [
             Route::post('shipments/{shipment}/customer-pickup', RecordCustomerPickupController::class)
                 ->middleware(['order.scope', 'role:tienda,supervisor,admin,planificador'])
                 ->name('customer-pickup');
+            // OLA IV (F5/F6): monto a cobrar en destino (COD) y nivel de servicio del envío. Escritura de
+            // oficina con alcance por rol.
+            Route::put('shipments/{shipment}/cod', SetCodController::class)
+                ->middleware(['order.scope', 'role:supervisor,admin,planificador'])
+                ->name('cod');
+            Route::put('shipments/{shipment}/service-level', ChangeServiceLevelController::class)
+                ->middleware(['order.scope', 'role:supervisor,admin,planificador'])
+                ->name('service-level');
 
             // Saldo «x de n» por CUENTA B2B (OLA 4.5): consolidado de los envíos de la cuenta. Solo oficina.
             Route::get('business-accounts/{account}/balance', BusinessAccountBalanceController::class)

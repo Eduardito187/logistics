@@ -15,9 +15,10 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
  * Regresión del 500 de `GET /app/notifications/all`: filas persistidas con canales históricos del enum
- * (`PUSH_FCM`, `PUSH_NTFY`, `WEB_PUSH`, `WHATSAPP`) no deben tumbar los listados. Los alias del push se
- * leen como `FCM`; un canal actual sin equivalente hace que la fila se omita (con log), no un 500.
- * Cubre además la migración de datos que normaliza esas filas (idempotente).
+ * (`PUSH_FCM`, `PUSH_NTFY`, `WEB_PUSH`) no deben tumbar los listados. Los alias del push se leen como
+ * `FCM`; un canal actual sin equivalente (`WEB_PUSH`) hace que la fila se omita (con log), no un 500.
+ * `WHATSAPP` volvió a ser un canal vigente (OLA V / F8a): ya no se descarta. Cubre además la migración de
+ * datos que normaliza esas filas (idempotente).
  */
 beforeEach(function (): void {
     $this->withoutMiddleware();
@@ -39,13 +40,14 @@ function legacyNotificationRow(array $overrides = []): NotificationRecord
     ], $overrides));
 }
 
-it('Channel::fromStored traduce alias históricos y devuelve null para canales retirados', function (): void {
+it('Channel::fromStored traduce alias históricos, devuelve null para canales retirados y lee WHATSAPP vigente', function (): void {
     expect(Channel::fromStored('PUSH_FCM'))->toBe(Channel::Fcm)
         ->and(Channel::fromStored('PUSH_NTFY'))->toBe(Channel::Fcm)
         ->and(Channel::fromStored('FCM'))->toBe(Channel::Fcm)
         ->and(Channel::fromStored('email'))->toBe(Channel::Email)
         ->and(Channel::fromStored('WEB_PUSH'))->toBeNull()
-        ->and(Channel::fromStored('WHATSAPP'))->toBeNull();
+        // WHATSAPP volvió a ser un canal vigente (OLA V / F8a): ya no se descarta.
+        ->and(Channel::fromStored('WHATSAPP'))->toBe(Channel::Whatsapp);
 });
 
 it('GET /app/notifications/all responde 200 con filas PUSH_FCM y omite las irreconstruibles', function (): void {
@@ -65,14 +67,16 @@ it('GET /app/notifications/all responde 200 con filas PUSH_FCM y omite las irrec
 });
 
 it('el repositorio reconstituye la fila vieja con canales y intentos normalizados', function (): void {
-    $legacy = legacyNotificationRow(['attempts' => ['PUSH_FCM' => 1, 'PUSH_NTFY' => 2, 'WHATSAPP' => 1]]);
+    // WEB_PUSH (retirado) se descarta de los intentos; WHATSAPP (vigente) se conserva; los alias del
+    // push se funden en FCM.
+    $legacy = legacyNotificationRow(['attempts' => ['PUSH_FCM' => 1, 'PUSH_NTFY' => 2, 'WEB_PUSH' => 5, 'WHATSAPP' => 1]]);
 
     $notification = collect(app(NotificationRepository::class)->findByShipment($legacy->shipment_id))->first();
 
     expect($notification)->not->toBeNull()
         ->and($notification->currentChannel())->toBe(Channel::Fcm)
         ->and($notification->policy()->channels)->toBe([Channel::Fcm, Channel::Email, Channel::Sms])
-        ->and($notification->attempts())->toBe(['FCM' => 3]);
+        ->and($notification->attempts())->toBe(['FCM' => 3, 'WHATSAPP' => 1]);
 });
 
 it('las reglas y plantillas con canales históricos se leen sin reventar', function (): void {

@@ -40,10 +40,14 @@ final class StockLot extends AggregateRoot
         private Money $unitCost,
         private readonly DateTimeImmutable $receivedAt,
         private readonly ?string $goodsReceiptRef,
+        private readonly ?DateTimeImmutable $expiresAt = null,
     ) {}
 
     /**
      * Da de alta un lote nuevo al recibir stock. La cantidad entra como disponible; reservada arranca en 0.
+     *
+     * `expiresAt` (fecha de vencimiento del lote, FEFO) es opcional: el retail sin vencimiento lo deja null
+     * y conserva el comportamiento FIFO por `receivedAt`; solo los SKUs perecederos lo traen (ola I).
      */
     public static function receive(
         LotId $id,
@@ -54,6 +58,7 @@ final class StockLot extends AggregateRoot
         Money $unitCost,
         DateTimeImmutable $receivedAt,
         ?string $goodsReceiptRef = null,
+        ?DateTimeImmutable $expiresAt = null,
     ): self {
         $warehouseId = trim($warehouseId);
         if ($warehouseId === '') {
@@ -67,7 +72,7 @@ final class StockLot extends AggregateRoot
             throw InventoryException::because("La cantidad recibida debe ser positiva: {$quantity}.");
         }
 
-        $lot = new self($id, $warehouseId, $sku, $ownership, $quantity, 0, $unitCost, $receivedAt, $goodsReceiptRef);
+        $lot = new self($id, $warehouseId, $sku, $ownership, $quantity, 0, $unitCost, $receivedAt, $goodsReceiptRef, $expiresAt);
         $lot->recordEvent(new StockReceived(
             $id->toString(),
             $warehouseId,
@@ -79,6 +84,7 @@ final class StockLot extends AggregateRoot
             $unitCost->cents,
             $unitCost->currency,
             $goodsReceiptRef,
+            $expiresAt?->format(DATE_ATOM),
         ));
 
         return $lot;
@@ -97,8 +103,9 @@ final class StockLot extends AggregateRoot
         Money $unitCost,
         DateTimeImmutable $receivedAt,
         ?string $goodsReceiptRef = null,
+        ?DateTimeImmutable $expiresAt = null,
     ): self {
-        return new self($id, trim($warehouseId), trim($sku), $ownership, $quantity, 0, $unitCost, $receivedAt, $goodsReceiptRef);
+        return new self($id, trim($warehouseId), trim($sku), $ownership, $quantity, 0, $unitCost, $receivedAt, $goodsReceiptRef, $expiresAt);
     }
 
     /**
@@ -114,8 +121,9 @@ final class StockLot extends AggregateRoot
         Money $unitCost,
         DateTimeImmutable $receivedAt,
         ?string $goodsReceiptRef,
+        ?DateTimeImmutable $expiresAt = null,
     ): self {
-        return new self($id, $warehouseId, $sku, $ownership, $availableQuantity, $reservedQuantity, $unitCost, $receivedAt, $goodsReceiptRef);
+        return new self($id, $warehouseId, $sku, $ownership, $availableQuantity, $reservedQuantity, $unitCost, $receivedAt, $goodsReceiptRef, $expiresAt);
     }
 
     /**
@@ -307,6 +315,14 @@ final class StockLot extends AggregateRoot
     public function goodsReceiptRef(): ?string
     {
         return $this->goodsReceiptRef;
+    }
+
+    /**
+     * Fecha de vencimiento del lote (FEFO). Null = el SKU no vence (retail no perecedero).
+     */
+    public function expiresAt(): ?DateTimeImmutable
+    {
+        return $this->expiresAt;
     }
 
     private function assertPositive(int $quantity): void

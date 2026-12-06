@@ -14,6 +14,7 @@ use Logistics\Shipments\Domain\ValueObject\Customer;
 use Logistics\Shipments\Domain\ValueObject\DeliverySlot;
 use Logistics\Shipments\Domain\ValueObject\OrderSource;
 use Logistics\Shipments\Domain\ValueObject\ProductName;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentLineId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentStatus;
@@ -183,4 +184,119 @@ it('rejects rescheduling a cancelled shipment', function (): void {
 
     expect(fn () => $shipment->reschedule(DeliverySlot::of('2026-11-20', '09:00', '12:00')))
         ->toThrow(ShipmentsException::class, 'reprogramar');
+});
+
+it('defaults to no COD and standard service level', function (): void {
+    $shipment = receiveShipment();
+
+    expect($shipment->codAmountCents())->toBeNull()
+        ->and($shipment->codCurrency())->toBe('BOB')
+        ->and($shipment->serviceLevel())->toBe(ServiceLevel::Standard)
+        ->and($shipment->slaMinutes())->toBeNull();
+});
+
+it('receives a shipment with COD and a priority service level', function (): void {
+    $shipment = Shipment::receive(
+        ShipmentId::generate(),
+        OrderSource::Sap,
+        SourceReference::of(OrderSource::Sap, 'DM-260012346'),
+        Customer::of('Juana Perez'),
+        Address::of('Av. Siempre Viva 742'),
+        AddressConfidence::of(80),
+        [shipmentLine('LG-GT32', 'Heladera LG', 1)],
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        150000,
+        'BOB',
+        ServiceLevel::Express,
+        180,
+    );
+
+    expect($shipment->codAmountCents())->toBe(150000)
+        ->and($shipment->codCurrency())->toBe('BOB')
+        ->and($shipment->serviceLevel())->toBe(ServiceLevel::Express)
+        ->and($shipment->slaMinutes())->toBe(180);
+});
+
+it('sets and clears the COD (idempotent) and locks it after delivery', function (): void {
+    $shipment = receiveShipment();
+
+    $shipment->setCod(99000, 'BOB');
+    expect($shipment->codAmountCents())->toBe(99000);
+
+    // Limpiar COD.
+    $shipment->setCod(null, 'BOB');
+    expect($shipment->codAmountCents())->toBeNull();
+
+    $shipment->setCod(50000, 'USD');
+    $shipment->markDelivered();
+
+    // Entregado: ya no se edita el COD.
+    expect(fn () => $shipment->setCod(60000, 'USD'))
+        ->toThrow(ShipmentsException::class);
+});
+
+it('changes the service level and SLA while not in execution, and blocks it afterwards', function (): void {
+    $shipment = receiveShipment();
+
+    $shipment->changeServiceLevel(ServiceLevel::SameDay);
+    $shipment->setSlaMinutes(240);
+    expect($shipment->serviceLevel())->toBe(ServiceLevel::SameDay)
+        ->and($shipment->slaMinutes())->toBe(240);
+
+    $shipment->startExecution();
+    expect(fn () => $shipment->changeServiceLevel(ServiceLevel::Standard))
+        ->toThrow(ShipmentsException::class)
+        ->and(fn () => $shipment->setSlaMinutes(60))
+        ->toThrow(ShipmentsException::class);
+});
+
+it('carries the service level and COD in the ShipmentReceived payload', function (): void {
+    $shipment = Shipment::receive(
+        ShipmentId::generate(),
+        OrderSource::Sap,
+        SourceReference::of(OrderSource::Sap, 'DM-260012347'),
+        Customer::of('Juana Perez'),
+        Address::of('Av. Siempre Viva 742'),
+        AddressConfidence::of(80),
+        [shipmentLine('LG-GT32', 'Heladera LG', 1)],
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        120000,
+        'BOB',
+        ServiceLevel::Express,
+        null,
+    );
+
+    /** @var ShipmentReceived $event */
+    $event = $shipment->releaseEvents()[0];
+
+    expect($event->payload())->toMatchArray([
+        'service_level' => 'express',
+        'cod_amount_cents' => 120000,
+        'cod_currency' => 'BOB',
+    ]);
+});
+
+it('defaults the ShipmentReceived payload to standard service level and no COD', function (): void {
+    $shipment = receiveShipment();
+
+    /** @var ShipmentReceived $event */
+    $event = $shipment->releaseEvents()[0];
+
+    expect($event->payload())->toMatchArray([
+        'service_level' => 'standard',
+        'cod_amount_cents' => null,
+        'cod_currency' => null,
+    ]);
 });

@@ -98,6 +98,42 @@ it('con una sola parada o ninguna devuelve la entrada tal cual', function (): vo
         ->and($suggester->suggest(planningTripLineMatrix(), []))->toBe([]);
 });
 
+it('a igualdad de ventana y distancia adelanta la parada prioritaria, y sin prioridades no cambia nada', function (): void {
+    $suggester = new TripSequenceSuggester;
+    // Matriz equidistante: base y 3 paradas, toda distancia = 10. Cualquier orden tarda lo mismo y no llega
+    // tarde (sin ventanas): solo la prioridad del nivel de servicio puede desempatar.
+    $grid = [];
+    for ($i = 0; $i < 4; $i++) {
+        $row = [];
+        for ($j = 0; $j < 4; $j++) {
+            $row[] = $i === $j ? 0.0 : 10.0;
+        }
+        $grid[] = $row;
+    }
+    $matrix = DistanceMatrix::fromArrays($grid, $grid);
+
+    // Sin prioridades: se conserva el orden de entrada (comportamiento histórico).
+    expect($suggester->suggest($matrix, [1, 2, 3]))->toBe([1, 2, 3]);
+
+    // La parada 3 es prioritaria (same_day = 2): pasa al frente sin empeorar retraso ni distancia.
+    expect($suggester->suggest($matrix, [1, 2, 3], [], 0.0, [3 => 2])[0])->toBe(3);
+});
+
+it('la prioridad no pisa las ventanas ni la distancia: la hora elegida sigue mandando', function (): void {
+    $suggester = new TripSequenceSuggester;
+    $matrix = planningTripLineMatrix();
+    // La parada 3 cierra a los 30 s y debe ir primero para no llegar tarde. La parada 1 se marca como
+    // prioritaria, pero adelantarla haría llegar tarde (o alargaría el recorrido) a la 3: la ventana y la
+    // distancia mandan, la prioridad solo desempata a igualdad de ambas.
+    $windows = [3 => TimeWindow::of(0.0, 30.0)];
+
+    $order = $suggester->suggest($matrix, [1, 2, 3], $windows, 5.0, [1 => 2]);
+    $timeline = $suggester->timeline($matrix, $order, $windows, 5.0);
+
+    expect($order)->toBe([3, 2, 1])
+        ->and($timeline['lateness_seconds'])->toBe(0.0);
+});
+
 it('la matriz en línea recta es simétrica, con diagonal en cero y tiempo = distancia / velocidad', function (): void {
     $matrix = (new StraightLineMatrixBuilder)->build(
         [GeoPoint::of(-16.5, -68.15), GeoPoint::of(-16.5, -68.12)],

@@ -13,6 +13,7 @@ use Commerce\Catalog\Presentation\Filament\Resources\ProductResource\Pages\Creat
 use Commerce\Catalog\Presentation\Filament\Resources\ProductResource\Pages\ListProducts;
 use Commerce\Catalog\Presentation\Filament\Resources\ProductResource\Pages\ViewProduct;
 use Commerce\Catalog\Presentation\Filament\Support\PhysicalSpecForm;
+use Commerce\Catalog\Presentation\Filament\Support\SourcingForm;
 use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\KeyValue;
@@ -150,6 +151,13 @@ final class ProductResource extends Resource
                 ->columns(2)
                 ->collapsible()
                 ->columnSpanFull(),
+            // Sourcing (F4.1/F4.2/F3), opcional: si se carga, CreateProduct despacha los comandos tras el alta.
+            Section::make(__('Barcodes & sourcing'))
+                ->description(__('Optional. Factory barcodes, supplier reference and operational priority.'))
+                ->schema(SourcingForm::fields())
+                ->columns(2)
+                ->collapsible()
+                ->columnSpanFull(),
         ]);
     }
 
@@ -206,6 +214,25 @@ final class ProductResource extends Resource
                         ->state(static fn (ProductRecord $record): string => PhysicalSpecForm::recordVolume($record)),
                 ])
                 ->columns(3),
+            Section::make(__('Barcodes & sourcing'))
+                ->schema([
+                    TextEntry::make('priority')
+                        ->label(__('Priority'))
+                        ->badge()
+                        ->color(static fn (?string $state): string => SourcingForm::priorityColor($state))
+                        ->formatStateUsing(static fn (?string $state): string => SourcingForm::priorityLabel($state)),
+                    TextEntry::make('barcodes_count')
+                        ->label(__('Barcodes'))
+                        ->state(static fn (ProductRecord $record): int => SourcingForm::barcodeCount($record))
+                        ->formatStateUsing(static fn (int $state): string => (string) $state),
+                    TextEntry::make('supplier_code')
+                        ->label(__('Supplier code'))
+                        ->placeholder(__('Not set')),
+                    TextEntry::make('supplier_name')
+                        ->label(__('Supplier name'))
+                        ->placeholder(__('Not set')),
+                ])
+                ->columns(2),
         ]);
     }
 
@@ -245,6 +272,18 @@ final class ProductResource extends Resource
                     ->badge()
                     ->color(static fn (string $state): string => PhysicalSpecForm::completenessColor($state))
                     ->formatStateUsing(static fn (string $state): string => PhysicalSpecForm::completenessLabel($state)),
+                // Prioridad operativa (F3): el producto caliente resalta.
+                TextColumn::make('priority')
+                    ->label(__('Priority'))
+                    ->badge()
+                    ->color(static fn (?string $state): string => SourcingForm::priorityColor($state))
+                    ->formatStateUsing(static fn (?string $state): string => SourcingForm::priorityLabel($state))
+                    ->sortable(),
+                // Cantidad de códigos de barras de fábrica (F4.1).
+                TextColumn::make('barcodes_count')
+                    ->label(__('Barcodes'))
+                    ->state(static fn (ProductRecord $record): int => SourcingForm::barcodeCount($record))
+                    ->badge(),
             ])
             ->filters([
                 SelectFilter::make('status')
@@ -269,6 +308,8 @@ final class ProductResource extends Resource
                 ViewAction::make(),
                 // Medidas físicas: despacha SetProductPhysicalSpec al bus (Fase 2.0).
                 PhysicalSpecForm::productAction(),
+                // Sourcing: códigos de barras, proveedor y prioridad (OLA I, F4.1/F4.2/F3).
+                SourcingForm::productAction(),
                 // Publicar: despacha PublishProduct al bus. Visible solo si aún no está publicado.
                 Action::make('publish')
                     ->label(__('Publish'))

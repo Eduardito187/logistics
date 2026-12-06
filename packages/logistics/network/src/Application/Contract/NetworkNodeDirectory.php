@@ -22,6 +22,13 @@ interface NetworkNodeDirectory
     public function departmentOf(string $nodeId): ?string;
 
     /**
+     * Valor canónico del tipo de nodo (`store`, `distribution_center`, …) del nodo indicado, o null si el
+     * nodo no existe o su tipo no se reconoce. Lo usa el ruteo para decidir, por ejemplo, si el último nodo
+     * de la ruta es una tienda que debe hacer la última milla al cliente.
+     */
+    public function typeOf(string $nodeId): ?string;
+
+    /**
      * Nodo que concentra la distribución de un departamento: el primer centro de distribución o almacén
      * central ACTIVO de ese departamento, por su código (se normaliza). Devuelve el id del nodo hub, o null
      * si el departamento no tiene ninguno.

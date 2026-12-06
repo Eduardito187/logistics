@@ -26,7 +26,11 @@ final readonly class TripRouteCalculator
     ) {}
 
     /**
-     * @param  list<array{shipment_id: string, point: GeoPoint, window: CustomerTimeWindow|null}>                                                     $stops   paradas con ubicación, en el orden recibido
+     * Cada parada puede traer una `priority` opcional (nivel de servicio: 0 = standard, 1 = express,
+     * 2 = same_day). Cuando se reordena, las urgentes se adelantan a igualdad de ventana y distancia. Sin
+     * `priority` (o todas 0), el orden sugerido es idéntico al histórico.
+     *
+     * @param  list<array{shipment_id: string, point: GeoPoint, window: CustomerTimeWindow|null, priority?: int}>                                     $stops   paradas con ubicación, en el orden recibido
      * @param  bool                                                                                                                                   $reorder true = sugerir el mejor orden; false = respetar el recibido
      * @return array{order: list<string>, arrivals: array<string, float>, late: array<string, bool>, distance_meters: float, duration_seconds: float}
      */
@@ -40,18 +44,20 @@ final readonly class TripRouteCalculator
         // Índice 0 = punto de salida; 1..n = paradas en el orden recibido.
         $points = [$base ?? $stops[0]['point']];
         $windows = [];
+        $priorities = [];
         foreach ($stops as $index => $stop) {
             $points[] = $stop['point'];
             if ($stop['window'] !== null) {
                 $windows[$index + 1] = $stop['window']->relativeTo($departAt);
             }
+            $priorities[$index + 1] = $stop['priority'] ?? 0;
         }
 
         $matrix = $this->matrices->matrixFor($points);
         $serviceSeconds = $this->settings->serviceSeconds();
 
         $indexes = range(1, count($stops));
-        $order = $reorder ? $this->suggester->suggest($matrix, $indexes, $windows, $serviceSeconds) : $indexes;
+        $order = $reorder ? $this->suggester->suggest($matrix, $indexes, $windows, $serviceSeconds, $priorities) : $indexes;
         $timeline = $this->suggester->timeline($matrix, $order, $windows, $serviceSeconds);
 
         $orderedIds = [];

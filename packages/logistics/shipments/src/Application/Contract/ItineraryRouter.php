@@ -23,7 +23,13 @@ interface ItineraryRouter
      * entrega a domicilio (cliente por geolocalización, `$customerGeo`). `$haulageMode` es la decisión de la
      * política ('own_fleet' | 'outsourced'); `$carrierId`/`$carrierHubNodeId` solo aplican a tercerizado.
      *
-     * @param  array{lat: float, lng: float}|null $customerGeo coordenadas del cliente (entrega a domicilio)
+     * `$deliveryMode` es la MODALIDAD de entrega DERIVADA del envío como string estable ('home_delivery' |
+     * 'store_pickup' | 'transfer'; '' = desconocida): señal EXPLÍCITA para que el tramo final tienda → cliente
+     * se añada SOLO en reparto a domicilio, nunca en recojo ni traspaso, sin depender de la mera presencia de
+     * geo. Default '' (desconocida): degrada seguro, sin tramo final.
+     *
+     * @param  array{lat: float, lng: float}|null $customerGeo  coordenadas del cliente (entrega a domicilio)
+     * @param  string                             $deliveryMode modalidad de entrega (string estable)
      * @return list<LegRow>
      */
     public function planLegs(
@@ -34,5 +40,6 @@ interface ItineraryRouter
         string $haulageMode,
         ?string $carrierId,
         ?string $carrierHubNodeId,
+        string $deliveryMode = '',
     ): array;
 }

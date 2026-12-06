@@ -11,12 +11,16 @@ use Logistics\Promise\Domain\Contract\MunicipalityDispatchCalendar;
 use Logistics\Promise\Domain\Contract\MunicipalityDispatchGate;
 use Logistics\Promise\Domain\Contract\MunicipalitySlotReserver;
 use Logistics\Promise\Domain\Contract\OrderDeliverySlotGateway;
+use Logistics\Promise\Domain\Contract\ZoneDispatchCalendar;
+use Logistics\Promise\Domain\Contract\ZoneSlotReserver;
 use Logistics\Promise\Domain\Event\DeliveryWindowAssigned;
 use Logistics\Promise\Domain\Exception\PromiseException;
 use Logistics\Promise\Domain\Service\CustomerLocationResolver;
+use Logistics\Promise\Domain\Service\CustomerZoneResolver;
 use Logistics\Promise\Domain\Service\WindowSelector;
 use Logistics\Promise\Domain\ValueObject\CustomerTimePreference;
 use Logistics\Promise\Domain\ValueObject\DeliverySlot;
+use Logistics\Promise\Domain\ValueObject\ServiceLevel;
 use Logistics\Promise\Domain\ValueObject\WindowCandidate;
 use Logistics\Promise\Domain\ValueObject\WindowSelectionPolicy;
 use Logistics\Shared\Application\Command\Command;
@@ -48,9 +52,12 @@ final readonly class ReserveDeliveryDateHandler implements CommandHandler
 
     public function __construct(
         private CustomerLocationResolver $location,
+        private CustomerZoneResolver $zoneLocation,
         private MunicipalityDispatchGate $dispatchGate,
         private MunicipalityDispatchCalendar $calendar,
+        private ZoneDispatchCalendar $zoneCalendar,
         private MunicipalitySlotReserver $slotReserver,
+        private ZoneSlotReserver $zoneSlotReserver,
         private OrderDeliverySlotGateway $orders,
         private WindowSelector $selector,
         private RecordDomainEvents $recordEvents,
@@ -80,17 +87,30 @@ final readonly class ReserveDeliveryDateHandler implements CommandHandler
             return;
         }
 
-        // Día no despachable → "día no disponible" (422), distinto de "sin ventana". Se valida antes de
-        // tocar cupo, igual que la reserva de franja del cliente.
-        if (!$this->dispatchGate->isDispatchable($municipalityId, $day)) {
-            throw PromiseException::dayUnavailable("el día {$command->date} no está disponible para despacho en el municipio (bloqueado o fuera del horizonte de cupos)");
+        // Eje de la reserva (zona-si-hay-cupo-si-no-municipio, fail-safe): si el envío cae en una ZONA que
+        // tiene cupos de zona para ese día, se reserva por zona; si no (zona desconocida o sin cupo de
+        // zona), cae al MUNICIPIO, que es el comportamiento histórico, intacto. Zona y municipio son ejes
+        // alternativos: nunca se consumen ambos.
+        $zoneId = $this->zoneLocation->resolve($command->latitude, $command->longitude, $command->shipmentId);
+        $candidates = ($zoneId !== null) ? $this->candidatesForZone($zoneId, $day) : [];
+
+        if ($zoneId === null || $candidates === []) {
+            // Eje MUNICIPIO. El día no despachable → "día no disponible" (422), distinto de "sin ventana".
+            // Se valida antes de tocar cupo. (El calendario de zona ya excluye el día no despachable, así
+            // que en el eje zona no hace falta este chequeo.)
+            $zoneId = null;
+            if (!$this->dispatchGate->isDispatchable($municipalityId, $day)) {
+                throw PromiseException::dayUnavailable("el día {$command->date} no está disponible para despacho en el municipio (bloqueado o fuera del horizonte de cupos)");
+            }
+
+            $candidates = $this->candidatesFor($municipalityId, $day);
         }
 
-        $candidates = $this->candidatesFor($municipalityId, $day);
         $choice = $this->selector->select(
             $candidates,
             CustomerTimePreference::fromArray($command->preference),
             $this->policy(),
+            ServiceLevel::fromLoose($command->serviceLevel),
         );
 
         if ($choice === null) {
@@ -108,19 +128,17 @@ final readonly class ReserveDeliveryDateHandler implements CommandHandler
         $windowEnd = $choice->windowEnd;
 
         // Reprogramación de día: devuelve el cupo del día anterior antes de tomar el nuevo. Como todo corre
-        // en una transacción, si la toma del nuevo cupo falla, esta devolución se revierte.
+        // en una transacción, si la toma del nuevo cupo falla, esta devolución se revierte. Se libera en el
+        // MISMO eje en el que se va a reservar (una zona/municipio se gestiona por un único eje estable).
         if ($current !== null) {
-            $this->slotReserver->release(
-                $municipalityId,
-                DeliverySlot::of(
-                    $this->parseDate($current['date']),
-                    "{$current['window_start']}-{$current['window_end']}",
-                ),
-            );
+            $this->releaseCurrent($zoneId, $municipalityId, $current);
         }
 
         $selectedSlot = DeliverySlot::of($day, $choice->timeSlot);
-        if (!$this->slotReserver->reserve($municipalityId, $selectedSlot)) {
+        $reserved = $zoneId !== null
+            ? $this->zoneSlotReserver->reserve($zoneId, $selectedSlot)
+            : $this->slotReserver->reserve($municipalityId, $selectedSlot);
+        if (!$reserved) {
             // Carrera: otro request tomó la última entrega entre el cálculo y la reserva.
             throw PromiseException::slotTaken('la franja elegida se quedó sin cupo: reintentá la reserva');
         }
@@ -153,6 +171,41 @@ final readonly class ReserveDeliveryDateHandler implements CommandHandler
         }
 
         return $candidates;
+    }
+
+    /**
+     * Candidatas de la ZONA para el día (eje alternativo al municipio): una por franja con cupo de zona que
+     * devuelve el calendario de zona (que ya excluye los días no despachables para la zona). Lista vacía si
+     * la zona no tiene cupos ese día: entonces el caso de uso cae al eje municipio (fail-safe).
+     *
+     * @return list<WindowCandidate>
+     */
+    private function candidatesForZone(string $zoneId, DateTimeImmutable $day): array
+    {
+        $candidates = [];
+        foreach ($this->zoneCalendar->availableSlots($zoneId, $day) as $slot) {
+            $candidates[] = WindowCandidate::of($slot->timeSlot, $slot->available);
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Libera el cupo de la franja vigente del envío en el eje elegido: por ZONA si la nueva reserva es por
+     * zona, por MUNICIPIO si no. Lo usa la reprogramación de día.
+     *
+     * @param array{date: string, window_start: string, window_end: string} $current
+     */
+    private function releaseCurrent(?string $zoneId, string $municipalityId, array $current): void
+    {
+        $slot = DeliverySlot::of(
+            $this->parseDate($current['date']),
+            "{$current['window_start']}-{$current['window_end']}",
+        );
+
+        $zoneId !== null
+            ? $this->zoneSlotReserver->release($zoneId, $slot)
+            : $this->slotReserver->release($municipalityId, $slot);
     }
 
     /**

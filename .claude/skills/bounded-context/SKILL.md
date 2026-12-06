@@ -34,7 +34,10 @@ por capa, y cada contexto **extraíble a microservicio** sin reescribir.
    mandan al `logistics/outbox` (`RecordDomainEvents`) en la MISMA transacción. Nada de HTTP síncrono.
    El despacho real (SAP/FCM/email/SMS) es un `MessageDispatcher` que corre en el relay, idempotente.
 6. **Cache**: si se cachea, se cachea la forma primitiva (array del ReadModel), nunca el objeto de dominio.
-7. Texto visible de admin/consola **en inglés**; comentarios y docs **en español**.
+7. **CLAVES** de texto de admin/consola en inglés (`__('Legal name')`); comentarios y docs **en español**. OJO:
+   el admin se RENDERIZA en español porque el `.env` real corre `APP_LOCALE=es` + `lang/es.json` (EN→ES). Por eso
+   toda clave nueva del admin debe AGREGARSE a es.json con su traducción española; mapearla a sí misma (EN→EN) deja
+   spanglish bajo locale es. Dueño único de es.json = el coordinador. Ver [[admin-i18n-es-json-convention]].
 8. **NUNCA mostrar UUIDs en el frontend/panel** (regla tajante del dueño). Toda columna/entry/título/
    Select de Filament que exponga un `*_id`/PK debe resolverse al **valor legible** de la relación
    (nombre/código/placa/referencia) con los helpers memoizados por request del patrón `api-readmodel-
@@ -58,6 +61,14 @@ por capa, y cada contexto **extraíble a microservicio** sin reescribir.
     (p.ej. "Heladera · SKU-RD-1", + "(1 de 3)" si hay pieza), **nunca `null`/vacío/"—"** (fallback: SKU, o
     "Producto"). Los identificadores técnicos (tabla `shipment_units`, `PhysicalUnit`, `unit_id`) NO se
     renombran, solo el texto visible. Ver `UnitNames`, `RouteStopView.items`, `GetShipmentUnits`, `ShipmentLineView`.
+13. **Error = RFC 7807 unificado**: la excepción de dominio del contexto extiende la **compartida**
+    `Logistics\Shared\Domain\Exception\DomainException` (que es `abstract extends RuntimeException`), NO la
+    `\DomainException` nativa — así el renderer global la traduce a un cuerpo RFC 7807 (motivo en `detail` Y
+    `error.message`) como el resto. El `ApiController::guard()` del package atrapa esa compartida (no la nativa).
+    Ver [[api-error-contract-unified]]. (Un agente puede equivocarse y usar la nativa; el coordinador lo corrige.)
+14. **Sumar un caso a un enum** rompe en runtime los `match()` SIN `default` de OTROS call-sites
+    (UnhandledMatchError); grep los match del enum antes de agregar el caso, y agregá su etiqueta a es.json y su
+    valor a los enum del OpenAPI (pueden ser dos archivos). Ver [[enum-exhaustive-match-gotcha]].
 
 ## Estructura de carpetas
 
@@ -386,6 +397,12 @@ dependencia composer (así cada contexto queda extraíble a microservicio). Patr
 3. **Transformación de forma**: el evento suele traer `lines[]` (una recepción con N líneas) y el command/subscriber
    espera la forma PLANA por línea. El dispatcher aplana la cabecera sobre cada línea y delega. Reusar un subscriber
    `Application\Subscriber\XOnY` que ya mapea payload→Command. Molde: `inventory/.../Dispatch/GoodsReceivedStockDispatcher`.
+   **OJO — un evento NUEVO exige un dispatcher NUEVO aunque reuses el subscriber:** el subscriber es agnóstico al
+   nombre, pero el dispatcher FILTRA por `eventName()` con una constante (`GoodsReceivedStockDispatcher` solo acepta
+   `inbound.goods_received`). Para `procurement.purchase_order_received` o `customs.goods_nationalized` se clona el
+   dispatcher cambiando la constante del evento y se delega en el MISMO `ReceiveStockOnGoodsReceived` (payload idéntico:
+   cabecera owned/owner-null/currency/goods_receipt_ref + `lines[]` con sku/accepted/unit_cost_cents/expires_at).
+   Verificado olas II-III integral (2026-12). El package EMISOR solo publica el evento; el dispatcher vive en inventory.
 4. **Idempotencia**: el outbox reentrega at-least-once → el command destino debe deduplicar por una clave natural
    (p.ej. `goods_receipt_ref`/`return_id` + sku), o el relay crea stock duplicado en un reintento.
 4b. **Una proyección tolerante que "descarta en silencio" puede TRAGARSE un hecho crítico** (verificado

@@ -17,6 +17,9 @@ use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
  * @property string                                        $plate
  * @property int                                           $capacity_kg
  * @property float                                         $capacity_m3
+ * @property float|null                                    $cargo_length_cm
+ * @property float|null                                    $cargo_width_cm
+ * @property float|null                                    $cargo_height_cm
  * @property string                                        $home_base_node_id
  * @property string                                        $status
  * @property list<array{type: string, expires_on: string}> $documents
@@ -56,6 +59,10 @@ final class VehicleModel extends Model
         return [
             'capacity_kg' => 'integer',
             'capacity_m3' => 'float',
+            // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5).
+            'cargo_length_cm' => 'float',
+            'cargo_width_cm' => 'float',
+            'cargo_height_cm' => 'float',
             'documents' => 'array',
             'model_year' => 'integer',
             // `unfit_since` se deja sin cast: Postgres devuelve la fecha como texto 'Y-m-d'.

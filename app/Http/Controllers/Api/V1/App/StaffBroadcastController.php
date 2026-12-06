@@ -120,7 +120,9 @@ final class StaffBroadcastController
 
     public function sent(Request $request): JsonResponse
     {
-        $query = DB::table('staff_broadcasts');
+        // Solo los avisos masivos: los mensajes peer-to-peer (`kind = 'direct'`) viven en `/app/messages`, no
+        // en el tablero de avisos enviados de la oficina.
+        $query = DB::table('staff_broadcasts')->where('kind', 'broadcast');
         $total = (clone $query)->count();
 
         $rows = $query->orderByDesc('created_at')->orderByDesc('id')

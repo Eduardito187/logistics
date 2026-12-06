@@ -72,6 +72,6 @@ it('reconstruye desde datos persistidos traduciendo alias y colapsando duplicado
 });
 
 it('lanza al reconstruir si no queda ningún canal vigente', function (): void {
-    expect(fn () => CascadePolicy::fromStored(['channels' => ['WEB_PUSH', 'WHATSAPP']]))
+    expect(fn () => CascadePolicy::fromStored(['channels' => ['WEB_PUSH', 'CARRIER_PIGEON']]))
         ->toThrow(NotificationsException::class, 'al menos un canal');
 });

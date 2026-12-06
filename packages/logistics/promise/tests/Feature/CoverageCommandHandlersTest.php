@@ -193,6 +193,11 @@ function cvpOrders(?array $current = null, bool $throwOnAssign = false): OrderDe
             return null;
         }
 
+        public function deliveryServiceLevel(string $orderId): ?string
+        {
+            return null;
+        }
+
         public function assignSlot(string $orderId, string $date, string $windowStart, string $windowEnd): void
         {
             if ($this->throwOnAssign) {

@@ -22,6 +22,8 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
  * @property string|null $order_reference
  * @property string|null $customer_name
  * @property string|null $address
+ * @property string      $service_level
+ * @property int         $priority
  * @property int         $sequence
  * @property string|null $eta
  * @property int|null    $eta_minutes

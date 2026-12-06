@@ -17,11 +17,19 @@ use Logistics\Execution\Application\Contract\NodeReceptionTargetReader;
  */
 final readonly class DbNodeReceptionTargetReader implements NodeReceptionTargetReader
 {
-    /** Tipos de nodo de network que, para la recepción, son un centro de distribución. */
-    private const array CD_TYPES = ['distribution_center', 'central_warehouse'];
+    /**
+     * Tipos de nodo de network que, para la recepción, cuentan como centro de distribución (familia CD):
+     * reciben y pueden abastecer como origen. El almacén regional es un nodo de distribución, así que
+     * recibe un tramo entrante igual que un CD.
+     */
+    private const array CD_TYPES = ['distribution_center', 'central_warehouse', 'regional_warehouse'];
 
-    /** Tipos de nodo de network que, para la recepción, son una tienda. */
-    private const array STORE_TYPES = ['store', 'pickup_point'];
+    /**
+     * Tipos de nodo de network que, para la recepción, cuentan como tienda (familia STORE): puntos de
+     * recepción/entrega al final del corredor. La agencia es un punto que recibe el tramo entrante y puede
+     * entregar directo al cliente, así que para la recepción se clasifica como tienda.
+     */
+    private const array STORE_TYPES = ['store', 'pickup_point', 'agency'];
 
     private const string UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
 

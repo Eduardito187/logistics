@@ -65,8 +65,10 @@ use Logistics\Notifications\Infrastructure\Channel\NotificationContentRenderer;
 use Logistics\Notifications\Infrastructure\Channel\RoutingChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
+use Logistics\Notifications\Infrastructure\Channel\WhatsAppChannelSender;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\NotificationChannelDispatcher;
@@ -102,6 +104,9 @@ use Psr\Log\LoggerInterface;
  */
 final class NotificationsServiceProvider extends ServiceProvider
 {
+    /** Remitente por defecto de los correos internos cuando no hay `email.from_address` configurado. */
+    private const DEFAULT_FROM_ADDRESS = 'no-reply@dismac.test';
+
     /**
      * Pares mensaje → handler del contexto (comandos y consultas).
      *
@@ -323,7 +328,21 @@ final class NotificationsServiceProvider extends ServiceProvider
             return new FleetDocumentExpiryNotificationDispatcher(
                 $app->make(LoggerInterface::class),
                 $email,
-                (string) $config->get('logistics-notifications.email.from_address', 'no-reply@dismac.test'),
+                (string) $config->get('logistics-notifications.email.from_address', self::DEFAULT_FROM_ADDRESS),
+                (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
+                is_string($mailer) && $mailer !== '' ? $mailer : null,
+            );
+        });
+
+        $this->app->bind(CustomsDeadlineExpiryNotificationDispatcher::class, function ($app): CustomsDeadlineExpiryNotificationDispatcher {
+            $config = $app->make('config');
+            [$email] = $this->supervisorContacts($app);
+            $mailer = $config->get('logistics-notifications.email.mailer');
+
+            return new CustomsDeadlineExpiryNotificationDispatcher(
+                $app->make(LoggerInterface::class),
+                $email,
+                (string) $config->get('logistics-notifications.email.from_address', self::DEFAULT_FROM_ADDRESS),
                 (string) $config->get('logistics-notifications.email.from_name', 'DisTrack'),
                 is_string($mailer) && $mailer !== '' ? $mailer : null,
             );
@@ -373,7 +392,7 @@ final class NotificationsServiceProvider extends ServiceProvider
             Channel::Telegram->value => new TelegramChannelSender($telegramConfig, $pushImages),
             Channel::Email->value => new EmailChannelSender(
                 is_string($config['email']['mailer'] ?? null) ? $config['email']['mailer'] : null,
-                (string) ($config['email']['from_address'] ?? 'no-reply@dismac.test'),
+                (string) ($config['email']['from_address'] ?? self::DEFAULT_FROM_ADDRESS),
                 (string) ($config['email']['from_name'] ?? 'DisTrack'),
                 $app->make(ViewFactory::class),
                 $app->make(ProductImageResolver::class),
@@ -391,6 +410,17 @@ final class NotificationsServiceProvider extends ServiceProvider
                     'timeout' => (int) ($config['sms']['timeout'] ?? 5),
                 ],
             ),
+            // WhatsApp (OLA V / F8a): proveedor pluggable elegido en runtime por config (Cloud API si hay
+            // phone_number_id; self-host si solo hay url). Opcional; no entra en la cascada por defecto.
+            Channel::Whatsapp->value => new WhatsAppChannelSender([
+                'base_url' => is_string($config['whatsapp']['base_url'] ?? null) ? $config['whatsapp']['base_url'] : null,
+                'token' => $config['whatsapp']['token'] ?? null,
+                'phone_number_id' => $config['whatsapp']['phone_number_id'] ?? null,
+                'url' => $config['whatsapp']['url'] ?? null,
+                'username' => $config['whatsapp']['username'] ?? null,
+                'password' => $config['whatsapp']['password'] ?? null,
+                'timeout' => (int) ($config['whatsapp']['timeout'] ?? 5),
+            ]),
         ]);
     }
 

@@ -173,6 +173,20 @@ contextos nuevos `warehouse` y `service`, 2 contextos extendidos, ~15 migracione
 - **Decisiones delegadas del dueño** ("decidí vos / autónomo"): [[owner-delegates-decisions-autonomy]] —
   decidir la opción de MENOR riesgo (aditivo, fallback a lo viejo, no tocar dominio estable), implementarla, y
   anotarla como decisión propia revertible; NO devolverla como pregunta.
+- **MAPEAR precedentes con Explore ANTES de construir** (verificado olas I-III integral 2026-12-02/03): por cada
+  package que se toca, lanzar un agente `Explore` que devuelva archivo:línea + firmas del molde real (el agregado
+  a imitar, el subscriber/dispatcher a reusar, el enum y sus `match`, la cadena de registro/alerta). Con eso el
+  brief del agente de build fija los contratos exactos y el agente no adivina. 2-3 Explore en paralelo, esperarlos,
+  recién después lanzar los build. Barato y evita reescrituras.
+- **lang/es.json se traduce a ESPAÑOL, no se mapea EN→EN** ([[admin-i18n-es-json-convention]]): el admin corre
+  `APP_LOCALE=es`, así que cada clave inglesa nueva del admin necesita su VALOR en español en es.json; mapearla a
+  sí misma deja spanglish. El coordinador (dueño único de es.json) integra con guarda: agrega si falta, corrige si
+  estaba EN→EN, NO pisa traducciones ya existentes. Los agentes devuelven las claves inglesas; no tocan es.json.
+- **Reusar un subscriber de recepción para un evento NUEVO exige un dispatcher NUEVO**: p.ej.
+  `ReceiveStockOnGoodsReceived` (inventory) es agnóstico al nombre, pero `GoodsReceivedStockDispatcher` FILTRA por
+  `inbound.goods_received`. Para que `procurement.purchase_order_received` / `customs.goods_nationalized` metan
+  stock, cada uno necesita su propio dispatcher (clon que cambia la constante del evento) que delega en el MISMO
+  subscriber. Pinearlo en el brief del package de inventory, no del emisor.
 
 - Git Bash en Windows tira `fatal error - add_item … errno 1` al azar: reintentar o usar PowerShell.
 - `.git` con objetos vacíos tras una operación cortada → memoria `git-empty-objects-repair`.

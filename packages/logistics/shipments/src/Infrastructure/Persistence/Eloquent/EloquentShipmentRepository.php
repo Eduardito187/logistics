@@ -127,6 +127,18 @@ final class EloquentShipmentRepository implements ShipmentRepository
         return $record === null ? null : $this->mapper->toDomain($record);
     }
 
+    public function findByOrderReference(string $orderReference): array
+    {
+        return ShipmentRecord::query()
+            ->with(['lines', 'units'])
+            ->where('order_reference', $orderReference)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ShipmentRecord $record): Shipment => $this->mapper->toDomain($record))
+            ->values()
+            ->all();
+    }
+
     public function all(): array
     {
         return ShipmentRecord::query()

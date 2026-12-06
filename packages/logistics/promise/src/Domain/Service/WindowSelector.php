@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Promise\Domain\Service;
 
 use Logistics\Promise\Domain\ValueObject\CustomerTimePreference;
+use Logistics\Promise\Domain\ValueObject\ServiceLevel;
 use Logistics\Promise\Domain\ValueObject\WindowCandidate;
 use Logistics\Promise\Domain\ValueObject\WindowSelectionPolicy;
 
@@ -28,10 +29,18 @@ final readonly class WindowSelector
     /**
      * Elige la ventana ganadora entre las candidatas, o null si ninguna tiene cupo.
      *
+     * El `serviceLevel` solo cambia la elección DENTRO del día (nunca la fecha): con `same_day` se elige
+     * directamente la ventana más temprana con cupo; con `express` se enfatiza el sesgo a temprano sobre
+     * la política dada; con `standard` (o null) el puntaje queda idéntico al histórico.
+     *
      * @param list<WindowCandidate> $candidates
      */
-    public function select(array $candidates, CustomerTimePreference $preference, WindowSelectionPolicy $policy): ?WindowCandidate
-    {
+    public function select(
+        array $candidates,
+        CustomerTimePreference $preference,
+        WindowSelectionPolicy $policy,
+        ?ServiceLevel $serviceLevel = null,
+    ): ?WindowCandidate {
         $feasible = array_values(array_filter(
             $candidates,
             static fn (WindowCandidate $candidate): bool => $candidate->isFeasible(),
@@ -45,6 +54,18 @@ final readonly class WindowSelector
         usort($feasible, static function (WindowCandidate $a, WindowCandidate $b): int {
             return [$a->startMinute ?? PHP_INT_MAX, $a->timeSlot] <=> [$b->startMinute ?? PHP_INT_MAX, $b->timeSlot];
         });
+
+        $serviceLevel ??= ServiceLevel::Standard;
+
+        // Mismo día: la ventana más temprana con cupo, sin ponderar (la lista ya está ordenada por inicio).
+        if ($serviceLevel->demandsEarliest()) {
+            return $feasible[0];
+        }
+
+        // Express: enfatiza el sesgo a temprano por encima del balanceo, manteniendo la preferencia.
+        if ($serviceLevel->prefersEarliest()) {
+            $policy = $policy->emphasizingEarly();
+        }
 
         $maxAvailable = 0.0;
         foreach ($feasible as $candidate) {

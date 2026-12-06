@@ -15,6 +15,9 @@ use Logistics\Inventory\Domain\ValueObject\Money;
 use Logistics\Shared\Domain\ValueObject\Ownership;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
+const STOCKLOTTEST_EXP_DATE = '2027-03-01T00:00:00+00:00';
+const STOCKLOTTEST_RECV_DATE = '2026-10-16T10:00:00+00:00';
+
 /**
  * Lote propio de Dismac con 100 disponibles.
  */
@@ -27,7 +30,7 @@ function inventoryOwnedLot(int $quantity = 100): StockLot
         Ownership::dismacOwned(),
         $quantity,
         Money::of(180000),
-        new DateTimeImmutable('2026-10-16T10:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
     );
 }
 
@@ -46,6 +49,35 @@ it('recibe stock y graba StockReceived con la cantidad como disponible', functio
         ->and($events[0]->quantity)->toBe(100);
 });
 
+it('recibe stock con fecha de vencimiento (FEFO) y la propaga al evento StockReceived', function (): void {
+    $lot = StockLot::receive(
+        LotId::generate(),
+        Uuid::generate()->value,
+        'PERISH-1',
+        Ownership::dismacOwned(),
+        20,
+        Money::of(5000),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
+        null,
+        new DateTimeImmutable(STOCKLOTTEST_EXP_DATE),
+    );
+
+    expect($lot->expiresAt())->toBeInstanceOf(DateTimeImmutable::class)
+        ->and($lot->expiresAt()?->format('Y-m-d'))->toBe('2027-03-01');
+
+    $events = $lot->releaseEvents();
+    expect($events[0])->toBeInstanceOf(StockReceived::class)
+        ->and($events[0]->expiresAt)->toBe(STOCKLOTTEST_EXP_DATE)
+        ->and($events[0]->payload()['expires_at'])->toBe(STOCKLOTTEST_EXP_DATE);
+});
+
+it('recibe stock sin vencimiento dejando expiresAt en null (retail no perecedero)', function (): void {
+    $lot = inventoryOwnedLot(10);
+
+    expect($lot->expiresAt())->toBeNull()
+        ->and($lot->releaseEvents()[0]->payload()['expires_at'])->toBeNull();
+});
+
 it('recibe stock en consignación de un seller (FBD) con el dueño correcto', function (): void {
     $seller = Uuid::generate();
     $lot = StockLot::receive(
@@ -55,7 +87,7 @@ it('recibe stock en consignación de un seller (FBD) con el dueño correcto', fu
         Ownership::sellerFbd($seller, 'BEL-TV-55'),
         40,
         Money::of(320000),
-        new DateTimeImmutable('2026-10-16T10:00:00+00:00'),
+        new DateTimeImmutable(STOCKLOTTEST_RECV_DATE),
         'GR-0001',
     );
 

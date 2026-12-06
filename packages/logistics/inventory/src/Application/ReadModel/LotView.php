@@ -23,10 +23,11 @@ final readonly class LotView
         public string $currency,
         public string $receivedAt,
         public ?string $goodsReceiptRef,
+        public ?string $expiresAt = null,
     ) {}
 
     /**
-     * @param array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost_cents: int, currency: string, received_at: string, goods_receipt_ref: ?string} $row
+     * @param array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost_cents: int, currency: string, received_at: string, expires_at?: ?string, goods_receipt_ref: ?string} $row
      */
     public static function fromRow(array $row): self
     {
@@ -44,11 +45,12 @@ final readonly class LotView
             $row['currency'],
             $row['received_at'],
             $row['goods_receipt_ref'],
+            $row['expires_at'] ?? null,
         );
     }
 
     /**
-     * @return array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost: array{cents: int, currency: string}, received_at: string, goods_receipt_ref: ?string}
+     * @return array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost: array{cents: int, currency: string}, received_at: string, expires_at: ?string, goods_receipt_ref: ?string}
      */
     public function toArray(): array
     {
@@ -64,6 +66,8 @@ final readonly class LotView
             'on_hand' => $this->onHand,
             'unit_cost' => ['cents' => $this->unitCostCents, 'currency' => $this->currency],
             'received_at' => $this->receivedAt,
+            // FEFO: fecha de vencimiento del lote (ISO-8601) o null si el SKU no vence.
+            'expires_at' => $this->expiresAt,
             'goods_receipt_ref' => $this->goodsReceiptRef,
         ];
     }

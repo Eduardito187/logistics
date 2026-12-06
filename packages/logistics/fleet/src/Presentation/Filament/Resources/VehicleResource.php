@@ -130,6 +130,32 @@ final class VehicleResource extends Resource
                         ->required()
                         ->disabled($lockedOnEdit),
 
+                    // Dimensiones interiores del cajón de carga (cm): alimentan el empaque volumétrico
+                    // (F11.5). Opcionales; si faltan, el empaque degrada a la heurística kg/m³.
+                    TextInput::make('cargo_length_cm')
+                        ->label(__('Cargo length (cm)'))
+                        ->helperText(__('Interior cargo box length. Optional; enables volumetric packing.'))
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(0.01)
+                        ->disabled($lockedOnEdit),
+
+                    TextInput::make('cargo_width_cm')
+                        ->label(__('Cargo width (cm)'))
+                        ->helperText(__('Interior cargo box width. Optional; enables volumetric packing.'))
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(0.01)
+                        ->disabled($lockedOnEdit),
+
+                    TextInput::make('cargo_height_cm')
+                        ->label(__('Cargo height (cm)'))
+                        ->helperText(__('Interior cargo box height. Optional; enables volumetric packing.'))
+                        ->numeric()
+                        ->minValue(0)
+                        ->step(0.01)
+                        ->disabled($lockedOnEdit),
+
                     Select::make('home_base_node_id')
                         ->label(__('Home base'))
                         ->required()
@@ -355,6 +381,9 @@ final class VehicleResource extends Resource
                     TextEntry::make('plate')->label(__('Plate'))->copyable(),
                     TextEntry::make('capacity_kg')->label(__('Capacity (kg)'))->numeric(),
                     TextEntry::make('capacity_m3')->label(__('Capacity (m³)'))->numeric(decimalPlaces: 3),
+                    TextEntry::make('cargo_length_cm')->label(__('Cargo length (cm)'))->numeric(decimalPlaces: 2)->placeholder('—'),
+                    TextEntry::make('cargo_width_cm')->label(__('Cargo width (cm)'))->numeric(decimalPlaces: 2)->placeholder('—'),
+                    TextEntry::make('cargo_height_cm')->label(__('Cargo height (cm)'))->numeric(decimalPlaces: 2)->placeholder('—'),
                     TextEntry::make('homeBaseNode.name')
                         ->label(__('Home base'))
                         ->placeholder('—'),

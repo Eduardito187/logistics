@@ -85,6 +85,9 @@ final readonly class BuildShipmentItineraryHandler implements CommandHandler
             $choice->mode,
             $choice->carrierId,
             $choice->carrierHubNodeId,
+            // Señal EXPLÍCITA de modalidad: el tramo final tienda → cliente se añade SOLO a domicilio.
+            // Sin modalidad derivada degrada seguro a '' (sin tramo final).
+            $facts->deliveryMode ?? '',
         );
 
         if ($planned === []) {

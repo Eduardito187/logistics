@@ -31,6 +31,7 @@ use Logistics\Shared\Application\Command\CommandBus;
  *   - currency           string   moneda del costo                                   [opc; default 'BOB']
  *   - goods_receipt_ref  ?string  referencia al goods receipt de origen (trazabilidad)[opc]
  *   - received_at        ?string  fecha de ingreso ISO-8601 (null = ahora)           [opc]
+ *   - expires_at         ?string  fecha de vencimiento del lote ISO-8601 (FEFO)      [opc; null = no vence]
  */
 final readonly class ReceiveStockOnGoodsReceived implements DomainEventSubscriber
 {
@@ -59,6 +60,7 @@ final readonly class ReceiveStockOnGoodsReceived implements DomainEventSubscribe
             currency: $this->optionalString($payload, 'currency') ?? 'BOB',
             receivedAt: $this->optionalString($payload, 'received_at'),
             goodsReceiptRef: $this->optionalString($payload, 'goods_receipt_ref'),
+            expiresAt: $this->optionalString($payload, 'expires_at'),
         ));
     }
 
