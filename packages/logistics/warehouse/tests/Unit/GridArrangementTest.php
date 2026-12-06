@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
+use Logistics\Warehouse\Domain\ValueObject\BinCapacity;
 use Logistics\Warehouse\Domain\ValueObject\GridArrangement;
 
 it('construye parámetros de grilla válidos con sus defaults', function (): void {
@@ -27,5 +28,5 @@ it('rechaza una separación o margen negativos', function (): void {
 });
 
 it('rechaza una capacidad opcional no positiva', function (): void {
-    expect(fn () => GridArrangement::of(1.0, 1.0, 1.0, maxWeightKg: 0.0))->toThrow(WarehouseException::class);
+    expect(fn () => GridArrangement::of(1.0, 1.0, 1.0, capacity: new BinCapacity(maxWeightKg: 0.0)))->toThrow(WarehouseException::class);
 });

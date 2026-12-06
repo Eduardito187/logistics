@@ -88,7 +88,10 @@ function warehouseLocationRepo(bool $codeTaken = false): WarehouseLocationReposi
             return [];
         }
 
-        public function saveGeometries(array $placements): void {}
+        public function saveGeometries(array $placements): void
+        {
+            // Doble de test: este caso no ejercita el guardado por lotes de geometrías.
+        }
     };
 }
 

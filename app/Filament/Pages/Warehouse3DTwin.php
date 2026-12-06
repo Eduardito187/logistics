@@ -222,7 +222,7 @@ final class Warehouse3DTwin extends Page
     /**
      * Define (o redefine) la ENVOLVENTE del nodo (ancho/fondo/alto en metros + punto de salida opcional) y
      * devuelve el layout repintado. Lo llama el editor del panel derecho (`$wire.saveEnvelope(data)`). El
-     * punto de salida es todo-o-nada: si falta una coordenada, se omiten ambas. Solo oficina (la página ya
+     * punto de salida es ambas-o-ninguna: si falta una coordenada, se omiten las dos. Solo oficina (la página ya
      * es OfficeOnly; se reverifica por si se llama por Livewire directo). Tolerante: ante error avisa y
      * devuelve el layout actual sin romper el visor.
      *
@@ -238,7 +238,7 @@ final class Warehouse3DTwin extends Page
 
         $exitX = $this->optionalFloat($data['exit_x'] ?? null);
         $exitY = $this->optionalFloat($data['exit_y'] ?? null);
-        // El punto de salida es todo-o-nada: si falta una coordenada, se ignoran las dos.
+        // El punto de salida es ambas-o-ninguna: si falta una coordenada, se ignoran las dos.
         if ($exitX === null || $exitY === null) {
             $exitX = null;
             $exitY = null;

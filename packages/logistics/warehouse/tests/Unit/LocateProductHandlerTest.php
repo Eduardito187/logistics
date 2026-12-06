@@ -62,7 +62,10 @@ function warehouseLocationRepoReturning(?WarehouseLocation $location): Warehouse
             return [];
         }
 
-        public function saveGeometries(array $placements): void {}
+        public function saveGeometries(array $placements): void
+        {
+            // Doble de test: este caso no ejercita el guardado por lotes de geometrías.
+        }
     };
 }
 

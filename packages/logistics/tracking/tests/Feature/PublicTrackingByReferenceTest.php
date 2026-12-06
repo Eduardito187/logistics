@@ -8,6 +8,9 @@ use Logistics\Tracking\Domain\ValueObject\TrackingToken;
 use Logistics\Tracking\Domain\ValueObject\VisibleStatus;
 use Logistics\Tracking\Infrastructure\Persistence\Eloquent\TrackingRecord;
 
+/** Mensaje al cliente para 2 paradas restantes (prefijo único del archivo para no chocar en el scope global). */
+const PUBTRACK_REF_STOPS_MSG = 'Tu pedido está a 2 paradas.';
+
 /**
  * Seguimiento público por REFERENCIA de pedido: el endpoint JSON de canal (by-order), el iframe embebible
  * y su endpoint de estado. Resuelve id externo del pedido, UUID del pedido (vía `shipments`) y UUID del
@@ -47,7 +50,7 @@ it('resuelve el seguimiento por el id externo del pedido (order_reference)', fun
         ->assertOk()
         ->assertJsonPath('data.status', VisibleStatus::OnTheWay->value)
         ->assertJsonPath('data.remaining_stops', 2)
-        ->assertJsonPath('data.stops_message', 'Tu pedido está a 2 paradas.');
+        ->assertJsonPath('data.stops_message', PUBTRACK_REF_STOPS_MSG);
 });
 
 it('resuelve el seguimiento por el UUID del envío', function (): void {
@@ -105,7 +108,7 @@ it('renderiza la página embebible con el estado y el mensaje, y permite el fram
 
     $response = $this->get('/track/embed/70012349')
         ->assertOk()
-        ->assertSee('Tu pedido está a 2 paradas.');
+        ->assertSee(PUBTRACK_REF_STOPS_MSG);
 
     // Framing permitido desde cualquier origen y sin X-Frame-Options (embed público sin PII).
     expect((string) $response->headers->get('Content-Security-Policy'))->toContain('frame-ancestors *')
@@ -124,7 +127,7 @@ it('responde el estado JSON público que pollea el iframe', function (): void {
     $this->getJson('/track/embed/70012350/state')
         ->assertOk()
         ->assertJsonPath('data.status', VisibleStatus::OnTheWay->value)
-        ->assertJsonPath('data.stops_message', 'Tu pedido está a 2 paradas.');
+        ->assertJsonPath('data.stops_message', PUBTRACK_REF_STOPS_MSG);
 });
 
 it('devuelve 404 genérico en el estado JSON del iframe para una referencia inexistente', function (): void {

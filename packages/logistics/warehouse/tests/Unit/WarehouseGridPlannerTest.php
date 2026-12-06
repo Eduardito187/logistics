@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Service\WarehouseGridPlanner;
+use Logistics\Warehouse\Domain\ValueObject\BinCapacity;
 use Logistics\Warehouse\Domain\ValueObject\GridArrangement;
 use Logistics\Warehouse\Domain\ValueObject\NodeLayout;
 
@@ -79,7 +80,7 @@ it('es determinista: mismas entradas producen las mismas posiciones', function (
 
 it('propaga la capacidad opcional del bin a cada geometría', function (): void {
     $planner = new WarehouseGridPlanner;
-    $arrangement = GridArrangement::of(1.0, 1.0, 1.5, maxWeightKg: 80.0, maxVolumeM3: 1.2);
+    $arrangement = GridArrangement::of(1.0, 1.0, 1.5, capacity: new BinCapacity(maxWeightKg: 80.0, maxVolumeM3: 1.2));
 
     $placements = $planner->plan(plannerEnvelope(), ['a'], $arrangement);
 

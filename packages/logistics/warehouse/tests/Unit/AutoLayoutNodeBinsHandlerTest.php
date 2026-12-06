@@ -59,7 +59,10 @@ function autoLocationsRepo(array $unplaced): WarehouseLocationRepository
             return WarehouseLocationId::generate();
         }
 
-        public function save(WarehouseLocation $location): void {}
+        public function save(WarehouseLocation $location): void
+        {
+            // Doble de test: este caso no ejercita el guardado de una ubicación individual.
+        }
 
         public function findById(WarehouseLocationId $id): ?WarehouseLocation
         {

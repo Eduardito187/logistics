@@ -49,17 +49,17 @@ final readonly class EloquentWarehouseLocationRepository implements WarehouseLoc
 
     public function unplacedBinIds(string $nodeId): array
     {
-        /** @var list<string> $ids */
-        $ids = WarehouseLocationRecord::query()
-            ->where('node_id', $nodeId)
-            ->where('active', true)
-            ->whereNull('pos_x')
-            ->orderBy('code')
-            ->pluck('id')
-            ->map(static fn (mixed $id): string => (string) $id)
-            ->all();
-
-        return $ids;
+        // array_values garantiza una lista (claves 0..n) para el tipo de retorno list<string>.
+        return array_values(
+            WarehouseLocationRecord::query()
+                ->where('node_id', $nodeId)
+                ->where('active', true)
+                ->whereNull('pos_x')
+                ->orderBy('code')
+                ->pluck('id')
+                ->map(static fn (mixed $id): string => (string) $id)
+                ->all(),
+        );
     }
 
     public function saveGeometries(array $placements): void

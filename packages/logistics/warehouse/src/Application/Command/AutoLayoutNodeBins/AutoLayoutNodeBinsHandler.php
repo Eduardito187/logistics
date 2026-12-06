@@ -10,6 +10,7 @@ use Logistics\Warehouse\Domain\Contract\NodeLayoutRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Service\WarehouseGridPlanner;
+use Logistics\Warehouse\Domain\ValueObject\BinCapacity;
 use Logistics\Warehouse\Domain\ValueObject\GridArrangement;
 
 /**
@@ -57,8 +58,7 @@ final readonly class AutoLayoutNodeBinsHandler implements CommandHandler
                 $command->gap,
                 $command->aisle,
                 $command->margin,
-                $command->maxWeightKg,
-                $command->maxVolumeM3,
+                new BinCapacity($command->maxWeightKg, $command->maxVolumeM3),
             ),
         );
 

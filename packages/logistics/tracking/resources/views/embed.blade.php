@@ -1,4 +1,4 @@
-{{-- Página EMBEBIBLE de rastreo por referencia de pedido: pensada para un <iframe> en la web o la app --}}
+{{-- Página EMBEBIBLE de rastreo por referencia de pedido: pensada para insertarse como iframe en la web o la app --}}
 {{-- del cliente. Autónoma y liviana (sin SPA). Copy en español (cliente boliviano), sin PII. Mapa con --}}
 {{-- Leaflet auto-hospedado (CERO CDN). Se refresca sola por polling cada ~27 s al endpoint de estado. --}}
 @php

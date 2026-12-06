@@ -56,6 +56,15 @@ final readonly class CachedPublicTrackingLocator implements PublicTrackingLocato
             return $this->inner->tokenForReference($ref);
         }
 
+        return $this->lookupCached($ref);
+    }
+
+    /**
+     * Resuelve la referencia por el caché; en miss la resuelve en vivo y la guarda (acierto con TTL largo,
+     * miss con TTL corto). Si el caché no está disponible, degrada a lectura en vivo.
+     */
+    private function lookupCached(string $ref): ?string
+    {
         $key = self::KEY_PREFIX.hash('sha256', $ref);
 
         try {
