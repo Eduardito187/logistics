@@ -18,6 +18,49 @@
 (function () {
     'use strict';
 
+    /**
+     * Mantiene el mapa SIEMPRE con el tamaño correcto de su contenedor.
+     *
+     * Bug recurrente: un Leaflet dentro de una pestaña/acordeón oculto (display:none) se inicializa con el
+     * contenedor en tamaño 0 y las teselas quedan amontonadas en una esquina; nunca se corrige porque
+     * `invalidateSize()` solo se llamaba una vez al crear el mapa. Este helper observa el contenedor con un
+     * ResizeObserver y llama `invalidateSize()` (y, si se pasa, un callback para reencuadrar) CADA vez que
+     * cambia de tamaño — incluido el paso de oculto (0px) a visible. Universal: cualquier mapa que lo use
+     * queda protegido para siempre, sin depender de detectar clics de pestaña.
+     *
+     * @param {object}   map       instancia Leaflet ya creada (L.map(...))
+     * @param {function} [onResize] opcional: se invoca tras invalidateSize (p. ej. para re-fitBounds)
+     */
+    function keepSized(map, onResize) {
+        if (!map || typeof map.invalidateSize !== 'function') {
+            return;
+        }
+
+        var container = typeof map.getContainer === 'function' ? map.getContainer() : null;
+
+        var apply = function () {
+            map.invalidateSize();
+            if (typeof onResize === 'function') {
+                onResize(map);
+            }
+        };
+
+        // ResizeObserver cubre oculto→visible, colapso de sidebar y resize de ventana. Si el navegador no lo
+        // soporta, se cae a un invalidateSize diferido (mejor que nada) y al evento resize de la ventana.
+        if (container && typeof window.ResizeObserver === 'function') {
+            var ro = new window.ResizeObserver(function () {
+                // En rAF para esperar a que el layout se asiente antes de medir.
+                window.requestAnimationFrame(apply);
+            });
+            ro.observe(container);
+        } else {
+            window.setTimeout(apply, 200);
+            window.addEventListener('resize', function () {
+                window.requestAnimationFrame(apply);
+            });
+        }
+    }
+
     function createTileLayer(L, options) {
         options = options || {};
 
@@ -39,5 +82,5 @@
         return L.tileLayer(options.url, { attribution: attribution, maxZoom: maxZoom });
     }
 
-    window.DismacMaps = { tileLayer: createTileLayer };
+    window.DismacMaps = { tileLayer: createTileLayer, keepSized: keepSized };
 })();

@@ -48,6 +48,13 @@ function geometryLocationRepo(?WarehouseLocation $existing): WarehouseLocationRe
         {
             return false;
         }
+
+        public function unplacedBinIds(string $nodeId): array
+        {
+            return [];
+        }
+
+        public function saveGeometries(array $placements): void {}
     };
 }
 

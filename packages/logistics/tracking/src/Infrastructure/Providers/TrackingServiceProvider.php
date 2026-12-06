@@ -39,6 +39,7 @@ use Logistics\Tracking\Application\Contract\CustomerContactReader;
 use Logistics\Tracking\Application\Contract\CustomerEmailBackfill;
 use Logistics\Tracking\Application\Contract\DeliveredAtBackfill;
 use Logistics\Tracking\Application\Contract\PublicLinkTtl;
+use Logistics\Tracking\Application\Contract\PublicTrackingLocator;
 use Logistics\Tracking\Application\Contract\PublicTrackingReader;
 use Logistics\Tracking\Application\Contract\RatingRequestStore;
 use Logistics\Tracking\Application\Contract\ReturnCoverageReader;
@@ -51,6 +52,8 @@ use Logistics\Tracking\Application\Query\GetPublicSurveyState\GetPublicSurveySta
 use Logistics\Tracking\Application\Query\GetPublicSurveyState\GetPublicSurveyStateHandler;
 use Logistics\Tracking\Application\Query\GetPublicTracking\GetPublicTracking;
 use Logistics\Tracking\Application\Query\GetPublicTracking\GetPublicTrackingHandler;
+use Logistics\Tracking\Application\Query\GetPublicTrackingByReference\GetPublicTrackingByReference;
+use Logistics\Tracking\Application\Query\GetPublicTrackingByReference\GetPublicTrackingByReferenceHandler;
 use Logistics\Tracking\Application\Query\GetPublicTrackingSnapshot\GetPublicTrackingSnapshot;
 use Logistics\Tracking\Application\Query\GetPublicTrackingSnapshot\GetPublicTrackingSnapshotHandler;
 use Logistics\Tracking\Application\Query\GetPublicUnits\GetPublicUnits;
@@ -75,8 +78,10 @@ use Logistics\Tracking\Infrastructure\Persistence\DbRatingRequestStore;
 use Logistics\Tracking\Infrastructure\Persistence\Eloquent\EloquentSatisfactionSurveyRepository;
 use Logistics\Tracking\Infrastructure\Persistence\Eloquent\EloquentTrackingRepository;
 use Logistics\Tracking\Infrastructure\Persistence\Eloquent\EloquentUnitTrackingRepository;
+use Logistics\Tracking\Infrastructure\ReadSide\CachedPublicTrackingLocator;
 use Logistics\Tracking\Infrastructure\ReadSide\CachedPublicTrackingReader;
 use Logistics\Tracking\Infrastructure\ReadSide\DbCustomerContactReader;
+use Logistics\Tracking\Infrastructure\ReadSide\DbPublicTrackingLocator;
 use Logistics\Tracking\Infrastructure\ReadSide\DbReturnCoverageReader;
 use Logistics\Tracking\Infrastructure\ReadSide\DbRouteStopsReader;
 use Logistics\Tracking\Infrastructure\ReadSide\DbShipmentOrderReferenceReader;
@@ -87,6 +92,8 @@ use Logistics\Tracking\Presentation\Console\BackfillDeliveredAtCommand;
 use Logistics\Tracking\Presentation\Console\ReconcileTrackingDatesCommand;
 use Logistics\Tracking\Presentation\Console\ReconcileTrackingFromExecutionCommand;
 use Logistics\Tracking\Presentation\Console\SendSurveyInvitationsCommand;
+use Logistics\Tracking\Presentation\Http\Controller\EmbedTrackingPageController;
+use Logistics\Tracking\Presentation\Http\Controller\PublicTrackingByOrderController;
 use Logistics\Tracking\Presentation\Http\Controller\PublicTrackingPageController;
 use Logistics\Tracking\Presentation\Http\Controller\RecordSatisfactionSurveyController;
 
@@ -222,6 +229,29 @@ final class TrackingServiceProvider extends ServiceProvider
                 $app->make(PublicTrackingCache::class),
             ),
         );
+
+        // Resolución referencia de pedido → token (iframe embebible por referencia): lector en vivo por el
+        // query builder, envuelto por el cacheado. El mapeo es inmutable una vez abierto el seguimiento, así
+        // que su caché es independiente del de la foto por token (claves y TTL propios).
+        $this->app->bind(
+            PublicTrackingLocator::class,
+            static function (Application $app): CachedPublicTrackingLocator {
+                $connections = $app->make('db');
+                assert($connections instanceof ConnectionResolverInterface);
+
+                $storeName = config('logistics-tracking.public_cache.store');
+                $store = Cache::store(is_string($storeName) && $storeName !== '' ? $storeName : null);
+                assert($store instanceof CacheRepository);
+
+                return new CachedPublicTrackingLocator(
+                    new DbPublicTrackingLocator($connections),
+                    $store,
+                    (bool) config('logistics-tracking.public_cache.enabled', true),
+                    (int) config('logistics-tracking.public_cache.ref_ttl_hit', 86400),
+                    (int) config('logistics-tracking.public_cache.ref_ttl_miss', 15),
+                );
+            },
+        );
     }
 
     public function boot(): void
@@ -260,6 +290,7 @@ final class TrackingServiceProvider extends ServiceProvider
         $registry->register(MarkRatingRequested::class, MarkRatingRequestedHandler::class);
         $registry->register(MarkShipmentAtStore::class, MarkShipmentAtStoreHandler::class);
         $registry->register(GetPublicTracking::class, GetPublicTrackingHandler::class);
+        $registry->register(GetPublicTrackingByReference::class, GetPublicTrackingByReferenceHandler::class);
         $registry->register(GetPublicTrackingSnapshot::class, GetPublicTrackingSnapshotHandler::class);
         $registry->register(GetShipmentTracking::class, GetShipmentTrackingHandler::class);
         $registry->register(GetShipmentUnits::class, GetShipmentUnitsHandler::class);
@@ -292,6 +323,24 @@ final class TrackingServiceProvider extends ServiceProvider
         Route::get('/t/{token}', PublicTrackingPageController::class)
             ->where('token', '[A-Za-z0-9_-]+')
             ->name('tracking.public.page');
+
+        // Iframe EMBEBIBLE por REFERENCIA de pedido (id externo del pedido | UUID del pedido | UUID del
+        // envío): el cliente solo inserta <iframe src=".../track/embed/{ref}">. La página permite el framing
+        // desde cualquier origen (ver EmbedTrackingPageController) y se refresca sola polleando el endpoint
+        // de estado de abajo. Ambas van SIN la pila "web" (anónimas, sin sesión ni cookies), como /t/{token}.
+        // La referencia admite alfanuméricos, punto, guion y guion bajo (correlativos y UUID); sin barras.
+        Route::get('/track/embed/{reference}', EmbedTrackingPageController::class)
+            ->where('reference', '[A-Za-z0-9._-]+')
+            ->name('tracking.embed.page');
+
+        // Estado JSON PÚBLICO que pollea el iframe (mismo payload/caché que la ruta por token). Rate limit
+        // por IP: el iframe es público y anónimo, no pasa por las credenciales de la puerta `channels`. El
+        // controlador se comparte con el endpoint credenciado de canal (by-order).
+        Route::middleware('throttle:60,1')->group(function (): void {
+            Route::get('/track/embed/{reference}/state', PublicTrackingByOrderController::class)
+                ->where('reference', '[A-Za-z0-9._-]+')
+                ->name('tracking.embed.state');
+        });
     }
 
     /**

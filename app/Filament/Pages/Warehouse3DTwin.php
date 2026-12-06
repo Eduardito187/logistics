@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use BackedEnum;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
+use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
+use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
+use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
@@ -68,8 +73,52 @@ final class Warehouse3DTwin extends Page
     public function mount(): void
     {
         if ($this->nodeId === null || $this->nodeId === '') {
-            $this->nodeId = array_key_first($this->nodeOptions());
+            $options = $this->nodeOptions();
+            // Preferir un nodo con layout DIBUJABLE (envolvente o bins con coordenadas) para que el visor
+            // no abra vacío; si ninguno lo tiene, cae al primero del selector.
+            $this->nodeId = $this->firstDrawableNode($options) ?? array_key_first($options);
         }
+    }
+
+    /**
+     * Primer nodo del selector (en su orden por nombre) que tiene algo que dibujar en 3D: una envolvente
+     * registrada (warehouse_node_layouts con dimensiones > 0) o al menos un bin con coordenadas
+     * (warehouse_locations con pos_x). Null si ninguno o si las tablas no existen todavía.
+     *
+     * @param array<string, string> $options
+     */
+    private function firstDrawableNode(array $options): ?string
+    {
+        if ($options === []) {
+            return null;
+        }
+
+        try {
+            /** @var list<string> $withEnvelope */
+            $withEnvelope = DB::table('warehouse_node_layouts')
+                ->where('width', '>', 0)->where('depth', '>', 0)->where('height', '>', 0)
+                ->pluck('node_id')->map(static fn (mixed $id): string => (string) $id)->all();
+        } catch (Throwable) {
+            $withEnvelope = [];
+        }
+
+        try {
+            /** @var list<string> $withPlacedBins */
+            $withPlacedBins = DB::table('warehouse_locations')
+                ->whereNotNull('pos_x')->distinct()
+                ->pluck('node_id')->map(static fn (mixed $id): string => (string) $id)->all();
+        } catch (Throwable) {
+            $withPlacedBins = [];
+        }
+
+        $drawable = array_flip([...$withEnvelope, ...$withPlacedBins]);
+        foreach (array_keys($options) as $id) {
+            if (isset($drawable[$id])) {
+                return $id;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -168,6 +217,184 @@ final class Warehouse3DTwin extends Page
             'path_label' => $view->pathLabel,
             'quantity' => $view->quantity,
         ], $views);
+    }
+
+    /**
+     * Define (o redefine) la ENVOLVENTE del nodo (ancho/fondo/alto en metros + punto de salida opcional) y
+     * devuelve el layout repintado. Lo llama el editor del panel derecho (`$wire.saveEnvelope(data)`). El
+     * punto de salida es todo-o-nada: si falta una coordenada, se omiten ambas. Solo oficina (la página ya
+     * es OfficeOnly; se reverifica por si se llama por Livewire directo). Tolerante: ante error avisa y
+     * devuelve el layout actual sin romper el visor.
+     *
+     * @param  array<string, mixed>                                                                                                                                              $data
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function saveEnvelope(array $data): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        if (!self::canAccess() || trim($nodeId) === '') {
+            return $this->failed($nodeId);
+        }
+
+        $exitX = $this->optionalFloat($data['exit_x'] ?? null);
+        $exitY = $this->optionalFloat($data['exit_y'] ?? null);
+        // El punto de salida es todo-o-nada: si falta una coordenada, se ignoran las dos.
+        if ($exitX === null || $exitY === null) {
+            $exitX = null;
+            $exitY = null;
+        }
+
+        try {
+            app(CommandBus::class)->dispatch(new SetNodeLayout(
+                nodeId: $nodeId,
+                width: $this->float($data['width'] ?? null),
+                depth: $this->float($data['depth'] ?? null),
+                height: $this->float($data['height'] ?? null),
+                exitX: $exitX,
+                exitY: $exitY,
+            ));
+        } catch (Throwable) {
+            return $this->failed($nodeId, __('Could not save the node envelope. Check the dimensions.'));
+        }
+
+        Notification::make()->title(__('Node envelope saved.'))->success()->send();
+
+        return $this->layout($nodeId);
+    }
+
+    /**
+     * Autogenera la grilla de los bins SIN coordenadas del nodo (un solo comando, una sola transacción
+     * batcheada) y devuelve el layout repintado. Lo llama el editor (`$wire.autoLayout(data)`). Requiere la
+     * envolvente ya definida. Solo oficina. Tolerante: avisa y devuelve el layout actual ante error.
+     *
+     * @param  array<string, mixed>                                                                                                                                              $data
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function autoLayout(array $data): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        if (!self::canAccess() || trim($nodeId) === '') {
+            return $this->failed($nodeId);
+        }
+
+        // Cuántos bins quedaban sin colocar ANTES, para informar el resultado (no cuesta una consulta extra:
+        // el layout ya se vuelve a leer para repintar).
+        $before = $this->countUnplaced($this->layout($nodeId));
+
+        try {
+            app(CommandBus::class)->dispatch(new AutoLayoutNodeBins(
+                nodeId: $nodeId,
+                binWidth: $this->float($data['bin_width'] ?? null, 1.0),
+                binDepth: $this->float($data['bin_depth'] ?? null, 1.0),
+                binHeight: $this->float($data['bin_height'] ?? null, 1.5),
+                gap: $this->float($data['gap'] ?? null, 0.1),
+                aisle: $this->float($data['aisle'] ?? null, 2.0),
+                margin: $this->float($data['margin'] ?? null, 1.0),
+                maxWeightKg: $this->optionalFloat($data['max_weight_kg'] ?? null),
+                maxVolumeM3: $this->optionalFloat($data['max_volume_m3'] ?? null),
+            ));
+        } catch (Throwable) {
+            return $this->failed($nodeId, __('Could not auto-generate the grid. The envelope may be too small for all bins.'));
+        }
+
+        $after = $this->layout($nodeId);
+        $placed = max(0, $before - $this->countUnplaced($after));
+        Notification::make()
+            ->title($placed > 0
+                ? __(':count bins were arranged in a grid.', ['count' => $placed])
+                : __('No bins needed placing.'))
+            ->success()
+            ->send();
+
+        return $after;
+    }
+
+    /**
+     * Asigna/corrige la geometría de UN bin (posición, tamaño y capacidad opcional) y devuelve el layout
+     * repintado. Lo llama el editor manual (`$wire.saveBinGeometry(data)`), tras seleccionar un bin por
+     * código o hacer clic en el visor. Solo oficina. Tolerante.
+     *
+     * @param  array<string, mixed>                                                                                                                                              $data
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function saveBinGeometry(array $data): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        $locationId = trim((string) ($data['location_id'] ?? ''));
+        if (!self::canAccess() || trim($nodeId) === '' || $locationId === '') {
+            return $this->failed($nodeId);
+        }
+
+        try {
+            app(CommandBus::class)->dispatch(new SetLocationGeometry(
+                locationId: $locationId,
+                x: $this->float($data['pos_x'] ?? null),
+                y: $this->float($data['pos_y'] ?? null),
+                z: $this->float($data['pos_z'] ?? null),
+                w: $this->float($data['dim_w'] ?? null, 1.0),
+                d: $this->float($data['dim_d'] ?? null, 1.0),
+                h: $this->float($data['dim_h'] ?? null, 1.0),
+                maxWeightKg: $this->optionalFloat($data['max_weight_kg'] ?? null),
+                maxVolumeM3: $this->optionalFloat($data['max_volume_m3'] ?? null),
+            ));
+        } catch (Throwable) {
+            return $this->failed($nodeId, __('Could not save the bin geometry. Check the values.'));
+        }
+
+        Notification::make()->title(__('Bin geometry saved.'))->success()->send();
+
+        return $this->layout($nodeId);
+    }
+
+    /**
+     * Avisa el fallo (si hay mensaje) y devuelve el layout actual del nodo para que el visor no quede roto.
+     *
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    private function failed(string $nodeId, ?string $message = null): array
+    {
+        if ($message !== null) {
+            Notification::make()->title($message)->danger()->send();
+        }
+
+        return $this->layout($nodeId);
+    }
+
+    /**
+     * Cuenta los bins sin coordenadas en un layout (los que el generador automático colocaría).
+     *
+     * @param array{node_id: string, envelope: mixed, bins: list<array<string, mixed>>} $layout
+     */
+    private function countUnplaced(array $layout): int
+    {
+        $count = 0;
+        foreach ($layout['bins'] as $bin) {
+            if (($bin['pos_x'] ?? null) === null) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Coerción tolerante a float con valor por defecto (entradas del formulario llegan como string/number).
+     */
+    private function float(mixed $value, float $default = 0.0): float
+    {
+        return is_numeric($value) ? (float) $value : $default;
+    }
+
+    /**
+     * Coerción a float opcional: null si viene vacío o no numérico.
+     */
+    private function optionalFloat(mixed $value): ?float
+    {
+        if ($value === null || $value === '' || !is_numeric($value)) {
+            return null;
+        }
+
+        return (float) $value;
     }
 
     /**

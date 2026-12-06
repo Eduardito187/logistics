@@ -82,6 +82,13 @@ function warehouseLocationRepo(bool $codeTaken = false): WarehouseLocationReposi
         {
             return $this->codeTaken;
         }
+
+        public function unplacedBinIds(string $nodeId): array
+        {
+            return [];
+        }
+
+        public function saveGeometries(array $placements): void {}
     };
 }
 

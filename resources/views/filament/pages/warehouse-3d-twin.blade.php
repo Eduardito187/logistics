@@ -7,11 +7,19 @@
     <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {{-- Escena 3D (ocupa 2/3 en escritorio). --}}
         <div class="lg:col-span-2">
-            <div wire:ignore>
+            <div wire:ignore style="position: relative;">
                 <div
                     id="warehouse-3d-canvas"
                     style="height: 72vh; width: 100%; border-radius: 0.5rem; overflow: hidden; background: #0b1220;"
                 ></div>
+                {{-- Aviso cuando el nodo no tiene layout dibujable (envolvente/bins). No bloquea el ratón para --}}
+                {{-- que OrbitControls siga funcionando sobre la cuadrícula base. --}}
+                <div
+                    id="warehouse-3d-empty"
+                    style="position:absolute; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none; text-align:center; padding:1rem;"
+                >
+                    <span style="background:rgba(15,23,42,.78); color:#e5e7eb; border:1px solid rgba(148,163,184,.35); border-radius:.5rem; padding:.6rem .9rem; font-size:.85rem; max-width:24rem;"></span>
+                </div>
             </div>
             <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ __('Rotate, zoom and pan with the mouse.') }}</p>
 
@@ -90,6 +98,99 @@
                 <p id="warehouse-3d-search-result" class="mt-2 text-xs text-gray-500 dark:text-gray-400"></p>
             </div>
 
+            {{-- Editor del diseño (OLA VI, F11.1): solo oficina (la página es OfficeOnly). Define la --}}
+            {{-- envolvente del nodo, AUTOGENERA la grilla de los bins sin coordenadas (un solo comando --}}
+            {{-- batcheado) y corrige un bin puntual. Cada guardado despacha su comando y repinta el visor. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-4">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Edit design') }}</h3>
+
+                {{-- (a) Envolvente del nodo: ancho/fondo/alto + punto de salida opcional. --}}
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Node envelope (meters)') }}</p>
+                    <div class="mt-2 grid grid-cols-3 gap-2">
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
+                            <input id="wh3d-env-width" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
+                            <input id="wh3d-env-depth" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
+                            <input id="wh3d-env-height" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit X') }}
+                            <input id="wh3d-env-exit-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit Y') }}
+                            <input id="wh3d-env-exit-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                    </div>
+                    <button type="button" id="wh3d-save-envelope" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
+                        {{ __('Save envelope') }}
+                    </button>
+                </div>
+
+                {{-- (b) Generador automático de la grilla de bins sin coordenadas. --}}
+                <div class="border-t border-gray-100 pt-3 dark:border-white/10">
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Auto-generate bin grid') }}</p>
+                    <p id="wh3d-unplaced-count" class="mt-1 text-xs text-gray-400"></p>
+                    <div class="mt-2 grid grid-cols-3 gap-2">
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin width') }}
+                            <input id="wh3d-grid-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin depth') }}
+                            <input id="wh3d-grid-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin height') }}
+                            <input id="wh3d-grid-h" type="number" step="0.1" min="0.1" value="1.5" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Gap') }}
+                            <input id="wh3d-grid-gap" type="number" step="0.1" min="0" value="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Aisle') }}
+                            <input id="wh3d-grid-aisle" type="number" step="0.1" min="0" value="2.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Margin') }}
+                            <input id="wh3d-grid-margin" type="number" step="0.1" min="0" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                    </div>
+                    <button type="button" id="wh3d-auto-layout" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
+                        {{ __('Generate grid') }}
+                    </button>
+                </div>
+
+                {{-- (c) Edición manual de un bin: elegir por código (buscable con datalist) o clic en el 3D. --}}
+                <div class="border-t border-gray-100 pt-3 dark:border-white/10">
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Edit one bin') }}</p>
+                    <label class="mt-2 block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin code') }}
+                        <input id="wh3d-bin-picker" list="wh3d-bin-codes" autocomplete="off" aria-label="{{ __('Bin code') }}" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" placeholder="{{ __('Type or click a bin') }}" />
+                        <datalist id="wh3d-bin-codes"></datalist>
+                    </label>
+                    <div class="mt-2 grid grid-cols-3 gap-2">
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos X') }}
+                            <input id="wh3d-bin-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Y') }}
+                            <input id="wh3d-bin-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Z') }}
+                            <input id="wh3d-bin-z" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
+                            <input id="wh3d-bin-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
+                            <input id="wh3d-bin-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
+                            <input id="wh3d-bin-h" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                        </label>
+                    </div>
+                    <button type="button" id="wh3d-save-bin" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
+                        {{ __('Save bin') }}
+                    </button>
+                </div>
+            </div>
+
             {{-- Detalle del bin clickeado. Lo rellena el JS. --}}
             <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
                 <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Bin detail') }}</h3>
@@ -133,6 +234,54 @@
         const searchResult = document.getElementById('warehouse-3d-search-result');
         const binDetail = document.getElementById('warehouse-3d-bin-detail');
         const unplacedBox = document.getElementById('warehouse-3d-unplaced');
+        const emptyBox = document.getElementById('warehouse-3d-empty');
+
+        // Editor del diseño (F11.1): envolvente, generador de grilla y edición de un bin.
+        const envWidth = document.getElementById('wh3d-env-width');
+        const envDepth = document.getElementById('wh3d-env-depth');
+        const envHeight = document.getElementById('wh3d-env-height');
+        const envExitX = document.getElementById('wh3d-env-exit-x');
+        const envExitY = document.getElementById('wh3d-env-exit-y');
+        const saveEnvBtn = document.getElementById('wh3d-save-envelope');
+        const gridW = document.getElementById('wh3d-grid-w');
+        const gridD = document.getElementById('wh3d-grid-d');
+        const gridH = document.getElementById('wh3d-grid-h');
+        const gridGap = document.getElementById('wh3d-grid-gap');
+        const gridAisle = document.getElementById('wh3d-grid-aisle');
+        const gridMargin = document.getElementById('wh3d-grid-margin');
+        const autoLayoutBtn = document.getElementById('wh3d-auto-layout');
+        const unplacedCount = document.getElementById('wh3d-unplaced-count');
+        const binPicker = document.getElementById('wh3d-bin-picker');
+        const binCodes = document.getElementById('wh3d-bin-codes');
+        const binX = document.getElementById('wh3d-bin-x');
+        const binY = document.getElementById('wh3d-bin-y');
+        const binZ = document.getElementById('wh3d-bin-z');
+        const binW = document.getElementById('wh3d-bin-w');
+        const binD = document.getElementById('wh3d-bin-d');
+        const binH = document.getElementById('wh3d-bin-h');
+        const saveBinBtn = document.getElementById('wh3d-save-bin');
+
+        // Mapa código → bin del layout actual (para resolver la edición manual por código).
+        let binByCode = {};
+
+        // ¿El layout no tiene nada dibujable en 3D (ni envolvente con dimensiones ni bins con coordenadas)?
+        const isEmptyLayout = (layout) => {
+            const env = layout && layout.envelope;
+            const hasEnv = !!env && typeof env.width === 'number' && env.width > 0
+                && typeof env.depth === 'number' && env.depth > 0
+                && typeof env.height === 'number' && env.height > 0;
+            const bins = (layout && Array.isArray(layout.bins)) ? layout.bins : [];
+            const hasPlaced = bins.some((b) => typeof b.pos_x === 'number' && typeof b.pos_y === 'number' && typeof b.pos_z === 'number');
+            return !hasEnv && !hasPlaced;
+        };
+
+        // Muestra/oculta el aviso "este nodo aún no tiene layout" sobre la cuadrícula base.
+        const updateEmptyState = (layout) => {
+            if (!emptyBox) { return; }
+            const span = emptyBox.querySelector('span');
+            if (span && !span.textContent) { span.textContent = L.noLayout; }
+            emptyBox.style.display = isEmptyLayout(layout) ? 'flex' : 'none';
+        };
 
         // Sesión en vivo: corta el bucle de render y libera Three.js al salir con navegación SPA.
         const live = window.DismacLive.session({ el: container, component: $wire.__instance });
@@ -165,6 +314,8 @@
             m3: @js(__('m³')),
             units: @js(__('units')),
             selectBin: @js(__('Select a bin to see its detail.')),
+            unplacedCount: @js(__(':count bins have no coordinates yet.')),
+            allPlaced: @js(__('All bins have coordinates.')),
         };
 
         // Escapa texto para el HTML inyectado (los datos vienen del servidor, pero evitamos romper el markup).
@@ -209,13 +360,66 @@
             unplacedBox.innerHTML = html;
         };
 
-        // Aplica un layout nuevo a la escena y refresca la lista de bins sin coordenadas.
+        // Valor numérico de un input (NaN → vacío); helper para armar los payloads del editor.
+        const val = (el) => {
+            const v = el && el.value !== '' ? Number(el.value) : null;
+            return (v === null || Number.isNaN(v)) ? null : v;
+        };
+
+        // Prefill del formulario de envolvente desde el layout (vacío si el nodo no tiene envolvente).
+        const fillEnvelopeForm = (layout) => {
+            const env = (layout && layout.envelope) || null;
+            envWidth.value = env && typeof env.width === 'number' ? env.width : '';
+            envDepth.value = env && typeof env.depth === 'number' ? env.depth : '';
+            envHeight.value = env && typeof env.height === 'number' ? env.height : '';
+            envExitX.value = env && typeof env.exit_x === 'number' ? env.exit_x : '';
+            envExitY.value = env && typeof env.exit_y === 'number' ? env.exit_y : '';
+        };
+
+        // Reconstruye el datalist de códigos y el mapa código → bin; actualiza el contador de sin-colocar.
+        const refreshBinCodes = (layout) => {
+            const bins = (layout && Array.isArray(layout.bins)) ? layout.bins : [];
+            binByCode = {};
+            let options = '';
+            let unplaced = 0;
+            bins.forEach((b) => {
+                binByCode[b.code] = b;
+                options += '<option value="' + esc(b.code) + '"></option>';
+                if (b.pos_x == null || b.pos_y == null || b.pos_z == null) { unplaced += 1; }
+            });
+            binCodes.innerHTML = options;
+            unplacedCount.textContent = unplaced > 0
+                ? L.unplacedCount.replace(':count', String(unplaced))
+                : L.allPlaced;
+        };
+
+        // Prefill del formulario de un bin desde su objeto (clic en 3D o selección por código).
+        const fillBinForm = (bin) => {
+            if (!bin) { return; }
+            binPicker.value = bin.code || '';
+            binX.value = typeof bin.pos_x === 'number' ? bin.pos_x : '';
+            binY.value = typeof bin.pos_y === 'number' ? bin.pos_y : '';
+            binZ.value = typeof bin.pos_z === 'number' ? bin.pos_z : '';
+            binW.value = typeof bin.dim_w === 'number' ? bin.dim_w : (binW.value || 1.0);
+            binD.value = typeof bin.dim_d === 'number' ? bin.dim_d : (binD.value || 1.0);
+            binH.value = typeof bin.dim_h === 'number' ? bin.dim_h : (binH.value || 1.0);
+        };
+
+        // Refresca todo el panel de edición con el layout vigente.
+        const refreshEditPanel = (layout) => {
+            fillEnvelopeForm(layout);
+            refreshBinCodes(layout);
+        };
+
+        // Aplica un layout nuevo a la escena y refresca la lista de bins sin coordenadas y el editor.
         const applyLayout = (layout) => {
             initialLayout = layout || { envelope: null, bins: [] };
             binDetail.innerHTML = esc(L.selectBin);
             searchResult.textContent = '';
             if (viewer) { viewer.setLayout(initialLayout); }
             renderUnplaced(initialLayout);
+            updateEmptyState(initialLayout);
+            refreshEditPanel(initialLayout);
         };
 
         // Cambia de nodo: pide el layout al servidor por el QueryBus y repinta.
@@ -254,6 +458,39 @@
         clearBtn && clearBtn.addEventListener('click', onClear);
         skuInput && skuInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { onSearch(); } });
 
+        // Guardar la envolvente del nodo → SetNodeLayout; repinta con el layout que devuelve el servidor.
+        const onSaveEnvelope = () => {
+            live.call(() => $wire.saveEnvelope({
+                width: val(envWidth), depth: val(envDepth), height: val(envHeight),
+                exit_x: val(envExitX), exit_y: val(envExitY),
+            }), (layout) => applyLayout(layout));
+        };
+
+        // Autogenerar la grilla de los bins sin coordenadas → AutoLayoutNodeBins (un solo batch).
+        const onAutoLayout = () => {
+            live.call(() => $wire.autoLayout({
+                bin_width: val(gridW), bin_depth: val(gridD), bin_height: val(gridH),
+                gap: val(gridGap), aisle: val(gridAisle), margin: val(gridMargin),
+            }), (layout) => applyLayout(layout));
+        };
+
+        // Guardar la geometría de un bin → SetLocationGeometry (resuelve el bin por código).
+        const onSaveBin = () => {
+            const bin = binByCode[(binPicker.value || '').trim()];
+            if (!bin) { return; }
+            live.call(() => $wire.saveBinGeometry({
+                location_id: bin.location_id,
+                pos_x: val(binX), pos_y: val(binY), pos_z: val(binZ),
+                dim_w: val(binW), dim_d: val(binD), dim_h: val(binH),
+            }), (layout) => applyLayout(layout));
+        };
+
+        saveEnvBtn && saveEnvBtn.addEventListener('click', onSaveEnvelope);
+        autoLayoutBtn && autoLayoutBtn.addEventListener('click', onAutoLayout);
+        saveBinBtn && saveBinBtn.addEventListener('click', onSaveBin);
+        // Al elegir un código en el datalist, prefill del formulario del bin.
+        binPicker && binPicker.addEventListener('change', () => fillBinForm(binByCode[(binPicker.value || '').trim()]));
+
         // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta la
         // escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.
         (async () => {
@@ -267,10 +504,13 @@
                     OrbitControls: orbit.OrbitControls,
                     container,
                     layout: initialLayout,
-                    onBinClick: (bin) => showBin(bin),
+                    // Clic en un bin: muestra su detalle Y lo carga en el editor manual para corregirlo.
+                    onBinClick: (bin) => { showBin(bin); fillBinForm(bin); },
                 });
                 live.onDispose(() => { if (viewer) { viewer.dispose(); viewer = null; } });
                 renderUnplaced(initialLayout);
+                updateEmptyState(initialLayout);
+                refreshEditPanel(initialLayout);
             } catch (e) {
                 container.innerHTML = '<div style="color:#f87171;padding:1rem;font-size:0.875rem">'
                     + esc('3D viewer failed to load.') + '</div>';

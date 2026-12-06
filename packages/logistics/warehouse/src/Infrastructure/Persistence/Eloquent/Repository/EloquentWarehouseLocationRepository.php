@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Support\Facades\DB;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Model\WarehouseLocation;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
@@ -44,5 +45,67 @@ final readonly class EloquentWarehouseLocationRepository implements WarehouseLoc
             ->where('node_id', $nodeId)
             ->where('code', strtoupper(trim($code)))
             ->exists();
+    }
+
+    public function unplacedBinIds(string $nodeId): array
+    {
+        /** @var list<string> $ids */
+        $ids = WarehouseLocationRecord::query()
+            ->where('node_id', $nodeId)
+            ->where('active', true)
+            ->whereNull('pos_x')
+            ->orderBy('code')
+            ->pluck('id')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all();
+
+        return $ids;
+    }
+
+    public function saveGeometries(array $placements): void
+    {
+        if ($placements === []) {
+            return;
+        }
+
+        // Una ÚNICA sentencia UPDATE ... FROM (VALUES ...): actualiza TODOS los bins en un solo viaje a la
+        // base (sin N+1 ni un UPDATE por bin). Postgres infiere mal los tipos de una lista VALUES con
+        // placeholders, así que cada columna se castea explícitamente; `updated_at = now()` evita un
+        // binding extra. Se envuelve en transacción para que la grilla se aplique de forma atómica.
+        $tuples = [];
+        $bindings = [];
+        foreach ($placements as $placement) {
+            $geometry = $placement->geometry;
+            $tuples[] = '(?, ?, ?, ?, ?, ?, ?, ?, ?)';
+            $bindings[] = $placement->locationId;
+            $bindings[] = $geometry->x;
+            $bindings[] = $geometry->y;
+            $bindings[] = $geometry->z;
+            $bindings[] = $geometry->w;
+            $bindings[] = $geometry->d;
+            $bindings[] = $geometry->h;
+            $bindings[] = $geometry->maxWeightKg;
+            $bindings[] = $geometry->maxVolumeM3;
+        }
+
+        $values = implode(', ', $tuples);
+        $sql = <<<SQL
+            update warehouse_locations as t set
+                pos_x = v.pos_x::numeric,
+                pos_y = v.pos_y::numeric,
+                pos_z = v.pos_z::numeric,
+                dim_w = v.dim_w::numeric,
+                dim_d = v.dim_d::numeric,
+                dim_h = v.dim_h::numeric,
+                max_weight_kg = v.max_weight_kg::numeric,
+                max_volume_m3 = v.max_volume_m3::numeric,
+                updated_at = now()
+            from (values {$values}) as v(id, pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3)
+            where t.id = v.id::uuid
+            SQL;
+
+        DB::transaction(static function () use ($sql, $bindings): void {
+            DB::update($sql, $bindings);
+        });
     }
 }
