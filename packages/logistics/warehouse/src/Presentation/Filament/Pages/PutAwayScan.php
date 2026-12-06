@@ -11,10 +11,14 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Warehouse\Application\Command\PutAwayScannedStock\PutAwayScannedStock;
+use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAway;
+use Logistics\Warehouse\Application\ReadModel\BinSuggestionView;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Model\ProductBarcode;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
@@ -76,25 +80,32 @@ final class PutAwayScan extends Page
                         ->label(__('Factory barcode'))
                         ->helperText(__('Scan the product barcode printed by the manufacturer.'))
                         ->required()
-                        ->autofocus(),
+                        ->autofocus()
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn (Get $get, Set $set) => self::applySuggestion($get, $set)),
                     Select::make('node_id')
                         ->label(__('Node'))
                         ->options(WarehouseNodeNames::map())
                         ->searchable()
                         ->required()
                         ->native(false)
-                        ->live(),
-                    Select::make('location_id')
-                        ->label(__('Destination location'))
-                        ->options(fn (Get $get): array => self::locationOptions(self::asString($get('node_id'))))
-                        ->searchable()
-                        ->required()
-                        ->native(false),
+                        ->live()
+                        ->afterStateUpdated(fn (Get $get, Set $set) => self::applySuggestion($get, $set)),
                     TextInput::make('quantity')
                         ->label(__('Quantity'))
                         ->numeric()
                         ->minValue(1)
-                        ->required(),
+                        ->required()
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(fn (Get $get, Set $set) => self::applySuggestion($get, $set)),
+                    Select::make('location_id')
+                        ->label(__('Destination location'))
+                        ->options(fn (Get $get): array => self::locationOptions(self::asString($get('node_id'))))
+                        // El slotting (OLA VI, F11.3) preselecciona el mejor bin; sigue siendo editable a mano.
+                        ->helperText(fn (Get $get): string => self::suggestionHint($get))
+                        ->searchable()
+                        ->required()
+                        ->native(false),
                 ])
                 ->action(function (array $data): void {
                     $this->putAway($data);
@@ -164,6 +175,70 @@ final class PutAwayScan extends Page
         }
 
         return $options;
+    }
+
+    /**
+     * Preselecciona el bin sugerido por el slotting (OLA VI, F11.3) cuando ya hay código, nodo y cantidad.
+     * No pisa una elección manual si no hay sugerencia; el operador siempre puede cambiarla.
+     */
+    private static function applySuggestion(Get $get, Set $set): void
+    {
+        $suggestion = self::suggest(
+            self::asString($get('barcode')),
+            self::asString($get('node_id')),
+            (int) ($get('quantity') ?? 0),
+        );
+
+        if ($suggestion !== null) {
+            $set('location_id', $suggestion->locationId);
+        }
+    }
+
+    /**
+     * Texto de ayuda del select de destino con la sugerencia del slotting ("Suggested bin: <code> —
+     * <reason>"), o cadena vacía si todavía no hay datos suficientes o no hay sugerencia.
+     */
+    private static function suggestionHint(Get $get): string
+    {
+        $suggestion = self::suggest(
+            self::asString($get('barcode')),
+            self::asString($get('node_id')),
+            (int) ($get('quantity') ?? 0),
+        );
+
+        if ($suggestion === null) {
+            return '';
+        }
+
+        return __('Suggested bin: :code — :reason', ['code' => $suggestion->code, 'reason' => $suggestion->reason]);
+    }
+
+    /**
+     * Mejor bin sugerido por el slotting para el escaneo actual, o null si falta un dato, el código no
+     * resuelve a un SKU o no hay candidato. Tolerante a fallos (nunca rompe el formulario).
+     */
+    private static function suggest(string $barcode, string $nodeId, int $quantity): ?BinSuggestionView
+    {
+        $barcode = trim($barcode);
+        $nodeId = trim($nodeId);
+        if ($barcode === '' || $nodeId === '' || $quantity < 1) {
+            return null;
+        }
+
+        $sku = self::resolveSku($barcode);
+        if ($sku === null) {
+            return null;
+        }
+
+        try {
+            $suggestions = app(QueryBus::class)->ask(new SuggestBinForPutAway($sku, $nodeId, $quantity, 1));
+        } catch (Throwable) {
+            return null;
+        }
+
+        $first = is_array($suggestions) ? ($suggestions[0] ?? null) : null;
+
+        return $first instanceof BinSuggestionView ? $first : null;
     }
 
     /**

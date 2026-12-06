@@ -94,6 +94,11 @@ final readonly class FleetVehicleAvailabilityProvider implements FleetAvailabili
                 dedicatedCustomerId: is_string($vehicle->dedicated_customer_id) && $vehicle->dedicated_customer_id !== ''
                     ? $vehicle->dedicated_customer_id
                     : null,
+                // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5). Si el
+                // vehículo no las tiene cargadas, quedan null y el empaque degrada a la heurística kg/m³.
+                cargoLengthCm: is_numeric($vehicle->cargo_length_cm) ? (float) $vehicle->cargo_length_cm : null,
+                cargoWidthCm: is_numeric($vehicle->cargo_width_cm) ? (float) $vehicle->cargo_width_cm : null,
+                cargoHeightCm: is_numeric($vehicle->cargo_height_cm) ? (float) $vehicle->cargo_height_cm : null,
             );
         }
 

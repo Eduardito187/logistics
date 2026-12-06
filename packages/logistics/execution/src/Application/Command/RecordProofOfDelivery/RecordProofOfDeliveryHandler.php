@@ -10,8 +10,10 @@ use Logistics\Execution\Domain\Contract\DeliveryRepository;
 use Logistics\Execution\Domain\Contract\VehicleRouteRepository;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\Model\Delivery;
+use Logistics\Execution\Domain\ValueObject\CollectedPayment;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
+use Logistics\Execution\Domain\ValueObject\PaymentMethod;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery as ProofOfDeliveryVO;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
@@ -68,6 +70,16 @@ final class RecordProofOfDeliveryHandler implements CommandHandler
 
         $unitIds = $command->unitIds !== [] ? $command->unitIds : [$command->unitId];
 
+        // Cobro en destino (COD): solo si vienen los tres datos (método + monto + moneda). El VO valida que el
+        // monto sea positivo; el método es case-insensitive. Sin los tres, la entrega va sin cobro.
+        $payment = $command->paymentMethod !== null && $command->paymentAmountCents !== null && $command->paymentCurrency !== null
+            ? CollectedPayment::of(
+                PaymentMethod::fromLoose($command->paymentMethod),
+                $command->paymentAmountCents,
+                $command->paymentCurrency,
+            )
+            : null;
+
         $delivery->recordProofOfDeliveryForUnits(
             $unitIds,
             ProofOfDeliveryVO::of(
@@ -87,6 +99,8 @@ final class RecordProofOfDeliveryHandler implements CommandHandler
             DeviceContext::of($command->deviceId, $command->userId),
             $occurredAt,
             $command->idempotencyKey,
+            0,
+            $payment,
         );
 
         $this->deliveries->save($delivery);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Logistics\Execution\Domain\Event\DeliveryFailed;
 use Logistics\Execution\Domain\Event\NodeReceptionRecorded;
+use Logistics\Execution\Domain\Event\PaymentCollected;
 use Logistics\Execution\Domain\Event\ShipmentDelivered;
 use Logistics\Execution\Domain\Event\ShipmentDeparted;
 use Logistics\Execution\Domain\Event\ShipmentLoaded;
@@ -12,10 +13,12 @@ use Logistics\Execution\Domain\Event\UnitLoaded;
 use Logistics\Execution\Domain\Event\UnitPrepared;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\Model\Delivery;
+use Logistics\Execution\Domain\ValueObject\CollectedPayment;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
+use Logistics\Execution\Domain\ValueObject\PaymentMethod;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery;
 
 /**
@@ -289,4 +292,76 @@ it('departure is idempotent: no event when not Loaded', function (): void {
 
     expect($delivery->status())->toBe(DeliveryStatus::Pending)
         ->and($delivery->releaseEvents())->toBe([]);
+});
+
+// --- Cobro en destino (COD) junto al POD ---
+
+it('graba PaymentCollected con el payload PIN cuando el POD trae cobro en destino', function (): void {
+    $delivery = newDelivery();
+    $delivery->recordPreparationScan('u-1', geo(), device(), at('2026-10-13T08:00:00+00:00'), 'cod-prep');
+    $delivery->recordLoadScan('u-1', geo(), device(), at('2026-10-13T09:00:00+00:00'), 'cod-load');
+    $delivery->releaseEvents();
+
+    $delivery->recordProofOfDelivery(
+        'u-1',
+        ProofOfDelivery::of('QR-OK', null, at('2026-10-13T12:00:00+00:00')),
+        geo(),
+        device(),
+        at('2026-10-13T12:00:00+00:00'),
+        'cod-pod',
+        CollectedPayment::of(PaymentMethod::Cash, 15000, 'BOB'),
+    );
+
+    expect($delivery->status())->toBe(DeliveryStatus::Delivered)
+        ->and($delivery->collectedPayment()?->amountCents)->toBe(15000);
+
+    $events = $delivery->releaseEvents();
+    // Último evento: el cobro (después del ShipmentDelivered).
+    $payment = end($events);
+    expect($payment)->toBeInstanceOf(PaymentCollected::class)
+        ->and($payment->eventName())->toBe('execution.payment_collected');
+
+    // Payload PIN: claves y valores exactos.
+    expect($payment->payload())->toBe([
+        'delivery_id' => $delivery->id()->toString(),
+        'shipment_id' => $delivery->shipmentId(),
+        'order_reference' => null,
+        'method' => 'cash',
+        'amount_cents' => 15000,
+        'currency' => 'BOB',
+        'collected_by_user_id' => 'user-07',
+        'collected_by_device_id' => 'device-01',
+        'fulfillment_mode' => 'owned',
+        'carrier_id' => null,
+        'occurred_at' => at('2026-10-13T12:00:00+00:00')->format(DATE_ATOM),
+    ]);
+});
+
+it('sin cobro el POD no emite PaymentCollected', function (): void {
+    $delivery = newDelivery();
+    $delivery->recordProofOfDelivery(
+        'u-1',
+        ProofOfDelivery::of('QR-OK', null, at('2026-10-13T12:00:00+00:00')),
+        geo(),
+        device(),
+        at('2026-10-13T12:00:00+00:00'),
+        'nocod-pod',
+    );
+
+    $names = array_map(static fn ($e): string => $e->eventName(), $delivery->releaseEvents());
+    expect($names)->not->toContain('execution.payment_collected')
+        ->and($delivery->collectedPayment())->toBeNull();
+});
+
+it('no vuelve a cobrar si el POD se reintenta (idempotente por estado)', function (): void {
+    $delivery = newDelivery();
+    $payment = CollectedPayment::of(PaymentMethod::Qr, 9900);
+
+    $delivery->recordProofOfDelivery('u-1', ProofOfDelivery::of('QR', null, at('2026-10-13T12:00:00+00:00')), geo(), device(), at('2026-10-13T12:00:00+00:00'), 'cod-k1', $payment);
+    $delivery->releaseEvents();
+
+    // Reintento con OTRA clave: la entrega ya está Delivered → no-op, sin segundo cobro.
+    $delivery->recordProofOfDelivery('u-1', ProofOfDelivery::of('QR', null, at('2026-10-13T12:05:00+00:00')), geo(), device(), at('2026-10-13T12:05:00+00:00'), 'cod-k2', $payment);
+
+    expect($delivery->releaseEvents())->toBe([]);
 });

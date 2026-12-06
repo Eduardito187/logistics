@@ -25,9 +25,9 @@ use Logistics\Network\Domain\ValueObject\NodeType;
  * (backfill estable); si el tramo (por extremos + corredor) ya existe no lo duplica. No regenera UUIDs.
  *
  * Los corredores que se modelan como tramos son los cuatro que unen dos nodos (CdToCd, CdToStore,
- * StoreToStore, StoreToCd). Los dos corredores terminales —CdToCustomer (última milla desde un CD) y
- * StorePickup (recojo en tienda)— no son tramos: los ofrece cada nodo por sí mismo y los deriva la
- * consulta de corredores operativos por departamento. Así quedan cubiertos los seis tipos.
+ * StoreToStore, StoreToCd). Los corredores terminales —CdToCustomer (última milla desde un CD),
+ * StorePickup (recojo en tienda) y StoreToClient (la tienda entrega a domicilio)— no son tramos: acaban
+ * en el cliente y los deriva el lado consulta/ruteo, no el grafo de nodos.
  */
 final class NetworkSeeder extends Seeder
 {
@@ -49,6 +49,10 @@ final class NetworkSeeder extends Seeder
             ['T-CBBA-01', 'Tienda Cochabamba Norte', NodeType::Store, Department::Cochabamba, -17.3650, -66.1700],
             ['PK-LP-01', 'Punto de Recojo Miraflores', NodeType::PickupPoint, Department::LaPaz, -16.5020, -68.1160],
             ['PK-SCZ-01', 'Punto de Recojo Equipetrol', NodeType::PickupPoint, Department::SantaCruz, -17.7640, -63.1980],
+            // OLA VII (puntos de control 4 y 5): almacén regional (re-despacha el tramo interdepartamental)
+            // y agencia de un tercero (handoff hacia el tercero). Ambos reciben inbound.
+            ['RW-SCZ-01', 'Almacén Regional Santa Cruz', NodeType::RegionalWarehouse, Department::SantaCruz, -17.8020, -63.2010],
+            ['AG-CBBA-01', 'Agencia Cochabamba', NodeType::Agency, Department::Cochabamba, -17.4020, -66.1450],
         ];
 
         /** @var array<string, Node> $byCode */
@@ -81,7 +85,14 @@ final class NetworkSeeder extends Seeder
             $byCode[$code] = $node;
         }
 
-        // Corredores entre nodos (los cuatro tipos que unen dos nodos de la red).
+        // Corredores entre nodos (los tipos que unen dos nodos de la red). Nota: el almacén regional y la
+        // agencia NO se siembran como tramos (Leg) porque ningún CorridorType declara esos tipos como
+        // extremos y el corredor tienda→cliente (StoreToClient) es TERMINAL (acaba en el cliente, no en un
+        // nodo). Su rol se materializa en el lado consulta/ruteo, no como arista del grafo: el almacén
+        // regional actúa como hub interdepartamental (DbNetworkNodeDirectory::hubOfDepartment lo incluye) y
+        // ofrece última milla (OperationalCorridorResolver → CdToCustomer); la agencia es nodo de handoff
+        // (DbNetworkNodeDirectory::carrierHub la incluye); el tramo tienda→cliente lo añade el planner
+        // (RoutedItineraryPlanner) cuando la ruta termina en una tienda y el envío es a domicilio.
         $corridors = [
             // CD → tienda (reposición).
             ['CD-LP-01', 'T-LP-01', CorridorType::CdToStore],

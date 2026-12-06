@@ -30,6 +30,9 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
  * @property string|null $arrived_at
  * @property string|null $arrival_source
  * @property string|null $attached_at
+ * @property string      $stop_type
+ * @property string|null $pickup_node_id
+ * @property string|null $consolidation_node_id
  */
 final class RouteStopRecord extends Model
 {

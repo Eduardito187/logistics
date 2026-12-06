@@ -12,6 +12,10 @@ use Logistics\Shared\Application\Command\Command;
  * (misma precedencia que la oferta y la reserva de franja). La preferencia horaria es opcional y viaja en
  * primitivos (`['kind' => 'morning'|'afternoon'|'after'|'before'|'between', 'from' => 'HH:MM', 'to' => 'HH:MM']`).
  *
+ * `serviceLevel` (standard|express|same_day) es opcional (default standard): rige SOLO la elección de la
+ * ventana dentro del día (express/same_day adelantan a la franja más temprana con cupo); nunca mueve la
+ * fecha comprometida.
+ *
  * Idempotente por (envío, fecha): repetir con la misma fecha no vuelve a consumir cupo.
  */
 final readonly class ReserveDeliveryDate implements Command
@@ -26,5 +30,6 @@ final readonly class ReserveDeliveryDate implements Command
         public ?string $municipalityId = null,
         public ?float $latitude = null,
         public ?float $longitude = null,
+        public ?string $serviceLevel = null,
     ) {}
 }

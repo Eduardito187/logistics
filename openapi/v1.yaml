@@ -11251,6 +11251,413 @@ paths:
         '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
         '422': { $ref: '#/components/responses/DomainError' }
       security: [ { serviceCredential: [] } ]
+  /integrations/treasury/cash-sessions:
+    get:
+      tags: [Treasury]
+      summary: List cash sessions (COD by actor and day)
+      operationId: listCashSessions
+      parameters:
+      - { name: actor_id, in: query, required: false, schema: { type: string } }
+      - { name: date, in: query, required: false, schema: { type: string, format: date } }
+      - { name: status, in: query, required: false, schema: { type: string, enum: [open, reconciled] } }
+      responses:
+        '200':
+          description: The list of cash sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CashSession' } }
+                  meta: { $ref: '#/components/schemas/ListMeta' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/treasury/cash-sessions/{cashSessionId}:
+    get:
+      tags: [Treasury]
+      summary: Get a cash session
+      operationId: getCashSession
+      parameters: [ { name: cashSessionId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The cash session, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/CashSession' } } } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/treasury/cash-sessions/{cashSessionId}/reconcile:
+    post:
+      tags: [Treasury]
+      summary: Reconcile a cash session (office declares counted cash)
+      operationId: reconcileCashSession
+      parameters: [ { name: cashSessionId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReconcileCashSessionRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders:
+    post:
+      tags: [Replenishment]
+      summary: Create a supply order (replenishment CD-to-store)
+      operationId: createSupplyOrder
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateSupplyOrderRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    get:
+      tags: [Replenishment]
+      summary: List supply orders
+      operationId: listSupplyOrders
+      parameters:
+      - { name: status, in: query, required: false, schema: { type: string, enum: [draft, approved, in_transit, received, cancelled] } }
+      - { name: origin_node_id, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The list of supply orders
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/SupplyOrder' } }, meta: { $ref: '#/components/schemas/ListMeta' } } } } }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}:
+    get:
+      tags: [Replenishment]
+      summary: Get a supply order
+      operationId: getSupplyOrder
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The supply order, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/SupplyOrder' } } } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}/lines:
+    put:
+      tags: [Replenishment]
+      summary: Replace supply order lines (draft only)
+      operationId: setSupplyLines
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SetSupplyLinesRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}/approve:
+    post:
+      tags: [Replenishment]
+      summary: Approve a supply order (emits replenishment.supply_order_approved)
+      operationId: approveSupplyOrder
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}/mark-in-transit:
+    post:
+      tags: [Replenishment]
+      summary: Mark a supply order in transit
+      operationId: markSupplyOrderInTransit
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}/mark-received:
+    post:
+      tags: [Replenishment]
+      summary: Mark a supply order received
+      operationId: markSupplyOrderReceived
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/supply-orders/{supplyOrderId}/cancel:
+    post:
+      tags: [Replenishment]
+      summary: Cancel a supply order
+      operationId: cancelSupplyOrder
+      parameters: [ { name: supplyOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CancelReasonRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders:
+    post:
+      tags: [Replenishment]
+      summary: Create a multi-origin collection order
+      operationId: createCollectionOrder
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateCollectionOrderRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+    get:
+      tags: [Replenishment]
+      summary: List collection orders
+      operationId: listCollectionOrders
+      parameters:
+      - { name: status, in: query, required: false, schema: { type: string, enum: [draft, dispatched, completed, cancelled] } }
+      - { name: consolidation_node_id, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The list of collection orders
+          content: { application/json: { schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/CollectionOrder' } }, meta: { $ref: '#/components/schemas/ListMeta' } } } } }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders/{collectionOrderId}:
+    get:
+      tags: [Replenishment]
+      summary: Get a collection order
+      operationId: getCollectionOrder
+      parameters: [ { name: collectionOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: The collection order, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/CollectionOrder' } } } } } }
+        '404': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders/{collectionOrderId}/pickups:
+    put:
+      tags: [Replenishment]
+      summary: Replace collection pickups (draft only)
+      operationId: setPickups
+      parameters: [ { name: collectionOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SetPickupsRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders/{collectionOrderId}/dispatch:
+    post:
+      tags: [Replenishment]
+      summary: Dispatch a collection order (emits replenishment.collection_order_dispatched)
+      operationId: dispatchCollectionOrder
+      parameters: [ { name: collectionOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DispatchCollectionOrderRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders/{collectionOrderId}/complete:
+    post:
+      tags: [Replenishment]
+      summary: Complete a collection order
+      operationId: completeCollectionOrder
+      parameters: [ { name: collectionOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /integrations/replenishment/collection-orders/{collectionOrderId}/cancel:
+    post:
+      tags: [Replenishment]
+      summary: Cancel a collection order
+      operationId: cancelCollectionOrder
+      parameters: [ { name: collectionOrderId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CancelReasonRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { $ref: '#/components/schemas/AcceptedEnvelope' } } } }
+        '422': { $ref: '#/components/responses/DomainError' }
+      security: [ { serviceCredential: [] } ]
+  /app/shipments/{shipment}/legs:
+    get:
+      tags:
+      - Shipments
+      summary: Shipment multi-leg itinerary with control points
+      operationId: listShipmentItinerary
+      description: >-
+        Itinerario multi-tramo del envío (hub-and-spoke): cada tramo en orden con su punto de control
+        (not_started / in_transit / arrived / delivered), nombres resueltos de nodo y transportadora
+        (nunca UUID) y timestamps. Sub-recurso de la ficha de operación: mismo alcance por rol que
+        GET /app/shipments/{shipment} (404 si no existe; 403 con su code si está fuera del alcance).
+      parameters:
+      - name: shipment
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Shipment itinerary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/ShipmentItineraryLeg' }
+                  meta:
+                    type: object
+                    required: [count, shipment_id]
+                    properties:
+                      count: { type: integer, example: 2 }
+                      shipment_id: { type: string, format: uuid }
+        '403':
+          description: Out of scope (RFC 7807)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '404':
+          description: Shipment not found (RFC 7807)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/shipments/{shipment}/cod:
+    put:
+      tags: [Shipments]
+      summary: Set the cash-on-delivery amount of a shipment
+      operationId: setShipmentCod
+      parameters: [ { name: shipment, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cod_amount_cents]
+              properties:
+                cod_amount_cents: { type: integer, minimum: 0, nullable: true, description: 'null clears COD (not cash on delivery).' }
+                cod_currency: { type: string, minLength: 3, maxLength: 3, default: BOB }
+      responses:
+        '200': { description: COD updated, content: { application/json: { schema: { type: object, properties: { data: { type: object } } } } } }
+        '409': { $ref: '#/components/responses/DomainError' }
+  /app/shipments/{shipment}/service-level:
+    put:
+      tags: [Shipments]
+      summary: Set the service level (and optional SLA) of a shipment
+      operationId: setShipmentServiceLevel
+      parameters: [ { name: shipment, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service_level]
+              properties:
+                service_level: { type: string, enum: [standard, express, same_day] }
+                sla_minutes: { type: integer, minimum: 0, nullable: true }
+      responses:
+        '200': { description: Service level updated, content: { application/json: { schema: { type: object, properties: { data: { type: object } } } } } }
+        '409': { $ref: '#/components/responses/DomainError' }
+  /app/messages:
+    post:
+      tags: [App Staff Messaging]
+      summary: Send an internal staff message (start or continue a thread)
+      operationId: sendStaffMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                thread_id: { type: string, format: uuid, nullable: true, description: Present to continue an existing thread. }
+                audience:
+                  type: object
+                  description: Only when starting; ignored if thread_id is present.
+                  properties:
+                    role: { type: string, nullable: true }
+                    node_id: { type: string, format: uuid, nullable: true }
+                    user_ids: { type: array, items: { type: integer }, maxItems: 500 }
+                title: { type: string, maxLength: 120, nullable: true }
+                body: { type: string, maxLength: 1000 }
+                link: { type: string, maxLength: 500, nullable: true }
+      responses:
+        '201':
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      thread_id: { type: string, format: uuid }
+                      participant_count: { type: integer }
+        '404': { description: Thread not found or you are not a participant }
+        '422': { description: Empty audience or only yourself as recipient }
+      security:
+      - appBearer: []
+  /app/messages/threads:
+    get:
+      tags: [App Staff Messaging]
+      summary: My message threads (last message + unread per thread)
+      operationId: listStaffMessageThreads
+      parameters:
+      - { name: page, in: query, required: false, schema: { type: integer } }
+      - { name: per_page, in: query, required: false, schema: { type: integer } }
+      responses:
+        '200': { description: The list of threads }
+      security:
+      - appBearer: []
+  /app/messages/threads/{threadId}:
+    get:
+      tags: [App Staff Messaging]
+      summary: Messages of a thread
+      operationId: getStaffMessageThread
+      parameters: [ { name: threadId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: Messages of the thread (meta.unread = my unread) }
+        '404': { description: You are not a participant of the thread }
+      security:
+      - appBearer: []
+  /app/messages/threads/{threadId}/read:
+    post:
+      tags: [App Staff Messaging]
+      summary: Mark a thread as read
+      operationId: readStaffMessageThread
+      parameters: [ { name: threadId, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: 'Marked read: { data: { thread_id, marked } }' }
+        '404': { description: You are not a participant of the thread }
+      security:
+      - appBearer: []
+  /app/warehouse/locations:
+    get:
+      operationId: appWarehouseLocations
+      summary: Dónde está un SKU (ubicaciones + ruta legible + coordenadas del bin)
+      description: >-
+        OLA VI (F11.2). Dado un SKU (y opcionalmente un nodo) devuelve las ubicaciones donde está,
+        con la ruta legible (zona · pasillo · rack · bin) y las coordenadas del bin (x,y,z + dimensiones)
+        para pintar un mini-mapa o resaltar el gemelo 3D. Por defecto solo ubicaciones con stock > 0.
+      tags: [Warehouse]
+      parameters:
+      - name: sku
+        in: query
+        required: true
+        schema: { type: string, maxLength: 120 }
+      - name: node_id
+        in: query
+        required: false
+        schema: { type: string, format: uuid }
+      - name: with_stock
+        in: query
+        required: false
+        description: Por defecto true (solo ubicaciones con stock > 0). with_stock=0/false incluye vacías.
+        schema: { type: string, enum: ['true', 'false', '1', '0'] }
+      - $ref: '#/components/parameters/PageNumber'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Ubicaciones del SKU
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WarehouseSkuLocation'
+                  meta:
+                    $ref: '#/components/schemas/ListMeta'
+        '422':
+          description: Validación fallida (RFC 7807; el motivo viaja en detail y error.message).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
   /integrations/settlements:
     get:
       tags:
@@ -15913,6 +16320,169 @@ components:
         overdue: { type: boolean }
         lines: { type: array, items: { $ref: '#/components/schemas/BondedLine' } }
         documents: { type: array, items: { $ref: '#/components/schemas/CustomsDocument' } }
+    CashSession:
+      type: object
+      required: [id, actor_id, session_date, currency, collected_cents, status, entries]
+      properties:
+        id: { type: string, format: uuid }
+        actor_id: { type: string, description: User id that collected the cash (collected_by_user_id). }
+        session_date: { type: string, format: date }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        collected_cents: { type: integer, description: 'Accumulated collected total (expected), in cents.' }
+        status: { type: string, enum: [open, reconciled] }
+        declared_cents: { type: integer, nullable: true }
+        variance_cents: { type: integer, nullable: true, description: declared_cents - collected_cents. }
+        reconciled_by: { type: string, nullable: true }
+        reconciled_at: { type: string, format: date-time, nullable: true }
+        entries: { type: array, items: { $ref: '#/components/schemas/CashCollectionEntry' } }
+    CashCollectionEntry:
+      type: object
+      required: [delivery_id, method, amount_cents, currency, occurred_at]
+      properties:
+        delivery_id: { type: string }
+        shipment_id: { type: string, nullable: true }
+        method: { type: string, enum: [cash, qr, transfer, card] }
+        amount_cents: { type: integer }
+        currency: { type: string, minLength: 3, maxLength: 3 }
+        occurred_at: { type: string, format: date-time }
+    ReconcileCashSessionRequest:
+      type: object
+      required: [declared_cents, reconciled_by]
+      properties:
+        declared_cents: { type: integer, minimum: 0 }
+        reconciled_by: { type: string, maxLength: 128 }
+    SupplyLine:
+      type: object
+      required: [sku, quantity]
+      properties:
+        sku: { type: string, maxLength: 64 }
+        quantity: { type: integer, minimum: 1 }
+    PickupPoint:
+      type: object
+      required: [node_id]
+      properties:
+        node_id: { type: string, format: uuid }
+        lat: { type: number, format: double, nullable: true }
+        lng: { type: number, format: double, nullable: true }
+        address: { type: string, nullable: true, maxLength: 255 }
+    SupplyOrder:
+      type: object
+      required: [id, reference, origin_node_id, destination_node_id, status, lines]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: REP-000123 }
+        origin_node_id: { type: string, format: uuid }
+        destination_node_id: { type: string, format: uuid }
+        status: { type: string, enum: [draft, approved, in_transit, received, cancelled] }
+        lines: { type: array, items: { $ref: '#/components/schemas/SupplyLine' } }
+    CollectionOrder:
+      type: object
+      required: [id, reference, consolidation_node_id, status, pickups]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, example: COL-000123 }
+        consolidation_node_id: { type: string, format: uuid }
+        status: { type: string, enum: [draft, dispatched, completed, cancelled] }
+        vehicle_id: { type: string, format: uuid, nullable: true }
+        date: { type: string, format: date, nullable: true }
+        pickups: { type: array, items: { $ref: '#/components/schemas/PickupPoint' } }
+    CreateSupplyOrderRequest:
+      type: object
+      required: [origin_node_id, destination_node_id, lines]
+      properties:
+        origin_node_id: { type: string, format: uuid }
+        destination_node_id: { type: string, format: uuid }
+        lines: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SupplyLine' } }
+    SetSupplyLinesRequest:
+      type: object
+      required: [lines]
+      properties:
+        lines: { type: array, minItems: 1, items: { $ref: '#/components/schemas/SupplyLine' } }
+    CreateCollectionOrderRequest:
+      type: object
+      required: [consolidation_node_id, pickups]
+      properties:
+        consolidation_node_id: { type: string, format: uuid }
+        pickups: { type: array, minItems: 1, items: { $ref: '#/components/schemas/PickupPoint' } }
+    SetPickupsRequest:
+      type: object
+      required: [pickups]
+      properties:
+        pickups: { type: array, minItems: 1, items: { $ref: '#/components/schemas/PickupPoint' } }
+    DispatchCollectionOrderRequest:
+      type: object
+      required: [vehicle_id, date]
+      properties:
+        vehicle_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+    CancelReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 255 }
+    WarehouseSkuLocation:
+      type: object
+      description: >-
+        Una ubicación física donde está un SKU, con la ruta legible y las coordenadas del bin (OLA VI).
+        Las coordenadas son null hasta que se asigna la geometría espacial (F11.1).
+      required:
+      - location_id
+      - node_id
+      - code
+      - sku
+      - quantity
+      - zone
+      - aisle
+      - rack
+      - bin
+      - path_label
+      - pos_x
+      - pos_y
+      - pos_z
+      - dim_w
+      - dim_d
+      - dim_h
+      properties:
+        location_id: { type: string, format: uuid }
+        node_id: { type: string, format: uuid }
+        code: { type: string, example: "A-01-03-B" }
+        sku: { type: string }
+        quantity: { type: integer }
+        zone: { type: string }
+        aisle: { type: string, nullable: true }
+        rack: { type: string, nullable: true }
+        bin: { type: string, nullable: true }
+        path_label: { type: string, example: "A \u00b7 01 \u00b7 03 \u00b7 B" }
+        pos_x: { type: number, format: float, nullable: true }
+        pos_y: { type: number, format: float, nullable: true }
+        pos_z: { type: number, format: float, nullable: true }
+        dim_w: { type: number, format: float, nullable: true }
+        dim_d: { type: number, format: float, nullable: true }
+        dim_h: { type: number, format: float, nullable: true }
+    ShipmentItineraryLeg:
+      type: object
+      description: >-
+        Un tramo del itinerario multi-tramo de un envío (OLA VII), con su punto de control y nombres
+        resueltos (nunca UUID). Los extremos de cliente muestran "Customer address".
+      required:
+      - seq
+      - haulage_mode
+      - status
+      - control_point
+      - control_point_label
+      properties:
+        seq: { type: integer, example: 1 }
+        haulage_mode: { type: string, enum: [own_fleet, third_party] }
+        status: { type: string, enum: [pending, in_transit, closed] }
+        from_node_name: { type: string, nullable: true, example: 'CD Santa Cruz' }
+        to_node_name: { type: string, nullable: true, example: 'Tienda SCZ Centro' }
+        from_department: { type: string, nullable: true, example: 'Santa Cruz' }
+        to_department: { type: string, nullable: true, example: 'Cochabamba' }
+        carrier_name: { type: string, nullable: true, description: 'Solo third_party', example: 'Trans Copacabana' }
+        control_point: { type: string, enum: [not_started, in_transit, arrived, delivered] }
+        control_point_label: { type: string, example: 'Delivered to customer' }
+        departed_at: { type: string, format: date-time, nullable: true }
+        arrived_at: { type: string, format: date-time, nullable: true }
     ListMeta:
       type: object
       description: >-
@@ -22418,6 +22988,15 @@ components:
       - sequence
       - load_order
       properties:
+        service_level:
+          type: string
+          enum: [standard, express, same_day]
+          default: standard
+          description: Delivery service level driving in-day priority.
+        priority:
+          type: integer
+          default: 0
+          description: Numeric priority derived from service_level (standard=0, express=1, same_day=2).
         order_reference:
           type:
           - string
@@ -23895,6 +24474,10 @@ components:
       - status
       - documents
       properties:
+        cod_collected_cents:
+          type: integer
+          default: 0
+          description: "COD collected by the carrier on deliveries, in cents; informational, to net against the amount owed."
         vehicle_class:
           allOf:
           - $ref: '#/components/schemas/VehicleClass'

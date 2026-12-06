@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Logistics\Carriers\Domain\Event\CodCollectedRecorded;
 use Logistics\Carriers\Domain\Event\SettlementApproved;
 use Logistics\Carriers\Domain\Event\SettlementDisputed;
 use Logistics\Carriers\Domain\Event\SettlementDocumentAttached;
@@ -109,4 +110,59 @@ it('adjunta documentos mientras no esté pagada y graba el evento', function ():
 
     $events = $settlement->releaseEvents();
     expect($events[0])->toBeInstanceOf(SettlementDocumentAttached::class);
+});
+
+it('acumula el COD cobrado sin mutar el monto adeudado declarado y graba el evento', function (): void {
+    $settlement = enviarLiquidacion();
+    $settlement->releaseEvents();
+
+    expect($settlement->codCollected()->cents)->toBe(0);
+
+    expect($settlement->recordCodCollected(Money::of(30_000, 'BOB'), 'delivery-1'))->toBeTrue();
+    expect($settlement->recordCodCollected(Money::of(20_000, 'BOB'), 'delivery-2'))->toBeTrue();
+
+    // Acumula los dos COD, pero el monto adeudado declarado (amount) queda intacto.
+    expect($settlement->codCollected()->cents)->toBe(50_000)
+        ->and($settlement->amount()->cents)->toBe(980_000)
+        ->and($settlement->codDeliveryIds())->toBe(['delivery-1', 'delivery-2']);
+
+    $events = $settlement->releaseEvents();
+    expect($events)->toHaveCount(2)
+        ->and($events[0])->toBeInstanceOf(CodCollectedRecorded::class)
+        ->and($events[0]->eventName())->toBe('carriers.cod_collected_recorded')
+        ->and($events[0]->deliveryId)->toBe('delivery-1')
+        ->and($events[0]->amountCents)->toBe(30_000);
+});
+
+it('es idempotente por delivery_id: una reentrega del COD no suma dos veces', function (): void {
+    $settlement = enviarLiquidacion();
+    $settlement->releaseEvents();
+
+    expect($settlement->recordCodCollected(Money::of(30_000, 'BOB'), 'delivery-1'))->toBeTrue();
+    // Misma entrega (incluso con otra caja/espacios): no-op, no suma ni graba evento.
+    expect($settlement->recordCodCollected(Money::of(30_000, 'BOB'), ' DELIVERY-1 '))->toBeFalse();
+
+    expect($settlement->codCollected()->cents)->toBe(30_000)
+        ->and($settlement->codDeliveryIds())->toBe(['delivery-1']);
+
+    $events = $settlement->releaseEvents();
+    expect($events)->toHaveCount(1);
+});
+
+it('abre una liquidación pendiente de COD en cero sin grabar SettlementSubmitted', function (): void {
+    $settlement = Settlement::openForCodCollection(
+        SettlementId::generate(),
+        'carrier-123',
+        CorridorRef::of('cd-scz', 'cd-lpz', 'cd_to_customer'),
+        BillingPeriod::of('2026-10'),
+        'BOB',
+    );
+
+    expect($settlement->status())->toBe(SettlementStatus::Submitted)
+        ->and($settlement->amount()->cents)->toBe(0)
+        ->and($settlement->codCollected()->cents)->toBe(0)
+        ->and($settlement->releaseEvents())->toBe([]);
+
+    expect($settlement->recordCodCollected(Money::of(45_000, 'BOB'), 'delivery-9'))->toBeTrue();
+    expect($settlement->codCollected()->cents)->toBe(45_000);
 });

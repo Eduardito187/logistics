@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Logistics\Shipments\Infrastructure\Persistence\Seeders;
 
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Domain\ValueObject\Uuid;
 use Logistics\Shipments\Domain\Contract\AddressConfidenceScorer;
 use Logistics\Shipments\Domain\Contract\ShipmentRepository;
 use Logistics\Shipments\Domain\Model\Shipment;
@@ -78,6 +80,115 @@ final class ShipmentsDemoSeeder extends Seeder
             );
 
             $shipments->save($shipment);
+        }
+
+        // OLA VII (6 puntos de control): tramos de demostración para VER el itinerario multi-tramo en la
+        // ficha y validar los casos pendientes de refinar: C2 (CD→Tienda→cliente, tramo final de flota
+        // propia) y C5 (CD→agencia→cliente, tramo final tercerizado). Idempotente: no re-siembra si el envío
+        // ya tiene tramos.
+        $this->seedScenarioItineraries();
+    }
+
+    /**
+     * Siembra los tramos de los dos envíos de escenario (C2 y C5) directamente en `shipment_legs`, resolviendo
+     * los nodos por código cuando existen (tienda T-SCZ-01, agencia AG-CBBA-01); si la red todavía no los
+     * creó, cae a los departamentos y al rótulo de cliente, de modo que la ficha igual muestra el recorrido.
+     * Tolerante e idempotente.
+     */
+    private function seedScenarioItineraries(): void
+    {
+        $storeNodeId = $this->nodeIdByCode('T-SCZ-01');
+        $agencyNodeId = $this->nodeIdByCode('AG-CBBA-01');
+        $carrierId = $this->anyCarrierId();
+
+        // C2 — CD (Santa Cruz) → Tienda T-SCZ-01 → cliente. Todo flota propia; el tramo final (tienda→cliente)
+        // queda ABIERTO hasta que la entrega al cliente lo cierre (CloseFinalLegOnShipmentDelivered).
+        $this->seedLegs('STORE', 'C2-SCZ-STORE-0001', [
+            ['seq' => 1, 'from_node_id' => null, 'to_node_id' => $storeNodeId, 'from_department' => 'Santa Cruz', 'to_department' => 'Santa Cruz', 'haulage_mode' => 'own_fleet', 'carrier_id' => null, 'status' => 'closed'],
+            ['seq' => 2, 'from_node_id' => $storeNodeId, 'to_node_id' => null, 'from_department' => 'Santa Cruz', 'to_department' => 'Santa Cruz', 'haulage_mode' => 'own_fleet', 'carrier_id' => null, 'status' => 'in_transit'],
+        ]);
+
+        // C5 — CD (Santa Cruz) → agencia AG-CBBA-01 (Cochabamba) → cliente. El primer tramo lo mueve la flota
+        // propia (cerrado) y el ÚLTIMO lo entrega una transportadora tercerizada (abierto; lo cierra
+        // CloseFinalLegOnCarrierDelivery).
+        $this->seedLegs('MANUAL', 'C5-CBBA-CARRIER-0001', [
+            ['seq' => 1, 'from_node_id' => null, 'to_node_id' => $agencyNodeId, 'from_department' => 'Santa Cruz', 'to_department' => 'Cochabamba', 'haulage_mode' => 'own_fleet', 'carrier_id' => null, 'status' => 'closed'],
+            ['seq' => 2, 'from_node_id' => $agencyNodeId, 'to_node_id' => null, 'from_department' => 'Cochabamba', 'to_department' => 'Cochabamba', 'haulage_mode' => 'third_party', 'carrier_id' => $carrierId, 'status' => 'in_transit'],
+        ]);
+    }
+
+    /**
+     * Inserta los tramos de un envío (por fuente + id externo) si todavía no tiene ninguno. No-op si el envío
+     * no existe o ya tiene tramos (idempotente).
+     *
+     * @param list<array{seq: int, from_node_id: string|null, to_node_id: string|null, from_department: string|null, to_department: string|null, haulage_mode: string, carrier_id: string|null, status: string}> $legs
+     */
+    private function seedLegs(string $source, string $externalId, array $legs): void
+    {
+        try {
+            $shipmentId = DB::table('shipments')
+                ->where('source', $source)
+                ->where('external_id', $externalId)
+                ->value('id');
+
+            if (!is_string($shipmentId) || $shipmentId === '') {
+                return;
+            }
+
+            if (DB::table('shipment_legs')->where('shipment_id', $shipmentId)->exists()) {
+                return;
+            }
+
+            $now = now();
+            $rows = [];
+            foreach ($legs as $leg) {
+                $closed = $leg['status'] === 'closed';
+                $inTransit = $leg['status'] === 'in_transit';
+                $rows[] = [
+                    'id' => Uuid::generate()->value,
+                    'shipment_id' => $shipmentId,
+                    'seq' => $leg['seq'],
+                    'from_node_id' => $leg['from_node_id'],
+                    'to_node_id' => $leg['to_node_id'],
+                    'from_department' => $leg['from_department'],
+                    'to_department' => $leg['to_department'],
+                    'haulage_mode' => $leg['haulage_mode'],
+                    'carrier_id' => $leg['carrier_id'],
+                    'status' => $leg['status'],
+                    'departed_at' => $closed || $inTransit ? $now : null,
+                    'arrived_at' => $closed ? $now : null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
+
+            DB::table('shipment_legs')->insert($rows);
+        } catch (\Throwable) {
+            // Sembrar es best-effort: si la red o la tabla no están, no rompe el seeder.
+        }
+    }
+
+    /** Id de nodo por su código (network_nodes.code), o null si no existe. Tolerante. */
+    private function nodeIdByCode(string $code): ?string
+    {
+        try {
+            $id = DB::table('network_nodes')->where('code', $code)->value('id');
+
+            return is_string($id) && $id !== '' ? $id : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** Un transportista cualquiera (el primero por nombre) para el tramo tercerizado de demo, o null. */
+    private function anyCarrierId(): ?string
+    {
+        try {
+            $id = DB::table('carriers')->orderBy('name')->value('id');
+
+            return is_string($id) && $id !== '' ? $id : null;
+        } catch (\Throwable) {
+            return null;
         }
     }
 
@@ -246,6 +357,40 @@ final class ShipmentsDemoSeeder extends Seeder
                 'lng' => -68.1120,
                 'lines' => [
                     ['sku' => 'REF-SIDE', 'product_name' => 'Refrigerador side by side', 'quantity' => 1, 'image_url' => 'https://picsum.photos/seed/ref-side/200/200', 'price' => 5890.00],
+                ],
+            ],
+            // Escenario C2 (OLA VII): CD → Tienda Dismac → cliente final (todo flota propia). Sus tramos los
+            // siembra seedScenarioItineraries para mostrar el itinerario multi-tramo en la ficha.
+            [
+                'source' => 'STORE',
+                'external_id' => 'C2-SCZ-STORE-0001',
+                'customer_name' => 'Daniela Suárez',
+                'customer_document_id' => '9345120 SC',
+                'customer_phone' => '+591 70844120',
+                'customer_email' => 'daniela.suarez@gmail.com',
+                'address_text' => 'Av. Banzer 5to anillo, Santa Cruz de la Sierra',
+                'address_reference' => 'Retiro en tienda y entrega a domicilio',
+                'lat' => -17.7580,
+                'lng' => -63.1720,
+                'lines' => [
+                    ['sku' => 'LAV-9KG', 'product_name' => 'Lavadora 9kg', 'quantity' => 1, 'image_url' => 'https://picsum.photos/seed/lav-9kg/200/200', 'price' => 2890.00],
+                ],
+            ],
+            // Escenario C5 (OLA VII): CD → agencia de terceros (interdepartamental) → cliente final; el último
+            // tramo lo entrega una transportadora tercerizada. Sus tramos los siembra seedScenarioItineraries.
+            [
+                'source' => 'MANUAL',
+                'external_id' => 'C5-CBBA-CARRIER-0001',
+                'customer_name' => 'Marco Rojas',
+                'customer_document_id' => '6612077 CB',
+                'customer_phone' => '+591 76012233',
+                'customer_email' => 'marco.rojas@hotmail.com',
+                'address_text' => 'Av. Blanco Galindo km 4, Cochabamba',
+                'address_reference' => 'Entrega por agencia interdepartamental',
+                'lat' => -17.3920,
+                'lng' => -66.1980,
+                'lines' => [
+                    ['sku' => 'TV-65-4K', 'product_name' => 'Televisor 65 pulgadas 4K', 'quantity' => 1, 'image_url' => 'https://picsum.photos/seed/tv-65-4k/200/200', 'price' => 5490.00],
                 ],
             ],
         ];

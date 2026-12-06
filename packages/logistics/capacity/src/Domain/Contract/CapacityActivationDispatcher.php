@@ -29,4 +29,19 @@ interface CapacityActivationDispatcher
         array $weekdays,
         array $windows,
     ): void;
+
+    /**
+     * Encola la generación de cupos de una ZONA (eje alternativo al municipio) en el rango [from, to],
+     * para los días de la semana activos y las ventanas dadas.
+     *
+     * @param list<int>              $weekdays
+     * @param list<ActivationWindow> $windows
+     */
+    public function dispatchZone(
+        string $zoneId,
+        SlotDate $from,
+        SlotDate $to,
+        array $weekdays,
+        array $windows,
+    ): void;
 }

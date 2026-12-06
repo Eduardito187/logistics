@@ -41,5 +41,10 @@ final readonly class RecordProofOfDelivery implements Command
         public ?string $locationCapturedAt = null,
         // Entrega de MOSTRADOR (rol tienda, retiro en tienda): autoriza a abrir la entrega sin vehículo.
         public bool $counterHandover = false,
+        // Cobro en destino (COD): si vienen los TRES, el handler arma el CollectedPayment y lo registra junto
+        // al POD (el cliente pagó al recibir). Si falta alguno, no hay cobro.
+        public ?string $paymentMethod = null,
+        public ?int $paymentAmountCents = null,
+        public ?string $paymentCurrency = null,
     ) {}
 }

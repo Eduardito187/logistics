@@ -106,6 +106,11 @@ function putAwayBarcodeStore(?string $sku): WarehouseQueryStore
         {
             return [];
         }
+
+        public function warehouseLayout(string $nodeId): array
+        {
+            return ['layout' => null, 'bins' => []];
+        }
     };
 }
 

@@ -33,6 +33,7 @@ use Logistics\Outbox\Infrastructure\Providers\OutboxServiceProvider;
 use Logistics\Planning\Infrastructure\Providers\PlanningServiceProvider;
 use Logistics\Procurement\Infrastructure\Providers\ProcurementServiceProvider;
 use Logistics\Promise\Infrastructure\Providers\PromiseServiceProvider;
+use Logistics\Replenishment\Infrastructure\Providers\ReplenishmentServiceProvider;
 use Logistics\Returns\Infrastructure\Providers\ReturnsServiceProvider;
 use Logistics\SapConnector\Infrastructure\Providers\SapConnectorServiceProvider;
 use Logistics\SellerPortal\Infrastructure\Providers\SellerPortalServiceProvider;
@@ -44,6 +45,7 @@ use Logistics\Shared\Infrastructure\Providers\SharedServiceProvider;
 use Logistics\Shipments\Infrastructure\Providers\ShipmentsServiceProvider;
 use Logistics\Telemetry\Infrastructure\Providers\TelemetryServiceProvider;
 use Logistics\Tracking\Infrastructure\Providers\TrackingServiceProvider;
+use Logistics\Treasury\Infrastructure\Providers\TreasuryServiceProvider;
 use Logistics\Warehouse\Infrastructure\Providers\WarehouseServiceProvider;
 
 // Única fuente de verdad del orden de registro: todos los logistics/* están en
@@ -113,6 +115,11 @@ return [
     // Customs (OLA III/F2): depósito transitorio aduanero (régimen de importación). Emite el evento PIN
     // customs.goods_nationalized que inventory consume por outbox para crear stock PROPIO al nacionalizar.
     CustomsServiceProvider::class,
+
+    // OLA IV: Treasury (F5, caja/tesorería del COD) y Replenishment (F7, reposición + recojo multi-origen).
+    // Ambos dependen solo de shared+outbox; emiten/consumen por el outbox (ver logistics-outbox.php).
+    TreasuryServiceProvider::class,
+    ReplenishmentServiceProvider::class,
 
     // Marketplace fases 2-5 (ADR 017): recepción de proveedores (inbound usa capacity, ya registrado),
     // inventario con atribución de dueño, liquidación de sellers, devoluciones (logística inversa) y el

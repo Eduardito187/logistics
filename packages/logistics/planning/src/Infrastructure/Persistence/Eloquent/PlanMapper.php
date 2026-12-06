@@ -15,6 +15,7 @@ use Logistics\Planning\Domain\ValueObject\PlanId;
 use Logistics\Planning\Domain\ValueObject\PlannedStopId;
 use Logistics\Planning\Domain\ValueObject\PlanStatus;
 use Logistics\Planning\Domain\ValueObject\RouteGeometry;
+use Logistics\Planning\Domain\ValueObject\ServiceLevel;
 use Logistics\Planning\Domain\ValueObject\StopSequence;
 
 /**
@@ -56,6 +57,8 @@ final class PlanMapper
             'order_reference' => $stop->orderReference(),
             'customer_name' => $stop->customerName(),
             'address' => $stop->address(),
+            'service_level' => $stop->serviceLevel()->value,
+            'priority' => $stop->serviceLevel()->priority(),
             'sequence' => $stop->sequence()->value,
             'eta' => $eta?->arrivalAt->format(DateTimeInterface::ATOM),
             'eta_minutes' => $eta?->minutesFromDeparture,
@@ -115,6 +118,8 @@ final class PlanMapper
             $record->order_reference,
             $record->customer_name,
             $record->address,
+            // Tolerante con las paradas viejas (sin columna o sin dato): caen en Standard.
+            ServiceLevel::fromShipment($record->service_level),
         );
     }
 }

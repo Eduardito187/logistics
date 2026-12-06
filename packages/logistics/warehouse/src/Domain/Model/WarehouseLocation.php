@@ -8,7 +8,9 @@ use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 use Logistics\Warehouse\Domain\Event\LocationActivated;
 use Logistics\Warehouse\Domain\Event\LocationCreated;
 use Logistics\Warehouse\Domain\Event\LocationDeactivated;
+use Logistics\Warehouse\Domain\Event\LocationGeometryAssigned;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
+use Logistics\Warehouse\Domain\ValueObject\BinGeometry;
 use Logistics\Warehouse\Domain\ValueObject\LocationPath;
 use Logistics\Warehouse\Domain\ValueObject\LocationStatus;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
@@ -28,6 +30,7 @@ final class WarehouseLocation extends AggregateRoot
         private readonly string $code,
         private readonly LocationPath $path,
         private LocationStatus $status,
+        private ?BinGeometry $geometry = null,
     ) {}
 
     /**
@@ -68,8 +71,9 @@ final class WarehouseLocation extends AggregateRoot
         string $code,
         LocationPath $path,
         LocationStatus $status,
+        ?BinGeometry $geometry = null,
     ): self {
-        return new self($id, $nodeId, $code, $path, $status);
+        return new self($id, $nodeId, $code, $path, $status, $geometry);
     }
 
     /**
@@ -98,6 +102,32 @@ final class WarehouseLocation extends AggregateRoot
         $this->recordEvent(new LocationDeactivated($this->id->toString(), $this->nodeId, $this->code));
     }
 
+    /**
+     * Asigna (o reasigna) la geometría espacial del bin para el gemelo 3D y el slotting (OLA VI, F11.1).
+     * Graba el hecho para el outbox. Idempotente en efecto: reasignar la misma geometría no hace nada.
+     */
+    public function assignGeometry(BinGeometry $geometry): void
+    {
+        if ($this->geometry !== null && $this->geometry->equals($geometry)) {
+            return;
+        }
+
+        $this->geometry = $geometry;
+        $this->recordEvent(new LocationGeometryAssigned(
+            $this->id->toString(),
+            $this->nodeId,
+            $this->code,
+            $geometry->x,
+            $geometry->y,
+            $geometry->z,
+            $geometry->w,
+            $geometry->d,
+            $geometry->h,
+            $geometry->maxWeightKg,
+            $geometry->maxVolumeM3,
+        ));
+    }
+
     public function id(): WarehouseLocationId
     {
         return $this->id;
@@ -121,6 +151,11 @@ final class WarehouseLocation extends AggregateRoot
     public function status(): LocationStatus
     {
         return $this->status;
+    }
+
+    public function geometry(): ?BinGeometry
+    {
+        return $this->geometry;
     }
 
     public function isActive(): bool

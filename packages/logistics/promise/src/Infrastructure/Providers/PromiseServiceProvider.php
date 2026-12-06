@@ -47,17 +47,23 @@ use Logistics\Promise\Domain\Contract\PendingSlotShipmentSource;
 use Logistics\Promise\Domain\Contract\PromiseRepository;
 use Logistics\Promise\Domain\Contract\ShipmentLocator;
 use Logistics\Promise\Domain\Contract\SlotReserver;
+use Logistics\Promise\Domain\Contract\ZoneDispatchCalendar;
+use Logistics\Promise\Domain\Contract\ZoneResolver;
+use Logistics\Promise\Domain\Contract\ZoneSlotReserver;
 use Logistics\Promise\Infrastructure\Availability\CachingAvailabilityProvider;
 use Logistics\Promise\Infrastructure\Availability\CapacityBackedAvailabilityProvider;
 use Logistics\Promise\Infrastructure\Availability\CapacityBackedCapacityCalendar;
 use Logistics\Promise\Infrastructure\Availability\CapacityBackedMunicipalityDispatchCalendar;
 use Logistics\Promise\Infrastructure\Availability\CapacityBackedMunicipalitySlotReserver;
 use Logistics\Promise\Infrastructure\Availability\CapacityBackedSlotReserver;
+use Logistics\Promise\Infrastructure\Availability\CapacityBackedZoneDispatchCalendar;
+use Logistics\Promise\Infrastructure\Availability\CapacityBackedZoneSlotReserver;
 use Logistics\Promise\Infrastructure\Availability\DispatchDayGate;
 use Logistics\Promise\Infrastructure\Cache\CacheInvalidatingPromiseRepository;
 use Logistics\Promise\Infrastructure\Cache\CachingGetPromiseHandler;
 use Logistics\Promise\Infrastructure\Coverage\CoverageBackedMunicipalityResolver;
 use Logistics\Promise\Infrastructure\Coverage\CoverageBackedProfileProvider;
+use Logistics\Promise\Infrastructure\Coverage\CoverageBackedZoneResolver;
 use Logistics\Promise\Infrastructure\Network\NetworkBackedCorridorProvider;
 use Logistics\Promise\Infrastructure\Persistence\Eloquent\EloquentPromiseRepository;
 use Logistics\Promise\Infrastructure\Shipments\ShipmentsOrderDeliverySlotGateway;
@@ -158,6 +164,15 @@ final class PromiseServiceProvider extends ServiceProvider
         $this->app->bind(MunicipalityDispatchCalendar::class, CapacityBackedMunicipalityDispatchCalendar::class);
         $this->app->bind(MunicipalityDispatchGate::class, DispatchDayGate::class);
         $this->app->bind(MunicipalitySlotReserver::class, CapacityBackedMunicipalitySlotReserver::class);
+
+        // Eje ZONA del canal del cliente (F7-zonas), eje ALTERNATIVO al municipio: resolver la zona de una
+        // coordenada/envío (coverage) y ofrecer/reservar sobre el calendario de despacho por zona (capacity).
+        // La reserva usa el eje zona solo cuando la zona tiene cupos de zona para la fecha; si no, cae al
+        // municipio (fail-safe), así el flujo municipio-only queda intacto. Cada puerto cruza a su contexto
+        // por el bus, sin dependencia composer nueva.
+        $this->app->bind(ZoneResolver::class, CoverageBackedZoneResolver::class);
+        $this->app->bind(ZoneDispatchCalendar::class, CapacityBackedZoneDispatchCalendar::class);
+        $this->app->bind(ZoneSlotReserver::class, CapacityBackedZoneSlotReserver::class);
 
         // Regla de negocio: la promesa nunca depende del stock ni del tipo de propiedad
         // (OWNED/FBD/DROPSHIP). La plataforma hace despacho; cada pedido se promete igual, así que no

@@ -20,6 +20,12 @@ final class SettlementMapper
 {
     public function toDomain(SettlementRecord $record): Settlement
     {
+        // COD acumulado y entregas aplicadas (idempotencia): filas previas a las columnas quedan en 0 / [].
+        $codDeliveryIds = array_values(array_map(
+            static fn (mixed $id): string => (string) $id,
+            $record->cod_delivery_ids ?? [],
+        ));
+
         return Settlement::reconstitute(
             SettlementId::fromString($record->id),
             $record->carrier_id,
@@ -33,11 +39,13 @@ final class SettlementMapper
             array_values($record->documents),
             // Filas previas a la columna (o con un valor desconocido) quedan sin clase: null.
             $record->vehicle_class !== null ? VehicleClass::tryFromLoose($record->vehicle_class) : null,
+            Money::of($record->cod_collected_cents ?? 0, $record->currency),
+            $codDeliveryIds,
         );
     }
 
     /**
-     * @return array{id: string, carrier_id: string, corridor_from: string, corridor_to: string, corridor_type: string, period: string, amount_cents: int, currency: string, reference: string, status: string, dispute_reason: string|null, payment_reference: string|null, documents: list<array{type: string, reference: string}>, vehicle_class: string|null}
+     * @return array{id: string, carrier_id: string, corridor_from: string, corridor_to: string, corridor_type: string, period: string, amount_cents: int, currency: string, reference: string, status: string, dispute_reason: string|null, payment_reference: string|null, documents: list<array{type: string, reference: string}>, vehicle_class: string|null, cod_collected_cents: int, cod_delivery_ids: list<string>}
      */
     public function toRow(Settlement $settlement): array
     {
@@ -56,6 +64,8 @@ final class SettlementMapper
             'payment_reference' => $settlement->paymentReference(),
             'documents' => array_values($settlement->documents()),
             'vehicle_class' => $settlement->vehicleClass()?->value,
+            'cod_collected_cents' => $settlement->codCollected()->cents,
+            'cod_delivery_ids' => $settlement->codDeliveryIds(),
         ];
     }
 }

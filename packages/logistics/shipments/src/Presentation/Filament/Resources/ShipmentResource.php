@@ -184,6 +184,36 @@ final class ShipmentResource extends Resource
         ];
     }
 
+    /**
+     * Niveles de servicio. Las claves (valores del enum ServiceLevel) quedan crudas; solo las etiquetas
+     * visibles pasan por __().
+     *
+     * @return array<string, string>
+     */
+    private static function serviceLevels(): array
+    {
+        return [
+            'standard' => __('Standard'),
+            'express' => __('Express'),
+            'same_day' => __('Same day'),
+        ];
+    }
+
+    /**
+     * Monto del COD legible (monto · moneda) a partir de los centavos, o null si el envío no es
+     * contra-entrega.
+     */
+    private static function codLabel(ShipmentRecord $record): ?string
+    {
+        if ($record->cod_amount_cents === null) {
+            return null;
+        }
+
+        $amount = number_format($record->cod_amount_cents / 100, 2);
+
+        return $amount.' '.($record->cod_currency ?? 'BOB');
+    }
+
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
@@ -277,6 +307,22 @@ final class ShipmentResource extends Resource
                             'FAILED', 'CANCELLED' => 'danger',
                             default => 'gray',
                         }),
+                    TextEntry::make('service_level')
+                        ->label(__('Service level'))
+                        ->badge()
+                        ->formatStateUsing(static fn (string $state): string => self::serviceLevels()[$state] ?? $state)
+                        // Express y same day se resaltan (prioritarios); estándar en gris.
+                        ->color(static fn (string $state): string => match ($state) {
+                            'same_day' => 'danger',
+                            'express' => 'warning',
+                            default => 'gray',
+                        }),
+                    TextEntry::make('cod_amount_cents')
+                        ->label(__('Cash on delivery'))
+                        ->badge()
+                        ->color('success')
+                        ->state(static fn (ShipmentRecord $record): ?string => self::codLabel($record))
+                        ->placeholder(__('Not cash on delivery')),
                     TextEntry::make('created_at')
                         ->label(__('Received at'))
                         ->dateTime()
@@ -475,6 +521,24 @@ final class ShipmentResource extends Resource
                     ->badge()
                     ->formatStateUsing(static fn (string $state): string => self::statuses()[$state] ?? $state)
                     ->sortable(),
+                TextColumn::make('service_level')
+                    ->label(__('Service level'))
+                    ->badge()
+                    ->formatStateUsing(static fn (string $state): string => self::serviceLevels()[$state] ?? $state)
+                    ->color(static fn (string $state): string => match ($state) {
+                        'same_day' => 'danger',
+                        'express' => 'warning',
+                        default => 'gray',
+                    })
+                    ->sortable()
+                    ->toggleable(),
+                TextColumn::make('cod_amount_cents')
+                    ->label(__('Cash on delivery'))
+                    ->badge()
+                    ->color('success')
+                    ->state(static fn (ShipmentRecord $record): ?string => self::codLabel($record))
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('delivery_date')
                     ->label(__('Delivery slot'))
                     ->placeholder(__('Not scheduled'))
@@ -496,6 +560,10 @@ final class ShipmentResource extends Resource
                 SelectFilter::make('status')
                     ->label(__('Status'))
                     ->options(self::statuses())
+                    ->native(false),
+                SelectFilter::make('service_level')
+                    ->label(__('Service level'))
+                    ->options(self::serviceLevels())
                     ->native(false),
             ])
             ->recordUrl(static fn (ShipmentRecord $record): string => self::getUrl('view', ['record' => $record]))

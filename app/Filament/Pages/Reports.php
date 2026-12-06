@@ -7,15 +7,20 @@ namespace App\Filament\Pages;
 use App\Support\Cockpit\ReportBuilder;
 use BackedEnum;
 use Filament\Pages\Page;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 /**
- * Reportes de operaciones (Fase 5 — reportes y exportación): descarga de la analítica a CSV (series diarias,
- * distribución por estado, efectividad, concentración por nodo) y vista previa del resumen diario que se
- * envía por correo como digest. Página cockpit de oficina; reusa {@see ReportBuilder} (una sola fuente de
- * verdad con la Analítica). SOLO lectura; sin UUID visible.
+ * Reportes de operaciones (Fase 5 — reportes y exportación; OLA V / F9 — reportes PARAMETRIZABLES): descarga
+ * de la analítica con FILTROS (rango de fechas, nodo destino, estado, nivel de servicio) a CSV o a una vista
+ * imprimible (print-to-PDF del navegador), más la vista previa del resumen diario que se envía por correo.
+ *
+ * Página cockpit de oficina; reusa {@see ReportBuilder} (una sola fuente de verdad con la Analítica). SOLO
+ * lectura; sin UUID visible (el nodo se elige por nombre; el envío se muestra por su referencia legible).
  */
 final class Reports extends Page
 {
@@ -26,6 +31,28 @@ final class Reports extends Page
     protected static ?int $navigationSort = 0;
 
     protected string $view = 'filament.pages.reports';
+
+    /** Filtro: fecha desde (Y-m-d). */
+    public string $from = '';
+
+    /** Filtro: fecha hasta (Y-m-d). */
+    public string $to = '';
+
+    /** Filtro: nodo destino (UUID interno; el usuario lo elige por nombre). */
+    public ?string $nodeId = null;
+
+    /** Filtro: estado del envío. */
+    public ?string $status = null;
+
+    /** Filtro: nivel de servicio. */
+    public ?string $serviceLevel = null;
+
+    /** Inicializa el rango por defecto: últimos 14 días. */
+    public function mount(): void
+    {
+        $this->to = Carbon::today()->toDateString();
+        $this->from = Carbon::today()->subDays(13)->toDateString();
+    }
 
     public static function getNavigationGroup(): string
     {
@@ -59,6 +86,50 @@ final class Reports extends Page
     }
 
     /**
+     * Estados seleccionables en el filtro (clave → etiqueta).
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function statusOptions(): array
+    {
+        return app(ReportBuilder::class)->statusOptions();
+    }
+
+    /**
+     * Niveles de servicio seleccionables (contrato PIN: standard | express | same_day).
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function serviceLevelOptions(): array
+    {
+        return [
+            'standard' => 'Estándar',
+            'express' => 'Express',
+            'same_day' => 'Mismo día',
+        ];
+    }
+
+    /**
+     * Nodos destino seleccionables (nombre legible), sin UUID visible. Tolerante: vacío si no hay red.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function nodeOptions(): array
+    {
+        try {
+            /** @var array<string, string> $names */
+            $names = DB::table('network_nodes')->orderBy('name')->pluck('name', 'id')->all();
+
+            return $names;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
      * Resumen diario (vista previa de lo que va en el digest por correo).
      *
      * @return array<string, mixed>
@@ -70,12 +141,12 @@ final class Reports extends Page
     }
 
     /**
-     * Descarga un dataset como CSV real (streamed). Cabeceras en español; nunca UUID. Dataset desconocido
-     * devuelve un CSV vacío con cabecera.
+     * Descarga un dataset como CSV real (streamed), honrando los filtros actuales. Cabeceras en español;
+     * nunca UUID. Dataset desconocido devuelve un CSV vacío con cabecera.
      */
     public function exportCsv(string $dataset): StreamedResponse
     {
-        $csv = app(ReportBuilder::class)->csv($dataset);
+        $csv = app(ReportBuilder::class)->csv($dataset, $this->filters());
 
         return response()->streamDownload(function () use ($csv): void {
             $out = fopen('php://output', 'wb');
@@ -93,5 +164,89 @@ final class Reports extends Page
             }
             fclose($out);
         }, $csv['filename'], ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Abre una VISTA IMPRIMIBLE (HTML) del dataset con los filtros actuales. Es el formato "PDF" sin agregar
+     * dependencias: el documento se auto-imprime y el navegador ofrece "Guardar como PDF". XLSX/PDF nativos
+     * quedan como follow-up (requieren `composer require`, fuera de alcance).
+     */
+    public function exportPrintable(string $dataset): StreamedResponse
+    {
+        $builder = app(ReportBuilder::class);
+        $csv = $builder->csv($dataset, $this->filters());
+        $title = $builder->datasets()[$dataset] ?? 'Reporte';
+        $html = $this->printableHtml($title, $csv['headers'], $csv['rows']);
+
+        // inline: se abre en el navegador para imprimir (no se descarga como adjunto).
+        return response()->streamDownload(
+            static function () use ($html): void {
+                echo $html;
+            },
+            str_replace('.csv', '.html', $csv['filename']),
+            ['Content-Type' => 'text/html; charset=UTF-8'],
+            'inline',
+        );
+    }
+
+    /**
+     * Filtros normalizados a partir del estado del formulario.
+     *
+     * @return array<string, mixed>
+     */
+    private function filters(): array
+    {
+        return [
+            'from' => $this->from,
+            'to' => $this->to,
+            'node_id' => $this->nodeId,
+            'status' => $this->status,
+            'service_level' => $this->serviceLevel,
+        ];
+    }
+
+    /**
+     * Documento HTML imprimible (CERO CDN, estilos en línea) con la tabla del reporte y `window.print()`.
+     *
+     * @param list<string>           $headers
+     * @param list<list<string|int>> $rows
+     */
+    private function printableHtml(string $title, array $headers, array $rows): string
+    {
+        $head = '';
+        foreach ($headers as $h) {
+            $head .= '<th>'.htmlspecialchars((string) $h).'</th>';
+        }
+
+        $body = '';
+        foreach ($rows as $row) {
+            $body .= '<tr>';
+            foreach ($row as $cell) {
+                $body .= '<td>'.htmlspecialchars((string) $cell).'</td>';
+            }
+            $body .= '</tr>';
+        }
+
+        $stamp = Carbon::now()->isoFormat('DD MMM YYYY HH:mm');
+        $range = htmlspecialchars($this->from.' → '.$this->to);
+        $safeTitle = htmlspecialchars($title);
+
+        return '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">'
+            .'<title>'.$safeTitle.' · DisTrack</title>'
+            .'<style>'
+            .'body{font-family:Arial,Helvetica,sans-serif;color:#141414;margin:28px}'
+            .'h1{font-size:18px;margin:0 0 2px}.meta{color:#666;font-size:12px;margin:0 0 16px}'
+            .'table{border-collapse:collapse;width:100%}'
+            .'th,td{border:1px solid #ccc;padding:6px 10px;font-size:12px;text-align:left}'
+            .'th{background:#f3f3f3;text-transform:uppercase;letter-spacing:.03em;font-size:11px}'
+            .'@media print{button{display:none}}'
+            .'button{margin-bottom:16px;padding:8px 14px;border:0;border-radius:8px;background:#e30613;color:#fff;cursor:pointer}'
+            .'</style></head><body>'
+            .'<button onclick="window.print()">Imprimir / Guardar como PDF</button>'
+            .'<h1>'.$safeTitle.'</h1>'
+            .'<p class="meta">DisTrack · rango '.$range.' · generado '.htmlspecialchars($stamp).'</p>'
+            .'<table><thead><tr>'.$head.'</tr></thead><tbody>'.$body.'</tbody></table>'
+            .'<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},250)})</script>'
+            .'</body></html>';
     }
 }

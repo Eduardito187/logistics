@@ -166,6 +166,13 @@ final class ScanCommandFactory
         $photoUrl = self::str($data, 'photo_url');
         $capturedAt = $location !== null ? self::str($location, 'captured_at') : '';
 
+        // Cobro en destino (COD): objeto `payment:{method,amount_cents,currency}`. Se pasan los tres solo si
+        // llegan el método y el monto; la moneda cae a BOB si no vino. El dominio valida monto > 0.
+        $payment = isset($data['payment']) && is_array($data['payment']) ? $data['payment'] : null;
+        $paymentMethod = $payment !== null ? self::str($payment, 'method') : '';
+        $paymentAmount = $payment !== null ? self::num($payment, 'amount_cents') : null;
+        $paymentCurrency = $payment !== null ? self::str($payment, 'currency') : '';
+
         return new RecordProofOfDelivery(
             shipmentId: self::str($data, 'shipment_id'),
             unitId: $unitId,
@@ -184,6 +191,9 @@ final class ScanCommandFactory
             evidenceIds: self::strList($data['evidence_ids'] ?? []),
             accuracyM: $location !== null ? self::num($location, 'accuracy_m') : null,
             locationCapturedAt: $capturedAt !== '' ? $capturedAt : null,
+            paymentMethod: $paymentMethod !== '' ? $paymentMethod : null,
+            paymentAmountCents: $paymentAmount !== null ? (int) $paymentAmount : null,
+            paymentCurrency: $paymentCurrency !== '' ? $paymentCurrency : null,
         );
     }
 

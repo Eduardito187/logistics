@@ -7,6 +7,8 @@ namespace Logistics\Shipments\Infrastructure\ReadModel;
 use Illuminate\Database\ConnectionInterface;
 use Logistics\Shipments\Application\Contract\ShipmentRoutingFactsReader;
 use Logistics\Shipments\Application\ReadModel\ShipmentRoutingFacts;
+use Logistics\Shipments\Domain\ValueObject\DeliveryMode;
+use Logistics\Shipments\Domain\ValueObject\OrderSource;
 
 /**
  * Implementación SQL del lector de datos de ruteo de un envío. Lee la tabla `shipments` por el query builder
@@ -30,31 +32,60 @@ final readonly class DbShipmentRoutingFactsReader implements ShipmentRoutingFact
             return null;
         }
 
-        $row = $this->connection->table('shipments')
-            ->where('id', strtolower($shipmentId))
+        $row = $this->connection->table('shipments as s')
+            ->leftJoin('network_nodes as n', 'n.id', '=', 's.destination_node_id')
+            ->where('s.id', strtolower($shipmentId))
             ->first([
-                'id', 'origin_node_id', 'destination_node_id',
-                'origin_department', 'destination_department', 'lat', 'lng',
+                's.id', 's.origin_node_id', 's.destination_node_id',
+                's.origin_department', 's.destination_department', 's.lat', 's.lng',
+                's.source', 'n.type as node_type',
             ]);
 
         if ($row === null) {
             return null;
         }
 
-        $id = self::text($row->id ?? null);
+        $data = (array) $row;
+
+        $id = self::text($data['id'] ?? null);
         if ($id === null) {
             return null;
         }
 
+        $destinationNodeId = self::text($data['destination_node_id'] ?? null);
+
         return new ShipmentRoutingFacts(
             shipmentId: $id,
-            originNodeId: self::text($row->origin_node_id ?? null),
-            destinationNodeId: self::text($row->destination_node_id ?? null),
-            originDepartment: self::text($row->origin_department ?? null),
-            destinationDepartment: self::text($row->destination_department ?? null),
-            lat: self::float($row->lat ?? null),
-            lng: self::float($row->lng ?? null),
+            originNodeId: self::text($data['origin_node_id'] ?? null),
+            destinationNodeId: $destinationNodeId,
+            originDepartment: self::text($data['origin_department'] ?? null),
+            destinationDepartment: self::text($data['destination_department'] ?? null),
+            lat: self::float($data['lat'] ?? null),
+            lng: self::float($data['lng'] ?? null),
+            deliveryMode: self::deliveryMode(
+                $destinationNodeId,
+                self::text($data['source'] ?? null),
+                self::text($data['node_type'] ?? null),
+            )->value,
         );
+    }
+
+    /**
+     * Modalidad de entrega DERIVADA con la MISMA regla de Envíos (ver {@see DeliveryMode}): sin nodo destino =
+     * domicilio; traspaso interno con nodo destino = traspaso; si no, según el tipo del nodo destino (tienda /
+     * punto de recojo = recojo). No se reimplementa el criterio: se reusa el VO.
+     */
+    private static function deliveryMode(?string $destinationNodeId, ?string $source, ?string $nodeType): DeliveryMode
+    {
+        if ($destinationNodeId === null) {
+            return DeliveryMode::HomeDelivery;
+        }
+
+        if ($source !== null && OrderSource::tryFromLoose($source)?->isInternalTransfer() === true) {
+            return DeliveryMode::Transfer;
+        }
+
+        return DeliveryMode::forDestinationNodeType($nodeType);
     }
 
     private static function text(mixed $value): ?string

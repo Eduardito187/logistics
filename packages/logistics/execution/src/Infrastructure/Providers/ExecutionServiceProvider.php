@@ -17,6 +17,8 @@ use Logistics\Execution\Application\Command\AttachDeliveryPhotos\AttachDeliveryP
 use Logistics\Execution\Application\Command\AttachDeliveryPhotos\AttachDeliveryPhotosHandler;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRoute;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRouteHandler;
+use Logistics\Execution\Application\Command\BuildCollectionRoute\BuildCollectionRoute;
+use Logistics\Execution\Application\Command\BuildCollectionRoute\BuildCollectionRouteHandler;
 use Logistics\Execution\Application\Command\CaptureDeliveryEvidence\CaptureDeliveryEvidence;
 use Logistics\Execution\Application\Command\CaptureDeliveryEvidence\CaptureDeliveryEvidenceHandler;
 use Logistics\Execution\Application\Command\CloseDriverRoute\CloseDriverRoute;
@@ -220,6 +222,7 @@ final class ExecutionServiceProvider extends ServiceProvider
         ReceiveUnitAtNode::class => ReceiveUnitAtNodeHandler::class,
         ReconcileNodeReception::class => ReconcileNodeReceptionHandler::class,
         AssembleDailyRoute::class => AssembleDailyRouteHandler::class,
+        BuildCollectionRoute::class => BuildCollectionRouteHandler::class,
         AttachShipmentToRoute::class => AttachShipmentToRouteHandler::class,
         ReportVehicleIncident::class => ReportVehicleIncidentHandler::class,
         ReportDeliveryIssue::class => ReportDeliveryIssueHandler::class,

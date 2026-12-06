@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Carriers\Domain\Model;
 
+use Logistics\Carriers\Domain\Event\CodCollectedRecorded;
 use Logistics\Carriers\Domain\Event\SettlementApproved;
 use Logistics\Carriers\Domain\Event\SettlementDisputed;
 use Logistics\Carriers\Domain\Event\SettlementDocumentAttached;
@@ -33,7 +34,22 @@ use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 final class Settlement extends AggregateRoot
 {
     /**
+     * COD (contra entrega) acumulado que el transportista ya cobró en sus entregas: informativo, para
+     * netear contra lo adeudado. NUNCA muta el `amount` declarado. Arranca en cero.
+     */
+    private Money $codCollected;
+
+    /**
+     * Ids de las entregas cuyo COD ya se aplicó (clave de idempotencia): una reentrega del outbox no
+     * vuelve a sumar. Se persiste como forma primitiva (lista de strings) junto a la liquidación.
+     *
+     * @var list<string>
+     */
+    private array $codDeliveryIds;
+
+    /**
      * @param list<array{type: string, reference: string}> $documents
+     * @param list<string>                                 $codDeliveryIds
      */
     private function __construct(
         private readonly SettlementId $id,
@@ -47,7 +63,13 @@ final class Settlement extends AggregateRoot
         private ?string $paymentReference,
         private array $documents,
         private readonly ?VehicleClass $vehicleClass = null,
-    ) {}
+        ?Money $codCollected = null,
+        array $codDeliveryIds = [],
+    ) {
+        // El COD acumulado arranca en cero en la misma moneda del monto declarado (o el reconstituido).
+        $this->codCollected = $codCollected ?? Money::of(0, $amount->currency);
+        $this->codDeliveryIds = array_values($codDeliveryIds);
+    }
 
     /**
      * El transportista envía una liquidación nueva. Arranca en Submitted.
@@ -105,9 +127,38 @@ final class Settlement extends AggregateRoot
     }
 
     /**
+     * Abre una liquidación PENDIENTE del sistema para acumular COD cuando el transportista todavía no
+     * envió la suya del período. Nace en Submitted, con monto declarado cero y una referencia de sistema;
+     * NO graba `SettlementSubmitted` (no es una presentación del transportista, es un contenedor de COD).
+     * Cuando el transportista envíe su liquidación real, la operación concilia el COD acumulado.
+     */
+    public static function openForCodCollection(
+        SettlementId $id,
+        string $carrierId,
+        CorridorRef $corridor,
+        BillingPeriod $period,
+        string $currency,
+    ): self {
+        return new self(
+            $id,
+            trim($carrierId),
+            $corridor,
+            $period,
+            Money::of(0, $currency),
+            'COD-AUTO',
+            SettlementStatus::Submitted,
+            null,
+            null,
+            [],
+            null,
+        );
+    }
+
+    /**
      * Reconstituye una liquidación desde persistencia, sin grabar eventos (ya ocurrieron).
      *
      * @param list<array{type: string, reference: string}> $documents
+     * @param list<string>                                 $codDeliveryIds
      */
     public static function reconstitute(
         SettlementId $id,
@@ -121,6 +172,8 @@ final class Settlement extends AggregateRoot
         ?string $paymentReference,
         array $documents,
         ?VehicleClass $vehicleClass = null,
+        ?Money $codCollected = null,
+        array $codDeliveryIds = [],
     ): self {
         return new self(
             $id,
@@ -134,6 +187,8 @@ final class Settlement extends AggregateRoot
             $paymentReference,
             array_values($documents),
             $vehicleClass,
+            $codCollected,
+            array_values($codDeliveryIds),
         );
     }
 
@@ -207,6 +262,36 @@ final class Settlement extends AggregateRoot
         $this->recordEvent(new SettlementDocumentAttached($this->id->toString(), $type, $reference));
     }
 
+    /**
+     * Acumula un COD (contra entrega) cobrado por el transportista en una entrega. Es ADITIVO e
+     * INFORMATIVO: suma al total cobrado (`codCollected`) sin tocar el monto adeudado declarado (`amount`)
+     * ni el estado de la liquidación; sirve para netear.
+     *
+     * IDEMPOTENTE por `deliveryId` (misma guarda que {@see CarrierTrip::recordShipmentDelivery}): el comando
+     * deduplica pasando el id de la entrega y cortando con el booleano. Devuelve `true` si el COD es nuevo y
+     * se contabilizó (graba `CodCollectedRecorded`), y `false` si esa entrega ya se había aplicado, para que
+     * una reentrega del outbox no sume dos veces. El monto debe venir en la misma moneda de la liquidación
+     * (Money::add lo exige).
+     */
+    public function recordCodCollected(Money $amount, string $deliveryId): bool
+    {
+        $deliveryId = strtolower(trim($deliveryId));
+        if ($deliveryId === '' || in_array($deliveryId, $this->codDeliveryIds, true)) {
+            return false;
+        }
+
+        $this->codDeliveryIds[] = $deliveryId;
+        $this->codCollected = $this->codCollected->add($amount);
+        $this->recordEvent(new CodCollectedRecorded(
+            $this->id->toString(),
+            $amount->cents,
+            $amount->currency,
+            $deliveryId,
+        ));
+
+        return true;
+    }
+
     public function id(): SettlementId
     {
         return $this->id;
@@ -266,5 +351,23 @@ final class Settlement extends AggregateRoot
     public function vehicleClass(): ?VehicleClass
     {
         return $this->vehicleClass;
+    }
+
+    /**
+     * COD acumulado que el transportista ya cobró (informativo, para netear). Cero si no hubo cobros.
+     */
+    public function codCollected(): Money
+    {
+        return $this->codCollected;
+    }
+
+    /**
+     * Ids de las entregas cuyo COD ya se contabilizó (clave de idempotencia).
+     *
+     * @return list<string>
+     */
+    public function codDeliveryIds(): array
+    {
+        return $this->codDeliveryIds;
     }
 }

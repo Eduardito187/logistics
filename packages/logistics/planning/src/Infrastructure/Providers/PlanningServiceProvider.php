@@ -94,6 +94,7 @@ use Logistics\Planning\Infrastructure\Adapter\EloquentShipmentCoordinatesProvide
 use Logistics\Planning\Infrastructure\Adapter\FleetCrewShiftRulesProvider;
 use Logistics\Planning\Infrastructure\Adapter\FleetVehicleAvailabilityProvider;
 use Logistics\Planning\Infrastructure\Adapter\NetworkNodeOriginLocator;
+use Logistics\Planning\Infrastructure\Adapter\ShipmentBoxReader;
 use Logistics\Planning\Infrastructure\Adapter\ShipmentLoadReader;
 use Logistics\Planning\Infrastructure\Adapter\VehicleHomeBaseOriginLocator;
 use Logistics\Planning\Infrastructure\Outbox\VehicleIncidentReplanningDispatcher;
@@ -265,6 +266,10 @@ final class PlanningServiceProvider extends ServiceProvider
         // Lector de la carga real (kg/m3 por línea de envío, con fallback a defaults). `scoped`: una
         // instancia por request/job, así la inspección del esquema de shipment_lines se hace una sola vez.
         $this->app->scoped(ShipmentLoadReader::class);
+
+        // Lector de la caja representativa (L×A×H por envío, máx por eje desde el catálogo) para el empaque
+        // volumétrico (F11.5). `scoped`: una instancia por request/job, en línea con ShipmentLoadReader.
+        $this->app->scoped(ShipmentBoxReader::class);
         $this->app->bind(AutoPlanSettingsProvider::class, ConfiguredAutoPlanSettings::class);
         $this->app->bind(DailyPlanDispatcher::class, QueuedDailyPlanDispatcher::class);
 

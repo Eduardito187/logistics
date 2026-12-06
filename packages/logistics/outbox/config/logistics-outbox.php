@@ -7,10 +7,12 @@ use Commerce\Orders\Infrastructure\Dispatch\OrderPaidShipmentDispatcher;
 use Commerce\Orders\Infrastructure\Dispatch\PaymentCapturedOrderDispatcher;
 use Commerce\Payments\Infrastructure\Dispatch\OrderCancelledRefundDispatcher;
 use Commerce\Search\Infrastructure\Dispatch\CatalogProductIndexerDispatcher;
+use Logistics\Carriers\Infrastructure\Dispatch\CarrierCodSettlementDispatcher;
 use Logistics\Compensation\Infrastructure\Outbox\DamageEvidenceCompensationReactor;
 use Logistics\Compensation\Infrastructure\Outbox\DeliveryFailedCompensationReactor;
 use Logistics\Compensation\Infrastructure\Outbox\LowRatingCompensationReactor;
 use Logistics\Execution\Infrastructure\Outbox\AssembleRouteOnPlanPublished;
+use Logistics\Execution\Infrastructure\Outbox\BuildCollectionRouteOnCollectionDispatched;
 use Logistics\Execution\Infrastructure\Outbox\StoreDropOnReceptionReconciled;
 use Logistics\Fleet\Infrastructure\Outbox\EnsureCrewOnPlanPublished;
 use Logistics\Fleet\Infrastructure\Outbox\VehicleIncidentFleetDispatcher;
@@ -38,7 +40,9 @@ use Logistics\Promise\Infrastructure\Dispatch\OrderPaidCupoConfirmDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\OrderCancelledFulfillmentDispatcher;
 use Logistics\Shipments\Infrastructure\Dispatch\ShipmentStatusProgressionDispatcher;
 use Logistics\Shipments\Infrastructure\Outbox\BuildItineraryOnShipmentReceived;
+use Logistics\Shipments\Infrastructure\Outbox\BuildTransferShipmentOnSupplyApproved;
 use Logistics\Shipments\Infrastructure\Outbox\CloseFinalLegOnCarrierDelivery;
+use Logistics\Shipments\Infrastructure\Outbox\CloseFinalLegOnShipmentDelivered;
 use Logistics\Shipments\Infrastructure\Outbox\CloseLegOnShipmentLegClosed;
 use Logistics\Telemetry\Infrastructure\Outbox\BindTripToRouteOnRouteStarted;
 use Logistics\Telemetry\Infrastructure\Outbox\BroadcastFleetRemovedOnVehicleRetired;
@@ -59,6 +63,7 @@ use Logistics\Tracking\Infrastructure\Outbox\RescheduledOnReschedule;
 use Logistics\Tracking\Infrastructure\Outbox\ReturnedOnReturnInitiated;
 use Logistics\Tracking\Infrastructure\Outbox\SyncRouteStopsOnRouteChange;
 use Logistics\Tracking\Infrastructure\Outbox\TruckPositionOnVehicleReport;
+use Logistics\Treasury\Infrastructure\Dispatch\CashCollectionDispatcher;
 use Logistics\Warehouse\Infrastructure\Dispatch\SyncCatalogBarcodesDispatcher;
 use Logistics\Warehouse\Infrastructure\Outbox\RecordValuedReentryOnServiceResolved;
 
@@ -167,6 +172,16 @@ return [
         // OLA III (customs, F2): al NACIONALIZAR una importación del depósito transitorio, su stock PROPIO
         // entra como disponible a inventory (un lote por línea nacionalizada; ref de la entrada = trazabilidad).
         'customs.goods_nationalized' => GoodsNationalizedStockDispatcher::class,
+
+        // OLA IV (replenishment, F7): la aprobación de una orden de reposición crea su envío de traspaso
+        // (origen→destino) reusando el itinerario; el despacho de una orden de recojo arma la ruta de
+        // recojo multi-origen. Un reactor por evento → ruta directa (el prefijo 'replenishment.' no tenía ruta).
+        'replenishment.supply_order_approved' => BuildTransferShipmentOnSupplyApproved::class,
+        'replenishment.collection_order_dispatched' => BuildCollectionRouteOnCollectionDispatched::class,
+
+        // OLA IV (COD, F5): un cobro contra entrega tiene DOS reactores (caja/tesorería + liquidación del
+        // transportista), así que su nombre exacto va por abanico y gana al prefijo 'execution.'. Ver 'fanout'.
+        'execution.payment_collected' => FanOutMessageDispatcher::class,
 
         // Logística inversa (Fase 4): una devolución dispuesta como "restock" reingresa su producto al
         // lote del dueño correcto. El dispatcher ignora disposiciones return_to_seller/scrap.
@@ -384,9 +399,18 @@ return [
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],
+        // OLA IV (COD, F5): el cobro en destino alimenta la caja del actor (tesorería) y, si es tercerizado,
+        // la liquidación del transportista. Cada reactor idempotente por delivery_id (el outbox reentrega).
+        'execution.payment_collected' => [
+            CarrierCodSettlementDispatcher::class,
+            CashCollectionDispatcher::class,
+        ],
+
         'execution.shipment_delivered' => [
             DomainEventNotificationDispatcher::class,
             ProjectExecutionTracking::class,
+            // OLA VII: cierra el tramo final de flota propia (el que llega al cliente). Idempotente; no reemite.
+            CloseFinalLegOnShipmentDelivered::class,
             // Estado del envío (shipments.status): SIEMPRE último y nunca lanza (no corta a los demás).
             ShipmentStatusProgressionDispatcher::class,
         ],

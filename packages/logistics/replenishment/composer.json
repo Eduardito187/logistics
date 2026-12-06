@@ -1,0 +1,26 @@
+{
+    "name": "logistics/replenishment",
+    "description": "Replenishment — reposición/abastecimiento (SupplyOrder) y recojo multi-origen (CollectionOrder) — plataforma logística Dismac",
+    "type": "library",
+    "version": "0.1.0",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "logistics/shared": "^0.1",
+        "logistics/outbox": "^0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Logistics\\Replenishment\\": "src/",
+            "Logistics\\Replenishment\\Database\\Factories\\": "database/factories/",
+            "Logistics\\Replenishment\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Logistics\\Replenishment\\Infrastructure\\Providers\\ReplenishmentServiceProvider"
+            ]
+        }
+    }
+}

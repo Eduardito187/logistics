@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Logistics\Replenishment\Domain\Contract;
+
+use Logistics\Replenishment\Domain\Model\SupplyOrder;
+use Logistics\Replenishment\Domain\ValueObject\SupplyOrderId;
+
+/**
+ * Puerto de persistencia de órdenes de abastecimiento. La implementación vive en Infrastructure.
+ */
+interface SupplyOrderRepository
+{
+    public function nextIdentity(): SupplyOrderId;
+
+    /**
+     * Reserva la próxima referencia humana correlativa (`REP-000123`). Nunca es el UUID.
+     */
+    public function nextReference(): string;
+
+    /**
+     * Upsert de la orden por id (la cabecera y sus líneas JSONB).
+     */
+    public function save(SupplyOrder $order): void;
+
+    public function findById(SupplyOrderId $id): ?SupplyOrder;
+
+    /**
+     * @return list<SupplyOrder>
+     */
+    public function all(): array;
+
+    /**
+     * Lista órdenes con filtros opcionales por estado y/o nodo de origen.
+     *
+     * @return list<SupplyOrder>
+     */
+    public function filter(?string $status, ?string $originNodeId): array;
+}

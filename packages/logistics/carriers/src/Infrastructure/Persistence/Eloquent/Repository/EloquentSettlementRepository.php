@@ -38,6 +38,19 @@ final readonly class EloquentSettlementRepository implements SettlementRepositor
         return $record instanceof SettlementRecord ? $this->mapper->toDomain($record) : null;
     }
 
+    public function findOpenByCarrierPeriod(string $carrierId, string $period): ?Settlement
+    {
+        // Abierta = cualquier estado menos `paid`. Desempate por id (UUID v7) para elegir siempre la misma.
+        $record = SettlementRecord::query()
+            ->where('carrier_id', $carrierId)
+            ->where('period', $period)
+            ->where('status', '!=', 'paid')
+            ->orderBy('id')
+            ->first();
+
+        return $record instanceof SettlementRecord ? $this->mapper->toDomain($record) : null;
+    }
+
     public function list(
         ?string $carrierId = null,
         ?string $status = null,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Shipments\Domain\Event;
 
 use Logistics\Shared\Domain\Event\BaseDomainEvent;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 
 /**
  * Un envío fue recibido y normalizado al modelo propio. Es el hecho de ingreso: de acá se alimentan
@@ -28,6 +29,11 @@ final readonly class ShipmentReceived extends BaseDomainEvent
         public ?float $totalWeightKg = null,
         public ?float $totalVolumeM3 = null,
         public bool $measurementsDefaulted = false,
+        // OLA 4 (aditivos, al final): nivel de servicio y cobro contra entrega, para que planning/promise/
+        // treasury los lean aguas abajo. `serviceLevel` por defecto 'standard'; COD null = no contra-entrega.
+        public ?string $serviceLevel = null,
+        public ?int $codAmountCents = null,
+        public ?string $codCurrency = null,
     ) {
         parent::__construct($shipmentId);
     }
@@ -51,6 +57,10 @@ final readonly class ShipmentReceived extends BaseDomainEvent
             'total_weight_kg' => $this->totalWeightKg,
             'total_volume_m3' => $this->totalVolumeM3,
             'measurements_defaulted' => $this->measurementsDefaulted,
+            // OLA 4: nivel de servicio (default 'standard') y cobro contra entrega (null = no contra-entrega).
+            'service_level' => $this->serviceLevel ?? ServiceLevel::default()->value,
+            'cod_amount_cents' => $this->codAmountCents,
+            'cod_currency' => $this->codCurrency,
         ];
     }
 }

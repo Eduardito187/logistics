@@ -37,6 +37,15 @@ interface ShipmentRepository
     public function findBySourceReference(SourceReference $reference): ?Shipment;
 
     /**
+     * Todos los envíos HERMANOS de una orden (mismo `order_reference`): en multishipping una orden se
+     * reparte en varios envíos (uno por destino). Devuelve lista vacía si no hay ninguno. Lo usan las
+     * ediciones que aplican a toda la orden (p. ej. fijar el COD de la orden en todos sus envíos).
+     *
+     * @return list<Shipment>
+     */
+    public function findByOrderReference(string $orderReference): array;
+
+    /**
      * @return list<Shipment>
      */
     public function all(): array;

@@ -12,6 +12,9 @@ namespace Logistics\Planning\Application\ReadModel;
  * Datos legibles del envío (para que la app nunca muestre un identificador interno): referencia del
  * pedido, cliente, dirección corta, modalidad de entrega, unidades y la hora que eligió el cliente. Los
  * resuelve EN LOTE el PlanViewAssembler; quedan en null si el envío no se pudo leer.
+ *
+ * `serviceLevel` (standard/express/same_day) y `priority` (0/1/2) marcan la urgencia de la entrega dentro
+ * del día; vienen de la propia parada y por defecto son standard/0.
  */
 final readonly class PlannedStopView
 {
@@ -33,6 +36,8 @@ final readonly class PlannedStopView
         public ?string $deliveryMode = null,
         public ?int $unitsTotal = null,
         public ?array $timeWindow = null,
+        public string $serviceLevel = 'standard',
+        public int $priority = 0,
     ) {}
 
     /**
@@ -45,6 +50,9 @@ final readonly class PlannedStopView
             'shipment_id' => $this->shipmentId,
             ...$this->readableFields(),
             'address' => $this->address,
+            // Nivel de servicio de la entrega y su prioridad numérica derivada (urgencia dentro del día).
+            'service_level' => $this->serviceLevel,
+            'priority' => $this->priority,
             'sequence' => $this->sequence,
             'eta_at' => $this->etaAt,
             'eta_minutes' => $this->etaMinutes,

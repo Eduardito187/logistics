@@ -26,6 +26,7 @@ final readonly class CorridorRef
         'store_to_store',
         'store_to_cd',
         'store_pickup',
+        'store_to_client',
     ];
 
     private function __construct(

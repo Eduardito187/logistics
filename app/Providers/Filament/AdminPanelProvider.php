@@ -305,6 +305,14 @@ final class AdminPanelProvider extends PanelProvider
                 for: 'Logistics\Customs\Presentation\Filament',
             )
             ->discoverResources(
+                in: base_path('packages/logistics/treasury/src/Presentation/Filament'),
+                for: 'Logistics\Treasury\Presentation\Filament',
+            )
+            ->discoverResources(
+                in: base_path('packages/logistics/replenishment/src/Presentation/Filament'),
+                for: 'Logistics\Replenishment\Presentation\Filament',
+            )
+            ->discoverResources(
                 in: base_path('packages/logistics/inbound/src/Presentation/Filament'),
                 for: 'Logistics\Inbound\Presentation\Filament',
             )

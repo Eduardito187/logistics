@@ -23,10 +23,11 @@ interface WarehouseQueryStore
     ): array;
 
     /**
-     * Ubicaciones donde está un SKU (de dónde recoger), con su cantidad. Acota a un nodo si se indica y a
-     * solo ubicaciones con stock (> 0) si `withStockOnly`.
+     * Ubicaciones donde está un SKU (de dónde recoger / "dónde está"), con su cantidad, la ruta física
+     * legible y las coordenadas del bin (OLA VI; pueden ser null si no fue mapeada). Acota a un nodo si se
+     * indica y a solo ubicaciones con stock (> 0) si `withStockOnly`.
      *
-     * @return list<array{location_id: string, node_id: string, code: string, sku: string, quantity: int}>
+     * @return list<array{location_id: string, node_id: string, code: string, sku: string, quantity: int, zone: string, aisle: ?string, rack: ?string, bin: ?string, path_label: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float}>
      */
     public function locationsForSku(
         string $sku,
@@ -35,6 +36,14 @@ interface WarehouseQueryStore
         int $limit = 100,
         int $offset = 0,
     ): array;
+
+    /**
+     * Layout espacial completo de un nodo para el gemelo 3D del admin (OLA VI, F11.2): la envolvente del
+     * nodo (o null si no fue definida) y TODOS sus bins con coordenadas, capacidad y ocupación agregada.
+     *
+     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float}>}
+     */
+    public function warehouseLayout(string $nodeId): array;
 
     /**
      * Inventario de una ubicación: los SKUs ubicados ahí con su cantidad.

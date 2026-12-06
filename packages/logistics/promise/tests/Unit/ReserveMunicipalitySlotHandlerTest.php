@@ -9,9 +9,14 @@ use Logistics\Promise\Domain\Contract\MunicipalityResolver;
 use Logistics\Promise\Domain\Contract\MunicipalitySlotReserver;
 use Logistics\Promise\Domain\Contract\OrderDeliverySlotGateway;
 use Logistics\Promise\Domain\Contract\ShipmentLocator;
+use Logistics\Promise\Domain\Contract\ZoneDispatchCalendar;
+use Logistics\Promise\Domain\Contract\ZoneResolver;
+use Logistics\Promise\Domain\Contract\ZoneSlotReserver;
 use Logistics\Promise\Domain\Exception\PromiseException;
 use Logistics\Promise\Domain\Service\CustomerLocationResolver;
+use Logistics\Promise\Domain\Service\CustomerZoneResolver;
 use Logistics\Promise\Domain\ValueObject\DeliverySlot;
+use Logistics\Promise\Domain\ValueObject\SlotCapacity;
 
 /*
 | K-03 — Selección de slot por el cliente. Prueban que el handler:
@@ -114,6 +119,11 @@ function muniReserveOrders(?array $current): OrderDeliverySlotGateway
             return null;
         }
 
+        public function deliveryServiceLevel(string $orderId): ?string
+        {
+            return null;
+        }
+
         public function assignSlot(string $orderId, string $date, string $windowStart, string $windowEnd): void
         {
             $this->assigned[] = ['order' => $orderId, 'date' => $date, 'start' => $windowStart, 'end' => $windowEnd];
@@ -121,16 +131,93 @@ function muniReserveOrders(?array $current): OrderDeliverySlotGateway
     };
 }
 
+/** Resolver de zona falso: una zona fija (null = el envío no cae en ninguna zona). */
+function muniReserveZoneResolver(?string $zoneId): ZoneResolver
+{
+    return new class($zoneId) implements ZoneResolver
+    {
+        public function __construct(private readonly ?string $zoneId) {}
+
+        public function resolve(float $latitude, float $longitude): ?string
+        {
+            return $this->zoneId;
+        }
+    };
+}
+
+/**
+ * Calendario de zona falso (etiqueta => cupo). Vacío = la zona no tiene cupo ese día (se cae al municipio).
+ *
+ * @param array<string, float> $slots
+ */
+function muniReserveZoneCalendar(array $slots): ZoneDispatchCalendar
+{
+    return new class($slots) implements ZoneDispatchCalendar
+    {
+        /** @param array<string, float> $slots */
+        public function __construct(private readonly array $slots) {}
+
+        public function availableSlots(string $zoneId, DateTimeImmutable $date): array
+        {
+            $capacities = [];
+            foreach ($this->slots as $label => $available) { // NOSONAR: FP de data-flow; el foreach inicializa label/available.
+                $capacities[] = SlotCapacity::of((string) $label, $available);
+            }
+
+            return $capacities;
+        }
+    };
+}
+
+/** Reservador de cupo de zona falso que registra reserve/release y responde un éxito configurable. */
+function muniReserveZoneReserver(bool $reserveSucceeds): ZoneSlotReserver
+{
+    return new class($reserveSucceeds) implements ZoneSlotReserver
+    {
+        /** @var list<string> */
+        public array $reserved = [];
+
+        /** @var list<string> */
+        public array $released = [];
+
+        public function __construct(private readonly bool $reserveSucceeds) {}
+
+        public function reserve(string $zoneId, DeliverySlot $slot): bool
+        {
+            $this->reserved[] = $slot->toCanonical();
+
+            return $this->reserveSucceeds;
+        }
+
+        public function release(string $zoneId, DeliverySlot $slot): void
+        {
+            $this->released[] = $slot->toCanonical();
+        }
+    };
+}
+
+/**
+ * Fábrica del handler. Por defecto SIN zona (zoneId null, calendario de zona vacío): el flujo cae al eje
+ * MUNICIPIO y las pruebas históricas quedan intactas. Para el eje zona se pasan $zoneId/$zoneSlots.
+ *
+ * @param array<string, float> $zoneSlots
+ */
 function muniReserveHandler(
     MunicipalityResolver $resolver,
     MunicipalityDispatchGate $gate,
     MunicipalitySlotReserver $reserver,
     OrderDeliverySlotGateway $orders,
+    ?string $zoneId = null,
+    array $zoneSlots = [],
+    ?ZoneSlotReserver $zoneReserver = null,
 ): ReserveMunicipalitySlotHandler {
     return new ReserveMunicipalitySlotHandler(
         new CustomerLocationResolver($resolver, muniReserveShipmentLocator()),
+        new CustomerZoneResolver(muniReserveZoneResolver($zoneId), muniReserveShipmentLocator()),
         $gate,
+        muniReserveZoneCalendar($zoneSlots),
         $reserver,
+        $zoneReserver ?? muniReserveZoneReserver(true),
         $orders,
     );
 }
@@ -256,4 +343,57 @@ it('fails when the municipality cannot be resolved for the shipment', function (
 
     expect($call)->toThrow(PromiseException::class);
     expect($reserver->reserved)->toBe([]);
+});
+
+it('reserves against the ZONE axis when the shipment falls in a zone with zone capacity', function (): void {
+    $municipalityReserver = muniReserveReserver(true);
+    $zoneReserver = muniReserveZoneReserver(true);
+    $orders = muniReserveOrders(null);
+
+    $handler = muniReserveHandler(
+        muniReserveResolver('muni-a'),
+        muniReserveGate(true),
+        $municipalityReserver,
+        $orders,
+        zoneId: 'zone-a',
+        zoneSlots: ['09:00-13:00' => 4.0], // la zona tiene cupo ese día
+        zoneReserver: $zoneReserver,
+    );
+
+    $handler->handle(new ReserveMunicipalitySlot(
+        shipmentId: MUNI_RESERVE_SHIPMENT,
+        date: '2026-11-20',
+        windowStart: '09:00',
+        windowEnd: '13:00',
+    ));
+
+    expect($zoneReserver->reserved)->toBe(['2026-11-20|09:00-13:00'])
+        ->and($municipalityReserver->reserved)->toBe([]) // el eje municipio no se tocó
+        ->and($orders->assigned)->toHaveCount(1);
+});
+
+it('falls back to the MUNICIPALITY axis when the zone has no zone capacity that day', function (): void {
+    $municipalityReserver = muniReserveReserver(true);
+    $zoneReserver = muniReserveZoneReserver(true);
+    $orders = muniReserveOrders(null);
+
+    $handler = muniReserveHandler(
+        muniReserveResolver('muni-a'),
+        muniReserveGate(true),
+        $municipalityReserver,
+        $orders,
+        zoneId: 'zone-a',
+        zoneSlots: [], // la zona no tiene cupo ese día
+        zoneReserver: $zoneReserver,
+    );
+
+    $handler->handle(new ReserveMunicipalitySlot(
+        shipmentId: MUNI_RESERVE_SHIPMENT,
+        date: '2026-11-20',
+        windowStart: '09:00',
+        windowEnd: '13:00',
+    ));
+
+    expect($municipalityReserver->reserved)->toHaveCount(1)
+        ->and($zoneReserver->reserved)->toBe([]);
 });

@@ -38,6 +38,7 @@ final readonly class EloquentRouteComparisonProblemProvider implements RouteComp
         private PlanningOriginLocator $originLocator,
         private Config $config,
         private ShipmentLoadReader $loads,
+        private ShipmentBoxReader $boxes,
     ) {}
 
     public function forPlan(PlanId $planId): ?RouteComparisonProblem
@@ -83,6 +84,7 @@ final readonly class EloquentRouteComparisonProblemProvider implements RouteComp
 
         $requirements = $this->shipmentRequirements($shipmentIds);
         $loads = $this->loads->loadsFor($shipmentIds);
+        $boxes = $this->boxes->boxesFor($shipmentIds);
 
         try {
             $records = ShipmentRecord::query()
@@ -101,6 +103,7 @@ final readonly class EloquentRouteComparisonProblemProvider implements RouteComp
 
             $shipmentId = (string) $record->id;
             $load = $loads[$shipmentId] ?? null;
+            $box = $boxes[$shipmentId] ?? null;
 
             $candidates[] = DeliveryCandidate::of(
                 shipmentId: $shipmentId,
@@ -115,6 +118,11 @@ final readonly class EloquentRouteComparisonProblemProvider implements RouteComp
                 address: $record->address_text,
                 requirement: $requirements[$shipmentId] ?? null,
                 loadEstimated: $load['estimated'] ?? true,
+                // Caja representativa del envío (máx por eje desde el catálogo): misma señal que el
+                // auto-planificador, para que la comparación de backends empaque igual.
+                lengthCm: $box['lengthCm'] ?? null,
+                widthCm: $box['widthCm'] ?? null,
+                heightCm: $box['heightCm'] ?? null,
             );
         }
 
@@ -154,6 +162,11 @@ final readonly class EloquentRouteComparisonProblemProvider implements RouteComp
             homeBaseLatitude: $lat,
             homeBaseLongitude: $lng,
             profile: $this->restrictionProfile($vehicleId),
+            // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5); null si
+            // el vehículo no las tiene cargadas (el empaque degrada a la heurística kg/m³).
+            cargoLengthCm: is_numeric($vehicle->cargo_length_cm) ? (float) $vehicle->cargo_length_cm : null,
+            cargoWidthCm: is_numeric($vehicle->cargo_width_cm) ? (float) $vehicle->cargo_width_cm : null,
+            cargoHeightCm: is_numeric($vehicle->cargo_height_cm) ? (float) $vehicle->cargo_height_cm : null,
         );
     }
 

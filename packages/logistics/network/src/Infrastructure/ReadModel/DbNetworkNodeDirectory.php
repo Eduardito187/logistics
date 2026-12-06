@@ -44,10 +44,16 @@ final readonly class DbNetworkNodeDirectory implements NetworkNodeDirectory
             return null;
         }
 
+        // El hub de un departamento es su CD, almacén central o almacén regional ACTIVO: los tres
+        // concentran la distribución y re-despachan el tramo interdepartamental hacia la última milla.
         $row = $this->connections->connection()->table('network_nodes')
             ->where('status', NodeStatus::Active->value)
             ->where('department', $code)
-            ->whereIn('type', [NodeType::DistributionCenter->value, NodeType::CentralWarehouse->value])
+            ->whereIn('type', [
+                NodeType::DistributionCenter->value,
+                NodeType::CentralWarehouse->value,
+                NodeType::RegionalWarehouse->value,
+            ])
             ->orderBy('code')
             ->first(['id']);
 
@@ -56,14 +62,29 @@ final readonly class DbNetworkNodeDirectory implements NetworkNodeDirectory
 
     public function carrierHub(?string $carrierId): ?string
     {
-        // La red todavía no vincula nodos a transportadoras: se toma el primer carrier_hub activo por
-        // código. El $carrierId queda reservado para cuando exista esa relación.
+        // La red todavía no vincula nodos a transportadoras: se toma el primer nodo de handoff activo por
+        // código. Un carrier_hub o una agencia de un tercero sirven igual como punto de handoff/terminal.
+        // El $carrierId queda reservado para cuando exista esa relación.
         $row = $this->connections->connection()->table('network_nodes')
             ->where('status', NodeStatus::Active->value)
-            ->where('type', NodeType::CarrierHub->value)
+            ->whereIn('type', [NodeType::CarrierHub->value, NodeType::Agency->value])
             ->orderBy('code')
             ->first(['id']);
 
         return $row instanceof stdClass ? (string) $row->id : null;
+    }
+
+    public function typeOf(string $nodeId): ?string
+    {
+        $row = $this->connections->connection()->table('network_nodes')
+            ->where('id', $nodeId)
+            ->first(['type']);
+
+        if (!$row instanceof stdClass || $row->type === null) {
+            return null;
+        }
+
+        // Normaliza al valor canónico del tipo de nodo; null si el valor guardado no se reconoce.
+        return NodeType::tryFromLoose((string) $row->type)?->value;
     }
 }

@@ -205,6 +205,7 @@ final readonly class DailyPlanRunner
                 $candidate->orderReference,
                 $candidate->customerName,
                 $candidate->address,
+                $candidate->serviceLevel,
             );
         }
 

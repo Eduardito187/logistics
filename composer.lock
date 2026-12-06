@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c76f881a360993db1a06e7ba09c9f5e9",
+    "content-hash": "9a38efaa945581539941b4c8807df84b",
     "packages": [
         {
             "name": "anourvalar/eloquent-serialize",
@@ -4487,7 +4487,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/logistics/customs",
-                "reference": "b2c3d4e5f6071829304a5b6c7d8e9f0123456789"
+                "reference": "6bd668670167ffe9fd862f75183fed349780e6c9"
             },
             "require": {
                 "logistics/outbox": "^0.1",
@@ -4886,7 +4886,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/logistics/procurement",
-                "reference": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
+                "reference": "b1355d75fcf22064225478d5428750e5a3de3f7a"
             },
             "require": {
                 "logistics/outbox": "^0.1",
@@ -4951,6 +4951,43 @@
                 "proprietary"
             ],
             "description": "Promesa de entrega para canales: fechas y franjas disponibles, reserva temporal de cupo — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "logistics/replenishment",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/replenishment",
+                "reference": "06559a0416d7f98f1eacf2fcf2a7971c944ec3d2"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Replenishment\\Infrastructure\\Providers\\ReplenishmentServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Replenishment\\": "src/",
+                    "Logistics\\Replenishment\\Database\\Factories\\": "database/factories/",
+                    "Logistics\\Replenishment\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Replenishment — reposición/abastecimiento (SupplyOrder) y recojo multi-origen (CollectionOrder) — plataforma logística Dismac",
             "transport-options": {
                 "symlink": true,
                 "relative": true
@@ -5345,6 +5382,43 @@
                 "proprietary"
             ],
             "description": "Tracking — plataforma logística Dismac",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "logistics/treasury",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "packages/logistics/treasury",
+                "reference": "729acdcf4d395807c5b40578c47e7a45f3548f73"
+            },
+            "require": {
+                "logistics/outbox": "^0.1",
+                "logistics/shared": "^0.1",
+                "php": "^8.3"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "Logistics\\Treasury\\Infrastructure\\Providers\\TreasuryServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Logistics\\Treasury\\": "src/",
+                    "Logistics\\Treasury\\Database\\Factories\\": "database/factories/",
+                    "Logistics\\Treasury\\Database\\Seeders\\": "database/seeders/"
+                }
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Treasury — caja/tesorería: conciliación del COD cobrado por jornada — plataforma logística Dismac",
             "transport-options": {
                 "symlink": true,
                 "relative": true

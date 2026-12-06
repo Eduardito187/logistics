@@ -27,6 +27,11 @@ final class DefaultNotificationRulesProvider implements NotificationRulesProvide
     {
         // La cascada completa aplica a todos los tipos; el escalado al SMS crítico solo se alcanza como
         // respaldo cuando no hubo apertura en los canales previos.
+        //
+        // WhatsApp (OLA V / F8a) NO va en la cascada por defecto: es opcional y se activa por regla en el
+        // admin (evita costo/saturación por defecto). Para incluirlo en la cascada default, agregar
+        // `Channel::Whatsapp` a la lista de abajo en la posición deseada (p. ej. tras Telegram, antes del
+        // email); el router y el escalado son agnósticos al canal (indexan por `$channel->value`).
         return CascadePolicy::of(
             [
                 Channel::Fcm,

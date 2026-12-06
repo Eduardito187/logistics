@@ -25,6 +25,7 @@ use Logistics\Outbox\Infrastructure\Persistence\Eloquent\Seeders\OutboxSeeder;
 use Logistics\Planning\Database\Seeders\PlanningDemoSeeder;
 use Logistics\Procurement\Database\Seeders\ProcurementDemoSeeder;
 use Logistics\Promise\Database\Seeders\PromiseSeeder;
+use Logistics\Replenishment\Database\Seeders\ReplenishmentDemoSeeder;
 use Logistics\Returns\Database\Seeders\ReturnsDemoSeeder;
 use Logistics\SapConnector\Infrastructure\Persistence\Seeders\SapConnectorSeeder;
 use Logistics\Sellers\Database\Seeders\SellersDemoSeeder;
@@ -33,6 +34,7 @@ use Logistics\Settlement\Database\Seeders\SettlementDemoSeeder;
 use Logistics\Shipments\Infrastructure\Persistence\Seeders\ShipmentsDemoSeeder;
 use Logistics\Telemetry\Infrastructure\Seeder\TelemetryDemoSeeder;
 use Logistics\Tracking\Database\Seeders\TrackingSeeder;
+use Logistics\Treasury\Database\Seeders\TreasuryDemoSeeder;
 
 /**
  * Orquestador raíz del seeding. Encadena el seeder propio de cada bounded context en orden de
@@ -92,6 +94,10 @@ class DatabaseSeeder extends Seeder
             // 3c-ter) Aduana (OLA III/F2): entradas en depósito transitorio (una por vencer, una ok). Sin
             // dependencias; al nacionalizar generan stock propio en inventory por outbox.
             CustomsDemoSeeder::class,
+
+            // 3c-quater) OLA IV: reposición/recojo (F7) y caja de COD (F5). Sin dependencias; demo aislada.
+            ReplenishmentDemoSeeder::class,
+            TreasuryDemoSeeder::class,
 
             // 3d) Recepción de proveedores (inbound) e inventario con dueño: dependen de sellers y de un
             // almacén central de la red. Inbound siembra un ASN recibido; inventory, lotes propios y de consignación.

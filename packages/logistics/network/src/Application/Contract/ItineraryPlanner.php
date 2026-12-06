@@ -31,7 +31,13 @@ interface ItineraryPlanner
      * planning ('own_fleet' | 'outsourced'); `$carrierId`/`$carrierHubNodeId` solo aplican a tercerizado (si el
      * hub es null se resuelve por el directorio de la red).
      *
-     * @param  array{lat: float, lng: float}|null $customerGeo coordenadas del cliente (entrega a domicilio)
+     * `$deliveryMode` es la MODALIDAD de entrega como string estable ('home_delivery' | 'store_pickup' |
+     * 'transfer'; '' = desconocida). network NO depende del enum de shipments: solo interpreta el string, y
+     * únicamente 'home_delivery' dispara el tramo final tienda → cliente cuando la ruta acaba en una tienda.
+     * Default '' (desconocida): degrada seguro, sin tramo final (comportamiento previo a la OLA VII).
+     *
+     * @param  array{lat: float, lng: float}|null $customerGeo  coordenadas del cliente (entrega a domicilio)
+     * @param  string                             $deliveryMode modalidad de entrega (string estable)
      * @return list<ItineraryLegRow>
      */
     public function planLegs(
@@ -42,5 +48,6 @@ interface ItineraryPlanner
         string $haulageMode,
         ?string $carrierId,
         ?string $carrierHubNodeId,
+        string $deliveryMode = '',
     ): array;
 }

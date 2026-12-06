@@ -36,6 +36,9 @@ final class CreateVehicle extends CreateRecord
             homeBaseNodeId: (string) $data['home_base_node_id'],
             documents: $documents,
             status: (string) ($data['status'] ?? 'available'),
+            cargoLengthCm: isset($data['cargo_length_cm']) && is_numeric($data['cargo_length_cm']) ? (float) $data['cargo_length_cm'] : null,
+            cargoWidthCm: isset($data['cargo_width_cm']) && is_numeric($data['cargo_width_cm']) ? (float) $data['cargo_width_cm'] : null,
+            cargoHeightCm: isset($data['cargo_height_cm']) && is_numeric($data['cargo_height_cm']) ? (float) $data['cargo_height_cm'] : null,
         ));
 
         return VehicleModel::query()->where('plate', $data['plate'])->firstOrFail();
