@@ -7,6 +7,7 @@ namespace Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore;
 use Illuminate\Support\Facades\DB;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
 use Logistics\Warehouse\Domain\ValueObject\LocationPath;
+use Throwable;
 
 /**
  * Lado de LECTURA del WMS. Consulta en SQL apoyada en los índices de las tablas (sin cargar agregados en
@@ -14,6 +15,9 @@ use Logistics\Warehouse\Domain\ValueObject\LocationPath;
  */
 final class EloquentWarehouseQueryStore implements WarehouseQueryStore
 {
+    /** Tope de SKUs distintos que se detallan por bin en el gemelo 3D (el resto no se dibuja como caja). */
+    private const CONTENTS_CAP = 6;
+
     public function locationsByNode(
         string $nodeId,
         ?bool $activeOnly = null,
@@ -164,12 +168,17 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 'occ.distinct_skus',
             ]);
 
+        // Contenido legible de cada bin (SKUs + dimensiones del catálogo) en UNA sola lectura por todo el
+        // nodo; se adjunta solo a los bins COLOCADOS (los que el visor dibuja en 3D).
+        $contentsByLocation = $this->contentsByLocation($nodeId);
+
         $bins = [];
         foreach ($rows as $row) {
             $zone = (string) $row->zone;
             $aisle = $row->aisle !== null ? (string) $row->aisle : null;
             $rack = $row->rack !== null ? (string) $row->rack : null;
             $bin = $row->bin !== null ? (string) $row->bin : null;
+            $isPlaced = $row->pos_x !== null && $row->pos_y !== null && $row->pos_z !== null;
 
             $bins[] = [
                 'location_id' => (string) $row->id,
@@ -192,10 +201,107 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 // El volumen usado real (dims de producto × cantidad) no se conoce en el WMS: lo refina el
                 // visor/slotting con el catálogo. Aquí queda null para no inventar un dato que no tenemos.
                 'used_volume_m3' => null,
+                // Contenido para dibujar las cajas reales dentro del bin (solo si está colocado).
+                'contents' => $isPlaced ? ($contentsByLocation[(string) $row->id] ?? []) : [],
             ];
         }
 
         return ['layout' => $layout, 'bins' => $bins];
+    }
+
+    /**
+     * Contenido legible de cada bin del nodo para el gemelo 3D: las primeras CONTENTS_CAP SKUs por cantidad
+     * de cada ubicación con stock, enriquecidas con su nombre y dimensiones físicas (centímetros) del
+     * catálogo. La lectura del catálogo es CROSS-CONTEXT y TOLERANTE, en UNA sola consulta batcheada por todo
+     * el nodo (sin N+1); si falla, el nombre cae al SKU y las dimensiones quedan nulas (el visor dibuja la
+     * caja simple del bin en ese caso).
+     *
+     * @return array<string, list<array{sku: string, name: string, qty: int, l_cm: float | null, w_cm: float | null, h_cm: float | null}>>
+     */
+    private function contentsByLocation(string $nodeId): array
+    {
+        // Filas de inventario del nodo ordenadas por ubicación y cantidad desc (así el recorte por bin toma
+        // primero las SKUs con más unidades, que son las que más "llenan" la caja).
+        $invRows = DB::table('warehouse_location_inventory')
+            ->where('node_id', $nodeId)
+            ->where('quantity', '>', 0)
+            ->orderBy('location_id')
+            ->orderByDesc('quantity')
+            ->get(['location_id', 'sku', 'quantity']);
+
+        /** @var array<string, list<array{sku: string, qty: int}>> $byLocation */
+        $byLocation = [];
+        /** @var array<string, true> $skuSet */
+        $skuSet = [];
+        foreach ($invRows as $row) {
+            $locationId = (string) $row->location_id;
+            if (count($byLocation[$locationId] ?? []) >= self::CONTENTS_CAP) {
+                continue;
+            }
+            $sku = (string) $row->sku;
+            $byLocation[$locationId][] = ['sku' => $sku, 'qty' => (int) $row->quantity];
+            $skuSet[$sku] = true;
+        }
+
+        if ($byLocation === []) {
+            return [];
+        }
+
+        $catalog = $this->catalogDimensions(array_keys($skuSet));
+
+        $contents = [];
+        foreach ($byLocation as $locationId => $items) {
+            $list = [];
+            foreach ($items as $item) {
+                $spec = $catalog[$item['sku']] ?? null;
+                $list[] = [
+                    'sku' => $item['sku'],
+                    'name' => $spec !== null ? $spec['name'] : $item['sku'],
+                    'qty' => $item['qty'],
+                    'l_cm' => $spec !== null ? $spec['l_cm'] : null,
+                    'w_cm' => $spec !== null ? $spec['w_cm'] : null,
+                    'h_cm' => $spec !== null ? $spec['h_cm'] : null,
+                ];
+            }
+            $contents[$locationId] = $list;
+        }
+
+        return $contents;
+    }
+
+    /**
+     * Lectura CROSS-CONTEXT y TOLERANTE del catálogo (commerce/catalog): nombre y dimensiones físicas (cm)
+     * por SKU canónico en UNA sola consulta. No importa modelos Eloquent del catálogo ni acopla al package
+     * (DB directo, como otras páginas del admin). Mapa vacío si la tabla no existe o la consulta falla.
+     *
+     * @param  list<string>                                                                                     $skus
+     * @return array<string, array{name: string, l_cm: float | null, w_cm: float | null, h_cm: float | null}>
+     */
+    private function catalogDimensions(array $skus): array
+    {
+        if ($skus === []) {
+            return [];
+        }
+
+        try {
+            $rows = DB::table('commerce_products')
+                ->whereIn('canonical_sku', $skus)
+                ->get(['canonical_sku', 'name', 'length_cm', 'width_cm', 'height_cm']);
+        } catch (Throwable) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row->canonical_sku] = [
+                'name' => (string) $row->name,
+                'l_cm' => $row->length_cm !== null ? (float) $row->length_cm : null,
+                'w_cm' => $row->width_cm !== null ? (float) $row->width_cm : null,
+                'h_cm' => $row->height_cm !== null ? (float) $row->height_cm : null,
+            ];
+        }
+
+        return $map;
     }
 
     public function inventoryByLocation(string $locationId): array

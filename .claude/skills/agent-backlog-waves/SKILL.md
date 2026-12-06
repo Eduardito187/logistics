@@ -192,3 +192,21 @@ contextos nuevos `warehouse` y `service`, 2 contextos extendidos, ~15 migracione
 - `.git` con objetos vacíos tras una operación cortada → memoria `git-empty-objects-repair`.
 - Scripts masivos de un agente (alineación, imports) pueden tocar archivos de otro: limitarlos a SU territorio.
 - Un agente "retomado" por SendMessage manda un segundo reporte: esperar la notificación antes de reenviar.
+- **El código de un agente casi siempre llega con 1 error de PHPStan nivel 8 y varios smells de Sonar.** No
+  confiar en que "compila". El coordinador SIEMPRE corre PHPStan sobre el diff del agente antes de dar por
+  bueno. Recurrente: `$app['db']` (offset sobre `Application`) → `$app->make('db')`. Smells típicos del
+  código de agente: S107 (>7 params → value object), S1142 (>3 returns), S1186 (método vacío de doble →
+  comentario adentro). Recetas en la skill `ci-quality-gates`.
+- **El parser de comentarios Blade de Sonar:** si un agente deja un tag HTML literal en un comentario
+  `{{-- … <iframe> … --}}`, el gate falla por BUG falso. Avisarlo en el brief de agentes que tocan blades.
+
+## 5. Features nuevas (no solo backlog): verificación REAL
+
+Cuando se construye una feature de punta a punta con agentes (p. ej. gemelo 3D de almacén + iframe de
+tracking), además de los gates estáticos:
+- El coordinador wirea lo transversal que los agentes no tocan: `openapi/v1.yaml` (validar con el parser YAML
+  de **Symfony**, el de la app, no solo pyyaml), `lang/es.json`, `routes`, y config de nginx (headers como
+  `X-Frame-Options` se ponen con un `map $request_uri` porque son globales y PHP no los pisa; aplicar con
+  `docker compose restart nginx`, no `reload`, si hay `js_import`).
+- Verificar con **smoke HTTP real**, no solo tests: `curl` del endpoint por sus dos formas de id (externo y
+  UUID), confirmar shape y ausencia de PII, y los headers. Ver [[public-tracking-embed-iframe]].
