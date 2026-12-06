@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Warehouse\Domain\Contract;
 
 use Logistics\Warehouse\Domain\Model\WarehouseLocation;
+use Logistics\Warehouse\Domain\ValueObject\GridPlacement;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
 
 /**
@@ -27,4 +28,23 @@ interface WarehouseLocationRepository
      * compara ya normalizado (mayúsculas), igual que lo guarda el agregado.
      */
     public function codeExists(string $nodeId, string $code): bool;
+
+    /**
+     * Ids de las ubicaciones ACTIVAS de un nodo que todavía NO tienen coordenadas (pos_x nula), en orden
+     * estable por código. Las consume el generador automático de grilla (F11.1) para colocarlas. Es una
+     * lectura acotada por id (no carga agregados): la grilla coloca cientos/miles de bins sin N+1.
+     *
+     * @return list<string>
+     */
+    public function unplacedBinIds(string $nodeId): array;
+
+    /**
+     * Persiste la geometría de MUCHOS bins en una ÚNICA transacción batcheada (sin un UPDATE por bin):
+     * clave de la optimización del gemelo 3D. No emite eventos de dominio: es configuración espacial, no
+     * un hecho de inventario (igual que SetNodeLayout). Idempotente: reaplicar las mismas coordenadas no
+     * cambia el resultado.
+     *
+     * @param list<GridPlacement> $placements
+     */
+    public function saveGeometries(array $placements): void;
 }

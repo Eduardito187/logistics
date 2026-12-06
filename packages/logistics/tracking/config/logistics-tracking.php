@@ -25,6 +25,13 @@ return [
         // Caché NEGATIVO (segundos) de tokens inexistentes: un barrido de tokens no golpea la base. Nunca
         // supera a ttl_fresh (se recorta) y se invalida al crearse el seguimiento.
         'ttl_negative' => (int) env('TRACKING_PUBLIC_CACHE_TTL_NEGATIVE', 15),
+
+        // Caché del mapeo REFERENCIA de pedido → token (lo usa el iframe embebible por referencia). Un
+        // acierto es INMUTABLE (el token no cambia): TTL largo. Un fallo —el pedido aún no abrió su
+        // seguimiento— se cachea corto para que un barrido no pegue a la base y la referencia se resuelva
+        // apenas abra. Defaults funcionales en un docker nuevo.
+        'ref_ttl_hit' => (int) env('TRACKING_PUBLIC_CACHE_REF_TTL_HIT', 86400),
+        'ref_ttl_miss' => (int) env('TRACKING_PUBLIC_CACHE_REF_TTL_MISS', 15),
     ],
 
     // Seguimiento del PEDIDO en vivo por sockets (señal `tracking.updated`): un observador del outbox encola

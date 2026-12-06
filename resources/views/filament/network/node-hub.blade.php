@@ -254,7 +254,8 @@
                     maxZoom: @js((int) config('maps.tile_max_zoom', 19)),
                 }).addTo(map);
                 L.marker([lat, lng]).addTo(map).bindPopup(label).openPopup();
-                setTimeout(() => map.invalidateSize(), 250);
+                // Blindaje universal de tamaño (oculto→visible, resize de ventana): ver dismac-maps.js.
+                window.DismacMaps.keepSized(map);
             }
         </script>
         @endscript

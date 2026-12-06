@@ -151,8 +151,9 @@
 
         fit();
 
-        // El contenedor puede estar oculto al crearse; recalcular tamaño cuando ya es visible y reencuadrar.
-        setTimeout(() => { map.invalidateSize(); fit(); }, 300);
+        // El contenedor puede estar oculto al crearse; el blindaje universal recalcula tamaño y reencuadra
+        // cada vez que cambia (oculto→visible, resize de ventana): ver dismac-maps.js.
+        window.DismacMaps.keepSized(map, fit);
 
         // Centra y abre el marcador de una parada. Se expone como función global para que, al hacer clic en
         // toda la tarjeta de una parada (abajo), el mapa haga zoom a su punto y abra su globo. Hay un solo

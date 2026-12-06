@@ -290,31 +290,47 @@
     @script
     <script>
         const points = @js($this->mapPoints);
-        const render = () => {
-            const el = document.getElementById('customer-profile-map');
-            if (!el || el.dataset.ready || !points.length || !window.L) return;
-            el.dataset.ready = '1';
-            const map = L.map(el);
-            window.DismacMaps.tileLayer(L, {
-                url: @js(config('maps.tile_url')),
-                fallbackUrl: @js(config('maps.tile_fallback_url')),
-                attribution: @js(config('maps.tile_attribution', '&copy; OpenStreetMap')),
-                maxZoom: @js((int) config('maps.tile_max_zoom', 19)),
-            }).addTo(map);
-            const markers = points.map((p) => {
-                const mk = L.marker([p.lat, p.lng]).addTo(map);
-                if (p.text) mk.bindPopup(p.text);
-                return mk;
-            });
+        let map = null;
+        let markers = [];
+        // Reencuadra sobre los puntos (un marcador: vista fija; varios: ajusta al conjunto).
+        const fit = () => {
+            if (!map || !markers.length) return;
             if (markers.length === 1) {
                 map.setView([points[0].lat, points[0].lng], 15);
             } else {
                 map.fitBounds(L.featureGroup(markers).getBounds().pad(0.2));
             }
-            setTimeout(() => map.invalidateSize(), 250);
         };
-        // El mapa vive en una pestaña oculta: se inicializa al mostrarla (y como respaldo, al cargar).
-        document.addEventListener('click', (e) => { if (e.target.closest('.ck-tab')) setTimeout(render, 120); });
+        const render = () => {
+            const el = document.getElementById('customer-profile-map');
+            if (!el || !points.length || !window.L) return;
+            // El mapa vive en una pestaña oculta (x-show => display:none). Inicializar con el contenedor
+            // SIN tamaño deja las tiles amontonadas en una esquina: solo se inicializa cuando ya es
+            // visible; mientras siga oculto (clientWidth/Height en 0) se reintenta al mostrar la pestaña.
+            if (!el.dataset.ready) {
+                if (!el.clientWidth || !el.clientHeight) return;
+                el.dataset.ready = '1';
+                map = L.map(el);
+                window.DismacMaps.tileLayer(L, {
+                    url: @js(config('maps.tile_url')),
+                    fallbackUrl: @js(config('maps.tile_fallback_url')),
+                    attribution: @js(config('maps.tile_attribution', '&copy; OpenStreetMap')),
+                    maxZoom: @js((int) config('maps.tile_max_zoom', 19)),
+                }).addTo(map);
+                markers = points.map((p) => {
+                    const mk = L.marker([p.lat, p.lng]).addTo(map);
+                    if (p.text) mk.bindPopup(p.text);
+                    return mk;
+                });
+                fit();
+                // Blindaje universal: el ResizeObserver recalcula el tamaño y reencuadra cada vez que el
+                // contenedor cambia (oculto→visible al abrir la pestaña, resize de ventana, etc.).
+                window.DismacMaps.keepSized(map, fit);
+            }
+        };
+        // Se intenta al abrir cualquier pestaña y como respaldo al cargar; la inicialización solo ocurre
+        // cuando el contenedor ya es visible, y el keepSized se encarga del resto.
+        document.addEventListener('click', (e) => { if (e.target.closest('.ck-tab')) setTimeout(render, 80); });
         setTimeout(render, 300);
     </script>
     @endscript

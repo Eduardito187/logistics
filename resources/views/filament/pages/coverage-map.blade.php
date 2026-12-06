@@ -157,6 +157,8 @@
                     const map = L.map(container).setView([-16.5, -68.15], 11); // La Paz / Bolivia
                     container._dismacMap = map;
                     live.onDispose(() => { try { map.remove(); } catch (e) {} container._dismacMap = null; });
+                    // Blindaje universal de tamaño (oculto→visible, resize de ventana): ver dismac-maps.js.
+                    if (window.DismacMaps && window.DismacMaps.keepSized) { window.DismacMaps.keepSized(map); }
 
                     // Teselas solo del tileserver self-host (CERO CDN); si no hay URL, el mapa queda sin fondo.
                     const tiles = window.DismacMaps ? window.DismacMaps.tileLayer(L, {
