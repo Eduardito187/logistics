@@ -6653,6 +6653,71 @@ paths:
           $ref: '#/components/responses/NotificationsValidationError'
       security:
       - channelApiKey: []
+  /channels/tracking/by-order/{reference}:
+    get:
+      tags:
+      - tracking
+      operationId: getPublicTrackingByOrder
+      summary: Public tracking by order reference (no PII)
+      description: |
+        Puerta channels. Igual que /channels/tracking/{token} pero resolviendo por la referencia que el cliente ya conoce: el id externo del pedido, el UUID del pedido o el UUID del envío. Devuelve el estado visible, remaining_stops, route_position, el mensaje en español, la ETA y la última posición del camión. Sin datos personales ni claves internas. Sale del mismo caché de lectura.
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        description: Id externo del pedido, UUID del pedido o UUID del envío
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]+$
+      - name: If-None-Match
+        in: header
+        required: false
+        description: ETag devuelto por una respuesta anterior. Si la vista no cambió, responde 304 sin cuerpo.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Seguimiento encontrado
+          headers:
+            ETag:
+              description: Huella de la vista. Reenviarla en If-None-Match para revalidar.
+              schema:
+                type: string
+            Cache-Control:
+              description: |
+                Para visitantes anónimos `public, max-age=20, stale-while-revalidate=30` (configurable): el navegador o el caché de borde absorben el polling. Con credenciales queda privado.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PublicTracking'
+        '304':
+          description: La vista no cambió desde el ETag enviado en If-None-Match (sin cuerpo)
+          headers:
+            ETag:
+              description: Huella vigente de la vista
+              schema:
+                type: string
+        '404':
+          description: Ninguna referencia corresponde a un seguimiento (genérico, no revela si existe)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '410':
+          description: El enlace de seguimiento venció (código `tracking_link_expired`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+      security:
+      - channelApiKey: []
   /channels/tracking/{token}:
     get:
       tags:

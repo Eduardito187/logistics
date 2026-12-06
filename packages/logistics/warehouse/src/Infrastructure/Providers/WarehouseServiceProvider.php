@@ -11,6 +11,8 @@ use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocation;
 use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocationHandler;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventory;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventoryHandler;
+use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
+use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBinsHandler;
 use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPick;
 use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPickHandler;
 use Logistics\Warehouse\Application\Command\ConfirmWarehouseLiquidation\ConfirmWarehouseLiquidation;
@@ -114,6 +116,8 @@ final class WarehouseServiceProvider extends ServiceProvider
         // Gemelo 3D del almacén (OLA VI / F11.1-F11.3): geometría de bins, layout del nodo y slotting.
         SetLocationGeometry::class => SetLocationGeometryHandler::class,
         SetNodeLayout::class => SetNodeLayoutHandler::class,
+        // Generador automático de grilla de bins (F11.1): coloca los bins sin coordenadas en una grilla.
+        AutoLayoutNodeBins::class => AutoLayoutNodeBinsHandler::class,
         GetWarehouseLayout::class => GetWarehouseLayoutHandler::class,
         SuggestBinForPutAway::class => SuggestBinForPutAwayHandler::class,
         // Valorización fraccional y liquidación de bodega (OLA 5.2).

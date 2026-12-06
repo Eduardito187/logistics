@@ -366,6 +366,8 @@
                     const map = L.map(mapEl, { zoomControl: true, attributionControl: true })
                         .setView(initial.center, 11);
                     live.onDispose(() => map.remove());
+                    // Blindaje universal de tamaño (oculto→visible, resize de ventana): ver dismac-maps.js.
+                    window.DismacMaps.keepSized(map);
 
                     // Teselas SOLO del tileserver self-host (sin fallback a CDN público; política no-CDN).
                     window.DismacMaps.tileLayer(L, {

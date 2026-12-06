@@ -207,6 +207,17 @@
                 worldGroup.add(instanced);
             }
 
+            // Nodo SIN layout (sin envolvente y sin bins con coordenadas): en vez de un vacío negro que
+            // parece un error, se dibuja una cuadrícula base para que se vea claramente una escena 3D vacía.
+            // La vista muestra además el aviso "este nodo aún no tiene layout" (overlay).
+            if (!env && placed.length === 0) {
+                var baseSize = 20;
+                var baseGrid = new THREE.GridHelper(baseSize, baseSize, COLOR.envelope, 0x334155);
+                baseGrid.position.set(baseSize / 2, 0, baseSize / 2);
+                worldGroup.add(baseGrid);
+                bounds = { w: baseSize, d: baseSize, h: 6 };
+            }
+
             frameCamera(bounds);
         }
 
