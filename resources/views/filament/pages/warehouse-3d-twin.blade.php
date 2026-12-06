@@ -43,7 +43,7 @@
 
         {{-- Panel lateral (ocupa 1/3): nodo, búsqueda de SKU, detalle del bin y bins sin coordenadas. --}}
         <div class="lg:col-span-1 space-y-4">
-            {{-- Selector de nodo (por NOMBRE). <select> accesible: id + aria-label; nativamente operable por teclado. --}}
+            {{-- Selector de nodo (por NOMBRE). Lista desplegable accesible: id + aria-label; nativamente operable por teclado. --}}
             <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
                 <label for="warehouse-3d-node" class="block text-xs font-medium uppercase tracking-wide text-gray-400">
                     {{ __('Node') }}
