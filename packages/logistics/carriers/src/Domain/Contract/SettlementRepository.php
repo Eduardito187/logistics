@@ -19,6 +19,14 @@ interface SettlementRepository
     public function findById(SettlementId $id): ?Settlement;
 
     /**
+     * Liquidación ABIERTA (no pagada) de un transportista para un período `YYYY-MM`, o null si no hay.
+     *
+     * Sirve para acumular el COD cobrado por el tercerizado en la liquidación vigente del período. Si hay
+     * varias abiertas (p. ej. distintos corredores), devuelve una de forma determinista (por id).
+     */
+    public function findOpenByCarrierPeriod(string $carrierId, string $period): ?Settlement;
+
+    /**
      * Lista liquidaciones, con filtros opcionales por transportista, por estado y por rango de período.
      *
      * `$limit`/`$offset` son opcionales (null = sin recorte): bajan LIMIT/OFFSET a SQL al paginar.

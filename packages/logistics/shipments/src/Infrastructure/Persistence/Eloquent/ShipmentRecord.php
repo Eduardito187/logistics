@@ -35,6 +35,10 @@ use Logistics\Shipments\Infrastructure\ReadModel\ShipmentScopeFieldsResolver;
  * @property string|null $customer_id
  * @property string|null $business_account_id
  * @property string      $transport_mode
+ * @property int|null    $cod_amount_cents
+ * @property string|null $cod_currency
+ * @property string      $service_level
+ * @property int|null    $sla_minutes
  * @property string|null $customer_document_id
  * @property string|null $customer_phone
  * @property string|null $customer_email

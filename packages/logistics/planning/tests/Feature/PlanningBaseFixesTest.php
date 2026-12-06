@@ -31,6 +31,7 @@ use Logistics\Planning\Domain\ValueObject\PlanStrategy;
 use Logistics\Planning\Domain\ValueObject\RoutingResult;
 use Logistics\Planning\Infrastructure\Adapter\EloquentPendingDeliveryProvider;
 use Logistics\Planning\Infrastructure\Adapter\FleetVehicleAvailabilityProvider;
+use Logistics\Planning\Infrastructure\Adapter\ShipmentBoxReader;
 use Logistics\Planning\Infrastructure\Adapter\ShipmentLoadReader;
 use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Shipments\Infrastructure\Persistence\Eloquent\Factories\ShipmentLineRecordFactory;
@@ -72,6 +73,7 @@ function planningFixPending(Clock $clock): EloquentPendingDeliveryProvider
         app(ShipmentLoadReader::class),
         app(ReplanBacklogRepository::class),
         $clock,
+        app(ShipmentBoxReader::class),
     );
 }
 

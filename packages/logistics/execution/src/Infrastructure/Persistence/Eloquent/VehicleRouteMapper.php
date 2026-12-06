@@ -15,6 +15,7 @@ use Logistics\Execution\Domain\ValueObject\RouteLifecycleSnapshot;
 use Logistics\Execution\Domain\ValueObject\RouteStatus;
 use Logistics\Execution\Domain\ValueObject\RouteStopId;
 use Logistics\Execution\Domain\ValueObject\RouteStopStatus;
+use Logistics\Execution\Domain\ValueObject\StopType;
 
 /**
  * Traduce entre el agregado VehicleRoute (con sus paradas) y sus filas Eloquent. Toda la conversión
@@ -60,6 +61,11 @@ final class VehicleRouteMapper
             'arrived_at' => $stop->arrivedAt()?->format(DateTimeInterface::ATOM),
             'arrival_source' => $stop->arrivalSource()?->value,
             'attached_at' => $stop->attachedAt()?->format(DateTimeInterface::ATOM),
+            // Tipo de parada y nodos del recojo (aditivo): por defecto 'delivery' / null, como las paradas de
+            // siempre. La columna stop_type tiene default en la migración, así que es tolerante.
+            'stop_type' => $stop->stopType()->value,
+            'pickup_node_id' => $stop->pickupNodeId(),
+            'consolidation_node_id' => $stop->consolidationNodeId(),
         ];
     }
 
@@ -90,6 +96,12 @@ final class VehicleRouteMapper
 
     private function toStopDomain(RouteStopRecord $record): RouteStop
     {
+        // Tipo de parada y nodos del recojo: columnas ausentes si la migración todavía no corrió → entrega.
+        $rawType = $record->getAttribute('stop_type');
+        $stopType = is_string($rawType) && $rawType !== '' ? StopType::fromLoose($rawType) : StopType::Delivery;
+        $pickupNode = $record->getAttribute('pickup_node_id');
+        $consolidationNode = $record->getAttribute('consolidation_node_id');
+
         return RouteStop::reconstitute(
             RouteStopId::fromString($record->id),
             $record->shipment_id,
@@ -105,6 +117,9 @@ final class VehicleRouteMapper
             self::date($record->arrived_at),
             $record->arrival_source !== null ? ArrivalSource::tryFrom($record->arrival_source) : null,
             self::date($record->attached_at),
+            $stopType,
+            is_string($pickupNode) && $pickupNode !== '' ? $pickupNode : null,
+            is_string($consolidationNode) && $consolidationNode !== '' ? $consolidationNode : null,
         );
     }
 

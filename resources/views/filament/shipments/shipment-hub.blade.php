@@ -183,6 +183,60 @@
                         </dl>
                     </div>
                 </div>
+
+                {{-- ===== ITINERARIO MULTI-TRAMO (OLA VII · 6 puntos de control) ===== --}}
+                @if(count($this->itinerary))
+                    @php
+                        $cpLabel = static fn (string $code): string => match ($code) {
+                            'not_started' => __('Not started'),
+                            'in_transit' => __('In transit (departed)'),
+                            'arrived' => __('Arrived / handed off'),
+                            'delivered' => __('Delivered to customer'),
+                            default => $code,
+                        };
+                        $cpTone = static fn (string $code): string => match ($code) {
+                            'delivered' => 'positive',
+                            'in_transit' => 'warning',
+                            'arrived' => 'agent',
+                            default => '',
+                        };
+                        $haulLabel = static fn (string $m): string => $m === 'third_party' ? __('Third-party carrier') : __('Own fleet');
+                        $nodeName = static fn (?string $n): string => $n === 'Customer address' ? __('Customer address') : ($n ?: '—');
+                        $shortDtIt = static function (?string $iso): string {
+                            if ($iso === null || $iso === '') {
+                                return '—';
+                            }
+                            try {
+                                return \Illuminate\Support\Carbon::parse($iso)->isoFormat('DD MMM HH:mm');
+                            } catch (\Throwable) {
+                                return '—';
+                            }
+                        };
+                    @endphp
+                    <div class="ck-card ck-section">
+                        <div class="ck-card__eyebrow">{{ __('Delivery itinerary') }}</div>
+                        <div class="ck-hub__sub" style="margin-top:.2rem">{{ __('Each leg of the route with its control point.') }}</div>
+                        <div class="ck-events" style="margin-top:.7rem">
+                            @foreach($this->itinerary as $leg)
+                                <div class="ck-event">
+                                    <span class="ck-event__ic"></span>
+                                    <span class="ck-event__tx">
+                                        {{ $nodeName($leg['from_node_name']) }} → {{ $nodeName($leg['to_node_name']) }}
+                                        <small>
+                                            {{ $haulLabel($leg['haulage_mode']) }}{{ $leg['carrier_name'] ? ' · '.$leg['carrier_name'] : '' }}
+                                            @if($leg['departed_at'] || $leg['arrived_at'])
+                                                · {{ $shortDtIt($leg['departed_at']) }} → {{ $shortDtIt($leg['arrived_at']) }}
+                                            @endif
+                                        </small>
+                                    </span>
+                                    <span class="ck-event__when">
+                                        <span class="ck-pill {{ $cpTone($leg['control_point']) ? 'ck-pill--'.$cpTone($leg['control_point']) : '' }}">{{ $cpLabel($leg['control_point']) }}</span>
+                                    </span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
             </div>
 
             {{-- ===== PANEL · PRODUCTOS ===== --}}

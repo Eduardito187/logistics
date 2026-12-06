@@ -36,12 +36,18 @@ final readonly class ListBucketsByDateHandler implements QueryHandler
 
         $buckets = $this->buckets->byDate($date);
 
-        // Filtro por municipio en memoria: un día tiene un número acotado de cupos, así no se agrega un
-        // método al puerto del repositorio (que obligaría a tocar todos sus implementadores y decoradores).
+        // Filtro por eje en memoria: un día tiene un número acotado de cupos, así no se agrega un método
+        // al puerto del repositorio (que obligaría a tocar todos sus implementadores y decoradores).
+        // Municipio y zona son excluyentes; el municipio manda si vienen ambos.
         if ($query->municipalityId !== null) {
             $buckets = array_values(array_filter(
                 $buckets,
                 static fn ($bucket): bool => $bucket->scope()->municipalityId === $query->municipalityId,
+            ));
+        } elseif ($query->zoneId !== null) {
+            $buckets = array_values(array_filter(
+                $buckets,
+                static fn ($bucket): bool => $bucket->scope()->zoneId === $query->zoneId,
             ));
         }
 

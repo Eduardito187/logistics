@@ -28,6 +28,8 @@ use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Factory\SettlementFac
  * @property string|null                                  $payment_reference
  * @property list<array{type: string, reference: string}> $documents
  * @property string|null                                  $vehicle_class
+ * @property int|null                                     $cod_collected_cents
+ * @property list<string>|null                            $cod_delivery_ids
  */
 final class SettlementRecord extends Model
 {
@@ -71,6 +73,8 @@ final class SettlementRecord extends Model
         return [
             'amount_cents' => 'integer',
             'documents' => 'array',
+            'cod_collected_cents' => 'integer',
+            'cod_delivery_ids' => 'array',
         ];
     }
 }

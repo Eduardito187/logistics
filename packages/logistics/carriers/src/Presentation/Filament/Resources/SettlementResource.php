@@ -179,6 +179,12 @@ final class SettlementResource extends Resource
                     ->label(__('Amount'))
                     ->formatStateUsing(static fn (int $state, SettlementRecord $record): string => number_format($state / 100, 2).' '.$record->currency)
                     ->sortable(),
+                // COD cobrado por el transportista (informativo, para netear): no es lo adeudado declarado.
+                TextColumn::make('cod_collected_cents')
+                    ->label(__('COD collected'))
+                    ->formatStateUsing(static fn (?int $state, SettlementRecord $record): string => number_format(($state ?? 0) / 100, 2).' '.$record->currency)
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->sortable(),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -351,6 +357,10 @@ final class SettlementResource extends Resource
                     TextEntry::make('amount_cents')
                         ->label(__('Amount'))
                         ->formatStateUsing(static fn (int $state, SettlementRecord $record): string => number_format($state / 100, 2).' '.$record->currency),
+                    // COD cobrado por el transportista (informativo, para netear contra lo adeudado).
+                    TextEntry::make('cod_collected_cents')
+                        ->label(__('COD collected'))
+                        ->formatStateUsing(static fn (?int $state, SettlementRecord $record): string => number_format(($state ?? 0) / 100, 2).' '.$record->currency),
                     TextEntry::make('currency')
                         ->label(__('Currency')),
                     TextEntry::make('payment_reference')

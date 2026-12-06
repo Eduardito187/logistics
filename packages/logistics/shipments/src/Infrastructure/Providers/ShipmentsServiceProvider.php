@@ -19,6 +19,8 @@ use Logistics\Shipments\Application\Command\BuildShipmentItinerary\BuildShipment
 use Logistics\Shipments\Application\Command\BuildShipmentItinerary\BuildShipmentItineraryHandler;
 use Logistics\Shipments\Application\Command\CancelShipment\CancelShipment;
 use Logistics\Shipments\Application\Command\CancelShipment\CancelShipmentHandler;
+use Logistics\Shipments\Application\Command\ChangeServiceLevel\ChangeServiceLevel;
+use Logistics\Shipments\Application\Command\ChangeServiceLevel\ChangeServiceLevelHandler;
 use Logistics\Shipments\Application\Command\GeocodeShipmentAddress\GeocodeShipmentAddress;
 use Logistics\Shipments\Application\Command\GeocodeShipmentAddress\GeocodeShipmentAddressHandler;
 use Logistics\Shipments\Application\Command\ReceiveShipment\ReceiveShipment;
@@ -27,12 +29,15 @@ use Logistics\Shipments\Application\Command\RecordCustomerPickup\RecordCustomerP
 use Logistics\Shipments\Application\Command\RecordCustomerPickup\RecordCustomerPickupHandler;
 use Logistics\Shipments\Application\Command\RescheduleShipmentDelivery\RescheduleShipmentDelivery;
 use Logistics\Shipments\Application\Command\RescheduleShipmentDelivery\RescheduleShipmentDeliveryHandler;
+use Logistics\Shipments\Application\Command\SetCod\SetCod;
+use Logistics\Shipments\Application\Command\SetCod\SetCodHandler;
 use Logistics\Shipments\Application\Command\SetDeliverySlot\SetDeliverySlot;
 use Logistics\Shipments\Application\Command\SetDeliverySlot\SetDeliverySlotHandler;
 use Logistics\Shipments\Application\Contract\BusinessAccountReader;
 use Logistics\Shipments\Application\Contract\CatalogMeasurementsReader;
 use Logistics\Shipments\Application\Contract\DailyKpisReader;
 use Logistics\Shipments\Application\Contract\DeliveryModeReader;
+use Logistics\Shipments\Application\Contract\ItineraryNameResolver;
 use Logistics\Shipments\Application\Contract\ItineraryRouter;
 use Logistics\Shipments\Application\Contract\LiveShipmentEtaReader;
 use Logistics\Shipments\Application\Contract\MagentoOrderReader;
@@ -62,6 +67,8 @@ use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpis;
 use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpisHandler;
 use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalance;
 use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalanceHandler;
+use Logistics\Shipments\Application\Query\GetShipmentItinerary\GetShipmentItinerary;
+use Logistics\Shipments\Application\Query\GetShipmentItinerary\GetShipmentItineraryHandler;
 use Logistics\Shipments\Application\Query\GetShipmentSummary\GetShipmentSummary;
 use Logistics\Shipments\Application\Query\GetShipmentSummary\GetShipmentSummaryHandler;
 use Logistics\Shipments\Application\Query\ListLowConfidenceAddresses\ListLowConfidenceAddresses;
@@ -99,6 +106,7 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\EloquentShipmentRepo
 use Logistics\Shipments\Infrastructure\ReadModel\CatalogTablesMeasurementsReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbDailyKpisReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbDeliveryModeReader;
+use Logistics\Shipments\Infrastructure\ReadModel\DbItineraryNameResolver;
 use Logistics\Shipments\Infrastructure\ReadModel\DbNetworkNodeLookup;
 use Logistics\Shipments\Infrastructure\ReadModel\DbOrderLookupReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentBalanceReader;
@@ -140,6 +148,8 @@ final class ShipmentsServiceProvider extends ServiceProvider
         CancelShipment::class => CancelShipmentHandler::class,
         AdvanceShipmentStatus::class => AdvanceShipmentStatusHandler::class,
         SetDeliverySlot::class => SetDeliverySlotHandler::class,
+        SetCod::class => SetCodHandler::class,
+        ChangeServiceLevel::class => ChangeServiceLevelHandler::class,
         RescheduleShipmentDelivery::class => RescheduleShipmentDeliveryHandler::class,
         RecordCustomerPickup::class => RecordCustomerPickupHandler::class,
         GeocodeShipmentAddress::class => GeocodeShipmentAddressHandler::class,
@@ -151,6 +161,7 @@ final class ShipmentsServiceProvider extends ServiceProvider
         GetShipmentSummary::class => GetShipmentSummaryHandler::class,
         CountShipmentsByStatus::class => CountShipmentsByStatusHandler::class,
         GetDailyKpis::class => GetDailyKpisHandler::class,
+        GetShipmentItinerary::class => GetShipmentItineraryHandler::class,
         GetShipmentBalance::class => GetShipmentBalanceHandler::class,
         GetBusinessAccountBalance::class => GetBusinessAccountBalanceHandler::class,
         LookupOrders::class => LookupOrdersHandler::class,
@@ -168,6 +179,13 @@ final class ShipmentsServiceProvider extends ServiceProvider
         $this->app->bind(ShipmentLegRepository::class, EloquentShipmentLegRepository::class);
         $this->app->bind(ShipmentLegReader::class, function ($app): ShipmentLegReader {
             return new DbShipmentLegReader($app->make(ConnectionInterface::class));
+        });
+
+        // Resolución de nombres del itinerario (OLA VII — puntos de control por tramo): traduce en lote los
+        // ids de nodo y de transportadora a su nombre para la exposición, sin UUID a la vista ni acople de
+        // dominios (lee `network_nodes` y `carriers` en solo lectura).
+        $this->app->bind(ItineraryNameResolver::class, function ($app): ItineraryNameResolver {
+            return new DbItineraryNameResolver($app->make(ConnectionInterface::class));
         });
 
         // Construcción del itinerario (decisión propia/tercerizado + ruteo de la red):

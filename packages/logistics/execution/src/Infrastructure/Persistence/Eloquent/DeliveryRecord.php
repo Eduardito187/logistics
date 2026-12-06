@@ -37,6 +37,10 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
  * @property string|null       $failure_resolution
  * @property string|null       $failure_resolved_by
  * @property string|null       $failure_resolution_target_date
+ * @property string|null       $cod_method
+ * @property int|null          $cod_amount_cents
+ * @property string|null       $cod_currency
+ * @property string|null       $cod_collected_at
  */
 final class DeliveryRecord extends Model
 {

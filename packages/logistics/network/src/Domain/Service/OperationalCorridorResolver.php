@@ -51,11 +51,15 @@ final readonly class OperationalCorridorResolver
             }
 
             $terminal = match ($node->type()) {
-                // El almacén central distribuye como un CD: ofrece última milla (CdToCustomer).
-                NodeType::DistributionCenter, NodeType::CentralWarehouse => CorridorType::CdToCustomer,
+                // El almacén central y el almacén regional distribuyen como un CD: ofrecen última milla
+                // (CdToCustomer). El regional re-despacha el tramo interdepartamental hacia el cliente.
+                NodeType::DistributionCenter, NodeType::CentralWarehouse, NodeType::RegionalWarehouse => CorridorType::CdToCustomer,
                 NodeType::Store => CorridorType::StorePickup,
-                // El punto de recojo y el almacén de la transportadora no atienden al cliente por sí mismos.
-                NodeType::PickupPoint, NodeType::CarrierHub => null,
+                // El punto de recojo, el almacén de la transportadora, el depósito transitorio aduanero y la
+                // agencia no ofrecen un corredor de la red por sí mismos: la agencia es un nodo de handoff
+                // (como el carrier_hub) y su entrega al cliente se modela como tramo third_party; el depósito
+                // transitorio retiene hasta nacionalizar.
+                NodeType::PickupPoint, NodeType::CarrierHub, NodeType::BondedWarehouse, NodeType::Agency => null,
             };
 
             if ($terminal !== null) {

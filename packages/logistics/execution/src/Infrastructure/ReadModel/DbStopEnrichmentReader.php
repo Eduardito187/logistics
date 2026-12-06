@@ -27,8 +27,10 @@ final readonly class DbStopEnrichmentReader implements StopEnrichmentReader
     private const array NODE_TYPE_MAP = [
         'distribution_center' => 'warehouse',
         'central_warehouse' => 'warehouse',
+        'regional_warehouse' => 'warehouse',
         'store' => 'store',
         'pickup_point' => 'store',
+        'agency' => 'store',
     ];
 
     public function __construct(

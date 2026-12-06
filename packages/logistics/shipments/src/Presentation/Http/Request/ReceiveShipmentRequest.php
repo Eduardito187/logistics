@@ -60,6 +60,12 @@ final class ReceiveShipmentRequest extends FormRequest
             'origin_node_id' => ['nullable', 'uuid'],
             'origin_node_code' => ['nullable', 'string', 'max:64'],
             'customer_id' => ['nullable', 'uuid'],
+            // OLA 4: cobro contra entrega (COD) en CENTAVOS (null = no contra-entrega) + moneda ISO 4217;
+            // nivel de servicio (standard | express | same_day) y SLA en minutos.
+            'cod_amount_cents' => ['nullable', 'integer', 'min:0'],
+            'cod_currency' => ['nullable', 'string', 'size:3'],
+            'service_level' => ['nullable', 'string', 'in:standard,express,same_day'],
+            'sla_minutes' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -68,7 +74,7 @@ final class ReceiveShipmentRequest extends FormRequest
      */
     public function toCommand(): ReceiveShipment
     {
-        /** @var array{source: string, external_id: string, customer_name: string, destination_node_id?: string|null, destination_node_code?: string|null, origin_node_id?: string|null, origin_node_code?: string|null, customer_document_id?: string|null, customer_phone?: string|null, customer_email?: string|null, address_text: string, address_reference?: string|null, lat?: float|int|string|null, lng?: float|int|string|null, lines: list<array{sku: string, product_name: string, quantity: int|string, image_url?: string|null, price?: float|int|string|null, currency?: string|null}>} $data */
+        /** @var array{source: string, external_id: string, customer_name: string, destination_node_id?: string|null, destination_node_code?: string|null, origin_node_id?: string|null, origin_node_code?: string|null, customer_document_id?: string|null, customer_phone?: string|null, customer_email?: string|null, address_text: string, address_reference?: string|null, lat?: float|int|string|null, lng?: float|int|string|null, lines: list<array{sku: string, product_name: string, quantity: int|string, image_url?: string|null, price?: float|int|string|null, currency?: string|null}>, cod_amount_cents?: int|string|null, cod_currency?: string|null, service_level?: string|null, sla_minutes?: int|string|null} $data */
         $data = $this->validated();
 
         $lines = [];
@@ -121,6 +127,18 @@ final class ReceiveShipmentRequest extends FormRequest
                 : null,
             customerId: isset($data['customer_id']) && $data['customer_id'] !== ''
                 ? (string) $data['customer_id']
+                : null,
+            codAmountCents: isset($data['cod_amount_cents']) && $data['cod_amount_cents'] !== ''
+                ? (int) $data['cod_amount_cents']
+                : null,
+            codCurrency: isset($data['cod_currency']) && $data['cod_currency'] !== ''
+                ? (string) $data['cod_currency']
+                : null,
+            serviceLevel: isset($data['service_level']) && $data['service_level'] !== ''
+                ? (string) $data['service_level']
+                : null,
+            slaMinutes: isset($data['sla_minutes']) && $data['sla_minutes'] !== ''
+                ? (int) $data['sla_minutes']
                 : null,
         );
     }

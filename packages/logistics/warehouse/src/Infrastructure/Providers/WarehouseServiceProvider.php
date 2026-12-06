@@ -23,6 +23,10 @@ use Logistics\Warehouse\Application\Command\DeactivateLocation\DeactivateLocatio
 use Logistics\Warehouse\Application\Command\DeactivateLocation\DeactivateLocationHandler;
 use Logistics\Warehouse\Application\Command\LocateProduct\LocateProduct;
 use Logistics\Warehouse\Application\Command\LocateProduct\LocateProductHandler;
+use Logistics\Warehouse\Application\Command\PutAwayScannedStock\PutAwayScannedStock;
+use Logistics\Warehouse\Application\Command\PutAwayScannedStock\PutAwayScannedStockHandler;
+use Logistics\Warehouse\Application\Command\RecordCycleCount\RecordCycleCount;
+use Logistics\Warehouse\Application\Command\RecordCycleCount\RecordCycleCountHandler;
 use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReentry;
 use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReentryHandler;
 use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcode;
@@ -31,23 +35,38 @@ use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickRe
 use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickReservationHandler;
 use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
 use Logistics\Warehouse\Application\Command\ReservePick\ReservePickHandler;
+use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
+use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometryHandler;
+use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
+use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayoutHandler;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventoryHandler;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSkuHandler;
 use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSku;
 use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSkuHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayoutHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidation;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidationHandler;
+use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCounts;
+use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCountsHandler;
 use Logistics\Warehouse\Application\Query\ListLocationsByNode\ListLocationsByNode;
 use Logistics\Warehouse\Application\Query\ListLocationsByNode\ListLocationsByNodeHandler;
+use Logistics\Warehouse\Application\Query\ListPhysicalOnHandByNode\ListPhysicalOnHandByNode;
+use Logistics\Warehouse\Application\Query\ListPhysicalOnHandByNode\ListPhysicalOnHandByNodeHandler;
 use Logistics\Warehouse\Application\Query\ListWarehouseLiquidations\ListWarehouseLiquidations;
 use Logistics\Warehouse\Application\Query\ListWarehouseLiquidations\ListWarehouseLiquidationsHandler;
 use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcode;
 use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcodeHandler;
+use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAway;
+use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAwayHandler;
+use Logistics\Warehouse\Domain\Contract\CycleCountRepository;
 use Logistics\Warehouse\Domain\Contract\LiquidationQueryStore;
 use Logistics\Warehouse\Domain\Contract\LocationStockRepository;
+use Logistics\Warehouse\Domain\Contract\NodeLayoutRepository;
 use Logistics\Warehouse\Domain\Contract\ProductBarcodeRepository;
+use Logistics\Warehouse\Domain\Contract\SkuProfileProvider;
 use Logistics\Warehouse\Domain\Contract\ValuationFactorCatalog;
 use Logistics\Warehouse\Domain\Contract\ValuedReentryRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLiquidationRepository;
@@ -55,12 +74,15 @@ use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentLiquidationQueryStore;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentWarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentCycleCountRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentLocationStockRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentNodeLayoutRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentProductBarcodeRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentValuedReentryRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLiquidationRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLocationRepository;
 use Logistics\Warehouse\Infrastructure\Settings\SettingsValuationFactorCatalog;
+use Logistics\Warehouse\Infrastructure\Slotting\CatalogSkuProfileProvider;
 use Logistics\Warehouse\Presentation\Filament\Configuration\ValuationFactorsSection;
 
 /**
@@ -82,10 +104,18 @@ final class WarehouseServiceProvider extends ServiceProvider
         DeactivateLocation::class => DeactivateLocationHandler::class,
         LocateProduct::class => LocateProductHandler::class,
         AdjustLocationInventory::class => AdjustLocationInventoryHandler::class,
+        // Put-away por escaneo del código de fábrica y conteo cíclico (OLA II / F10.1-F10.2).
+        PutAwayScannedStock::class => PutAwayScannedStockHandler::class,
+        RecordCycleCount::class => RecordCycleCountHandler::class,
         RegisterProductBarcode::class => RegisterProductBarcodeHandler::class,
         ReservePick::class => ReservePickHandler::class,
         ConfirmPick::class => ConfirmPickHandler::class,
         ReleasePickReservation::class => ReleasePickReservationHandler::class,
+        // Gemelo 3D del almacén (OLA VI / F11.1-F11.3): geometría de bins, layout del nodo y slotting.
+        SetLocationGeometry::class => SetLocationGeometryHandler::class,
+        SetNodeLayout::class => SetNodeLayoutHandler::class,
+        GetWarehouseLayout::class => GetWarehouseLayoutHandler::class,
+        SuggestBinForPutAway::class => SuggestBinForPutAwayHandler::class,
         // Valorización fraccional y liquidación de bodega (OLA 5.2).
         RecordValuedReentry::class => RecordValuedReentryHandler::class,
         CreateWarehouseLiquidation::class => CreateWarehouseLiquidationHandler::class,
@@ -95,6 +125,8 @@ final class WarehouseServiceProvider extends ServiceProvider
         GetLocationInventory::class => GetLocationInventoryHandler::class,
         GetPickPlanForSku::class => GetPickPlanForSkuHandler::class,
         ResolveBarcode::class => ResolveBarcodeHandler::class,
+        ListCycleCounts::class => ListCycleCountsHandler::class,
+        ListPhysicalOnHandByNode::class => ListPhysicalOnHandByNodeHandler::class,
         ListWarehouseLiquidations::class => ListWarehouseLiquidationsHandler::class,
         GetWarehouseLiquidation::class => GetWarehouseLiquidationHandler::class,
     ];
@@ -103,8 +135,15 @@ final class WarehouseServiceProvider extends ServiceProvider
     {
         $this->app->bind(WarehouseLocationRepository::class, EloquentWarehouseLocationRepository::class);
         $this->app->bind(LocationStockRepository::class, EloquentLocationStockRepository::class);
+        $this->app->bind(CycleCountRepository::class, EloquentCycleCountRepository::class);
         $this->app->bind(ProductBarcodeRepository::class, EloquentProductBarcodeRepository::class);
         $this->app->bind(WarehouseQueryStore::class, EloquentWarehouseQueryStore::class);
+
+        // Gemelo 3D del almacén (OLA VI): layout espacial del nodo y perfil de SKU para el slotting (lee del
+        // catálogo, cruce de solo lectura). La SlottingPolicy es un servicio de dominio sin dependencias
+        // (el contenedor lo autoresuelve).
+        $this->app->bind(NodeLayoutRepository::class, EloquentNodeLayoutRepository::class);
+        $this->app->bind(SkuProfileProvider::class, CatalogSkuProfileProvider::class);
 
         // Valorización fraccional y liquidación de bodega (OLA 5.2): persistencia, lectura y catálogo
         // configurable de factores (leído de la configuración versionada de logistics/settings).

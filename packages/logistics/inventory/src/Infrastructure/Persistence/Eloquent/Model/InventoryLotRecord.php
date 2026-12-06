@@ -25,6 +25,7 @@ use Logistics\Inventory\Infrastructure\Persistence\Eloquent\Factory\InventoryLot
  * @property int         $unit_cost_cents
  * @property string      $currency
  * @property Carbon      $received_at
+ * @property Carbon|null $expires_at
  * @property string|null $goods_receipt_ref
  */
 final class InventoryLotRecord extends Model
@@ -48,6 +49,7 @@ final class InventoryLotRecord extends Model
         'reserved_quantity' => 'integer',
         'unit_cost_cents' => 'integer',
         'received_at' => 'datetime',
+        'expires_at' => 'datetime',
     ];
 
     /**

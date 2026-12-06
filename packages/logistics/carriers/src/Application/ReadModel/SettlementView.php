@@ -33,6 +33,8 @@ final readonly class SettlementView
         public ?string $carrierName = null,
         // Clase de vehículo tarifada (trailer, truck, third_party); null en liquidaciones históricas.
         public ?string $vehicleClass = null,
+        // COD acumulado que el transportista ya cobró (informativo, para netear). Cero si no hubo cobros.
+        public int $codCollectedCents = 0,
     ) {}
 
     public static function fromDomain(Settlement $settlement, ?string $carrierName = null): self
@@ -53,11 +55,12 @@ final readonly class SettlementView
             $settlement->documents(),
             $carrierName,
             $settlement->vehicleClass()?->value,
+            $settlement->codCollected()->cents,
         );
     }
 
     /**
-     * @return array{id: string, carrier_id: string, carrier_name: string|null, corridor_from: string, corridor_to: string, corridor_type: string, period: string, amount_cents: int, currency: string, reference: string, status: string, dispute_reason: string|null, payment_reference: string|null, documents: list<array{type: string, reference: string}>, vehicle_class: string|null}
+     * @return array{id: string, carrier_id: string, carrier_name: string|null, corridor_from: string, corridor_to: string, corridor_type: string, period: string, amount_cents: int, currency: string, reference: string, status: string, dispute_reason: string|null, payment_reference: string|null, documents: list<array{type: string, reference: string}>, vehicle_class: string|null, cod_collected_cents: int}
      */
     public function toArray(): array
     {
@@ -77,6 +80,7 @@ final readonly class SettlementView
             'payment_reference' => $this->paymentReference,
             'documents' => $this->documents,
             'vehicle_class' => $this->vehicleClass,
+            'cod_collected_cents' => $this->codCollectedCents,
         ];
     }
 }

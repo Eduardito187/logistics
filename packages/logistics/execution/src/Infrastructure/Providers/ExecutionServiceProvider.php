@@ -17,6 +17,8 @@ use Logistics\Execution\Application\Command\AttachDeliveryPhotos\AttachDeliveryP
 use Logistics\Execution\Application\Command\AttachDeliveryPhotos\AttachDeliveryPhotosHandler;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRoute;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRouteHandler;
+use Logistics\Execution\Application\Command\BuildCollectionRoute\BuildCollectionRoute;
+use Logistics\Execution\Application\Command\BuildCollectionRoute\BuildCollectionRouteHandler;
 use Logistics\Execution\Application\Command\CaptureDeliveryEvidence\CaptureDeliveryEvidence;
 use Logistics\Execution\Application\Command\CaptureDeliveryEvidence\CaptureDeliveryEvidenceHandler;
 use Logistics\Execution\Application\Command\CloseDriverRoute\CloseDriverRoute;
@@ -220,6 +222,7 @@ final class ExecutionServiceProvider extends ServiceProvider
         ReceiveUnitAtNode::class => ReceiveUnitAtNodeHandler::class,
         ReconcileNodeReception::class => ReconcileNodeReceptionHandler::class,
         AssembleDailyRoute::class => AssembleDailyRouteHandler::class,
+        BuildCollectionRoute::class => BuildCollectionRouteHandler::class,
         AttachShipmentToRoute::class => AttachShipmentToRouteHandler::class,
         ReportVehicleIncident::class => ReportVehicleIncidentHandler::class,
         ReportDeliveryIssue::class => ReportDeliveryIssueHandler::class,
@@ -528,13 +531,15 @@ final class ExecutionServiceProvider extends ServiceProvider
 
                 $bus = $app->make(QueryBus::class);
                 $result = $bus instanceof QueryBus ? $bus->ask($query) : null;
-                if (!is_object($result)) {
-                    return null;
-                }
 
-                // La vista pública de warehouse expone el SKU como propiedad `sku`; se lee sin acoplarse al
-                // tipo concreto (get_object_vars evita el acceso a una propiedad desconocida).
-                $sku = get_object_vars($result)['sku'] ?? null;
+                // `ResolveBarcode` de warehouse devuelve el SKU como string (o null si el código no está
+                // mapeado). Se tolera además, sin acoplarse al tipo concreto, una eventual vista/objeto que
+                // exponga el SKU en una propiedad `sku`, por compatibilidad hacia adelante.
+                $sku = match (true) {
+                    is_string($result) => $result,
+                    is_object($result) => (get_object_vars($result)['sku'] ?? null),
+                    default => null,
+                };
 
                 return is_string($sku) && trim($sku) !== '' ? $sku : null;
             };

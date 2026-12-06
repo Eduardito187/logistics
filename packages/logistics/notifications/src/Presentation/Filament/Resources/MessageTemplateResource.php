@@ -108,6 +108,7 @@ final class MessageTemplateResource extends Resource
             'TELEGRAM' => __('Telegram'),
             'EMAIL' => __('Email'),
             'SMS' => __('SMS'),
+            'WHATSAPP' => __('WhatsApp'),
         ];
     }
 

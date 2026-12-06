@@ -21,6 +21,7 @@ use Logistics\Shipments\Domain\ValueObject\OrderSource;
 use Logistics\Shipments\Domain\ValueObject\PhysicalUnitId;
 use Logistics\Shipments\Domain\ValueObject\ProductImageUrl;
 use Logistics\Shipments\Domain\ValueObject\ProductName;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentLineId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentStatus;
@@ -71,6 +72,10 @@ final class ShipmentMapper
             'customer_id' => $shipment->customerId(),
             'business_account_id' => $shipment->businessAccountId(),
             'transport_mode' => $shipment->transportMode()->value,
+            'cod_amount_cents' => $shipment->codAmountCents(),
+            'cod_currency' => $shipment->codCurrency(),
+            'service_level' => $shipment->serviceLevel()->value,
+            'sla_minutes' => $shipment->slaMinutes(),
             'delivery_date' => $deliverySlot?->date,
             'delivery_window_start' => $deliverySlot?->windowStart,
             'delivery_window_end' => $deliverySlot?->windowEnd,
@@ -210,6 +215,12 @@ final class ShipmentMapper
             // Modalidad de transporte: tolerante (filas previas a la migración caen al default own_fleet).
             TransportMode::tryFromLoose($record->transport_mode) ?? TransportMode::default(),
             is_string($record->business_account_id) ? $record->business_account_id : null,
+            // COD: tolerante. Monto en centavos (null = no contra-entrega); moneda null → el dominio usa 'BOB'.
+            $record->cod_amount_cents !== null ? (int) $record->cod_amount_cents : null,
+            is_string($record->cod_currency) ? $record->cod_currency : null,
+            // Nivel de servicio: tolerante (filas previas a la migración caen al default standard).
+            ServiceLevel::tryFromLoose($record->service_level) ?? ServiceLevel::default(),
+            $record->sla_minutes !== null ? (int) $record->sla_minutes : null,
         );
     }
 

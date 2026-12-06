@@ -53,6 +53,11 @@ final readonly class RouteStopView
         // pedir aparte GET /app/deliveries/{id}. Null mientras no haya POD.
         public ?string $podConfirmation = null,
         public ?string $podPhotoUrl = null,
+        // Tipo de parada (delivery por defecto) y nodos del recojo: aditivo, para que la app distinga una
+        // parada de recojo de una de entrega.
+        public string $stopType = 'delivery',
+        public ?string $pickupNodeId = null,
+        public ?string $consolidationNodeId = null,
     ) {}
 
     /**
@@ -104,6 +109,9 @@ final readonly class RouteStopView
             $stop->arrivalSource()?->value,
             $podConfirmation,
             $podPhotoUrl,
+            $stop->stopType()->value,
+            $stop->pickupNodeId(),
+            $stop->consolidationNodeId(),
         );
     }
 
@@ -147,6 +155,10 @@ final readonly class RouteStopView
             'destination_node_name' => ($this->destination['node_id'] ?? null) !== null ? ($this->destination['name'] ?? null) : null,
             'pod_confirmation' => $this->podConfirmation,
             'pod_photo_url' => $this->podPhotoUrl,
+            // Tipo de parada: 'delivery' (por defecto) o 'pickup' (recojo), con sus nodos de origen/consolidación.
+            'stop_type' => $this->stopType,
+            'pickup_node_id' => $this->pickupNodeId,
+            'consolidation_node_id' => $this->consolidationNodeId,
         ];
     }
 }

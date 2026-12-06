@@ -66,6 +66,14 @@ final readonly class ShipmentsOrderDeliverySlotGateway implements OrderDeliveryS
         return $view->deliveryDate;
     }
 
+    public function deliveryServiceLevel(string $orderId): ?string
+    {
+        /** @var ShipmentView|null $view */
+        $view = $this->queryBus->ask(new FindShipment($orderId));
+
+        return $view?->serviceLevel;
+    }
+
     public function assignSlot(string $orderId, string $date, string $windowStart, string $windowEnd): void
     {
         try {

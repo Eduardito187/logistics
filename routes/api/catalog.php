@@ -7,13 +7,16 @@ use Commerce\Catalog\Presentation\Http\Controller\GetProductAvailabilityControll
 use Commerce\Catalog\Presentation\Http\Controller\GetProductController;
 use Commerce\Catalog\Presentation\Http\Controller\ListCategoriesController;
 use Commerce\Catalog\Presentation\Http\Controller\ListProductsController;
+use Commerce\Catalog\Presentation\Http\Controller\SetProductBarcodesController;
 use Commerce\Catalog\Presentation\Http\Controller\SetProductPhysicalSpecController;
+use Commerce\Catalog\Presentation\Http\Controller\SetProductPriorityController;
+use Commerce\Catalog\Presentation\Http\Controller\SetProductSupplierController;
 use Illuminate\Support\Facades\Route;
 
 /*
  * Rutas del contexto Catalog (frente comercial). Las lecturas del catálogo viven en la puerta
  * `channels` (storefront / clientes): las consume la app y el storefront, no las integraciones de
- * servicio. Todo es lectura (CQRS query side). Contrato en openapi/v1.yaml.
+ * servicio. Son solo lectura (CQRS query side). Contrato en openapi/v1.yaml.
  *
  * Puerta `integrations` (Roadmap 02, Fase 2.0): Magento/POS envía las medidas físicas de los productos
  * por SKU (uno por uno o en lote). SAP NO es fuente de medidas.
@@ -40,6 +43,18 @@ return [
             Route::put('products/{sku}/physical-spec', SetProductPhysicalSpecController::class)
                 ->where('sku', '[^/]+')
                 ->name('products.physical-spec.put');
+            // PUT /api/v1/integrations/catalog/products/{sku}/barcodes — códigos de barras de un SKU (F4.1).
+            Route::put('products/{sku}/barcodes', SetProductBarcodesController::class)
+                ->where('sku', '[^/]+')
+                ->name('products.barcodes.put');
+            // PUT /api/v1/integrations/catalog/products/{sku}/supplier — referencia de proveedor (F4.2).
+            Route::put('products/{sku}/supplier', SetProductSupplierController::class)
+                ->where('sku', '[^/]+')
+                ->name('products.supplier.put');
+            // PUT /api/v1/integrations/catalog/products/{sku}/priority — prioridad operativa (F3 catálogo).
+            Route::put('products/{sku}/priority', SetProductPriorityController::class)
+                ->where('sku', '[^/]+')
+                ->name('products.priority.put');
         });
     },
 ];

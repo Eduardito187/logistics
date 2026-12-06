@@ -17,6 +17,7 @@ use Logistics\Planning\Domain\ValueObject\PlanId;
 use Logistics\Planning\Domain\ValueObject\PlannedStopId;
 use Logistics\Planning\Domain\ValueObject\PlanStatus;
 use Logistics\Planning\Domain\ValueObject\RouteGeometry;
+use Logistics\Planning\Domain\ValueObject\ServiceLevel;
 use Logistics\Planning\Domain\ValueObject\StopSequence;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 
@@ -82,6 +83,7 @@ final class DeliveryPlan extends AggregateRoot
      * resuelven la propuesta de ruta y el recálculo del plan de carga. La referencia del pedido, el
      * cliente y la dirección (foto legible del destino) son opcionales y las aporta quien conoce el
      * envío; viajan con la parada para que el plan y la ruta del chofer se muestren sin consultar envíos.
+     * El nivel de servicio (standard/express/same_day) marca la urgencia de la entrega; por defecto Standard.
      */
     public function assignShipment(
         PlannedStopId $stopId,
@@ -89,6 +91,7 @@ final class DeliveryPlan extends AggregateRoot
         ?string $orderReference = null,
         ?string $customerName = null,
         ?string $address = null,
+        ServiceLevel $serviceLevel = ServiceLevel::Standard,
     ): void {
         $this->guardNotPublished('asignar envíos');
 
@@ -107,6 +110,7 @@ final class DeliveryPlan extends AggregateRoot
             $orderReference,
             $customerName,
             $address,
+            $serviceLevel,
         );
     }
 

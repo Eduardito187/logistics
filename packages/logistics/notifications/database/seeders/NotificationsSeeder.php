@@ -64,12 +64,13 @@ final class NotificationsSeeder extends Seeder
             [MessageType::PaymentFailed, 'No pudimos procesar tu pago', 'No pudimos procesar el pago de tu pedido {{order}}. Por favor intenta nuevamente o usa otro medio de pago.'],
         ];
 
-        // Todos los canales: push FCM, Telegram, email y SMS.
+        // Todos los canales: push FCM, Telegram, email, SMS y WhatsApp (plantillas propias por canal).
         $channels = [
             Channel::Fcm,
             Channel::Telegram,
             Channel::Email,
             Channel::Sms,
+            Channel::Whatsapp,
         ];
 
         foreach ($templates as [$type, $subject, $body]) {
@@ -82,8 +83,8 @@ final class NotificationsSeeder extends Seeder
                     ],
                     [
                         'id' => Uuid::generate()->value,
-                        // El SMS va sin asunto; email y mensajería usan el asunto como título.
-                        'subject' => $channel === Channel::Sms ? '' : $subject,
+                        // El SMS y WhatsApp van sin asunto; email y mensajería usan el asunto como título.
+                        'subject' => $channel === Channel::Sms || $channel === Channel::Whatsapp ? '' : $subject,
                         'body' => $body,
                     ],
                 );

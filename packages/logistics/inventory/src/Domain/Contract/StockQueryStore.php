@@ -29,7 +29,7 @@ interface StockQueryStore
     /**
      * Listado paginado de lotes con filtros opcionales. Orden por id (UUID v7 = orden temporal).
      *
-     * @return list<array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost_cents: int, currency: string, received_at: string, goods_receipt_ref: ?string}>
+     * @return list<array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost_cents: int, currency: string, received_at: string, expires_at: ?string, goods_receipt_ref: ?string}>
      */
     public function lots(
         ?string $warehouseId = null,
@@ -59,4 +59,49 @@ interface StockQueryStore
         string $sku,
         ?string $ownerPartyId = null,
     ): int;
+
+    /**
+     * Lotes de un almacén/sku con disponible > 0, ORDENADOS para picking según la estrategia:
+     *   - 'fefo' (default): `expires_at ASC NULLS LAST, received_at ASC, id ASC` (vence primero = sale primero)
+     *   - 'fifo'          : `received_at ASC, id ASC` (entra primero = sale primero)
+     *
+     * Deja listo el orden de consumo para que el pick real (enforcement, ola II) tome el lote correcto.
+     * Devuelve el mismo shape que `lots()` (primitivos; los ReadModels los envuelven).
+     *
+     * @return list<array{id: string, warehouse_id: string, sku: string, fulfillment_mode: string, owner_party_id: ?string, seller_sku_ref: ?string, available_quantity: int, reserved_quantity: int, on_hand: int, unit_cost_cents: int, currency: string, received_at: string, expires_at: ?string, goods_receipt_ref: ?string}>
+     */
+    public function lotsForPicking(
+        string $warehouseId,
+        string $sku,
+        string $strategy = 'fefo',
+        ?string $ownerPartyId = null,
+        int $limit = 100,
+    ): array;
+
+    /**
+     * On-hand LÓGICO por SKU para un almacén, SUMANDO todos los dueños (propio + consignación). Base de la
+     * reconciliación físico↔lógico (OLA II): el coordinador cruza esto con el on-hand FÍSICO de warehouse
+     * (`ListPhysicalOnHandByNode`), donde `warehouse.node_id ≡ inventory.warehouse_id`.
+     *
+     * Por sku: `on_hand = SUM(available_quantity + reserved_quantity)`, `reserved = SUM(reserved_quantity)`,
+     * `available = SUM(available_quantity)`; agrupado por sku y ordenado por sku. Agrega en SQL (no carga
+     * lotes en memoria) para escalar a millones de lotes.
+     *
+     * @return list<array{sku: string, on_hand: int, reserved: int, available: int}>
+     */
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array;
+
+    /**
+     * Velocidad de salida por SKU en un rango: suma de cantidades de movimientos `picked` y número de
+     * movimientos, ordenado desc por salida. Base de la clasificación ABC (Pareto), que se calcula en la
+     * capa Application. Opcionalmente acotado a un almacén.
+     *
+     * @return list<array{sku: string, outflow_qty: int, movements: int}>
+     */
+    public function velocity(
+        ?string $warehouseId,
+        \DateTimeImmutable $from,
+        \DateTimeImmutable $to,
+        int $limit = 500,
+    ): array;
 }

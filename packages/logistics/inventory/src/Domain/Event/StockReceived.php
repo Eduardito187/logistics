@@ -25,6 +25,7 @@ final readonly class StockReceived extends BaseDomainEvent
         public int $unitCostCents,
         public string $currency,
         public ?string $goodsReceiptRef,
+        public ?string $expiresAt = null,
     ) {
         parent::__construct($aggregateId);
     }
@@ -46,6 +47,8 @@ final readonly class StockReceived extends BaseDomainEvent
             'unit_cost_cents' => $this->unitCostCents,
             'currency' => $this->currency,
             'goods_receipt_ref' => $this->goodsReceiptRef,
+            // Fecha de vencimiento del lote (FEFO), ISO-8601 o null si el SKU no vence (ola I).
+            'expires_at' => $this->expiresAt,
         ];
     }
 }

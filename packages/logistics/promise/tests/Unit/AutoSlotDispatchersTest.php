@@ -23,16 +23,21 @@ const ASD_SHIPMENT = '0192f0a0-0000-7000-8000-00000000asd1';
 const ASD_DATE = '2026-10-20';
 
 /**
- * Gateway en memoria: devuelve la fecha pendiente configurada por envío (null = sin fecha o ya con ventana).
+ * Gateway en memoria: devuelve la fecha pendiente configurada por envío (null = sin fecha o ya con ventana)
+ * y, opcional, el nivel de servicio del envío (para probar la propagación a ReserveDeliveryDate).
  *
  * @param array<string, string|null> $pending
+ * @param array<string, string|null> $serviceLevels
  */
-function asdGateway(array $pending): OrderDeliverySlotGateway
+function asdGateway(array $pending, array $serviceLevels = []): OrderDeliverySlotGateway
 {
-    return new class($pending) implements OrderDeliverySlotGateway
+    return new class($pending, $serviceLevels) implements OrderDeliverySlotGateway
     {
-        /** @param array<string, string|null> $pending */
-        public function __construct(private array $pending) {}
+        /**
+         * @param array<string, string|null> $pending
+         * @param array<string, string|null> $serviceLevels
+         */
+        public function __construct(private array $pending, private array $serviceLevels) {}
 
         public function currentSlot(string $orderId): ?array
         {
@@ -42,6 +47,11 @@ function asdGateway(array $pending): OrderDeliverySlotGateway
         public function pendingDeliveryDate(string $orderId): ?string
         {
             return $this->pending[$orderId] ?? null;
+        }
+
+        public function deliveryServiceLevel(string $orderId): ?string
+        {
+            return $this->serviceLevels[$orderId] ?? null;
         }
 
         public function assignSlot(string $orderId, string $date, string $windowStart, string $windowEnd): void {}
@@ -176,4 +186,28 @@ it('ignora eventos que no son shipments.shipment_received', function (): void {
     $dispatcher->dispatch(asdOutbox('shipments.shipment_rescheduled', ASD_SHIPMENT, 'shipment_id'));
 
     expect($bus->dispatched)->toBe([]);
+});
+
+it('propaga el nivel de servicio del envío al auto-slotear (express)', function (): void {
+    $bus = asdBus();
+    $dispatcher = new AutoSlotOnShipmentReceived(
+        asdGateway([ASD_SHIPMENT => ASD_DATE], [ASD_SHIPMENT => 'express']),
+        $bus,
+    );
+
+    $dispatcher->dispatch(asdOutbox('shipments.shipment_received', ASD_SHIPMENT, 'shipment_id'));
+
+    expect($bus->dispatched)->toHaveCount(1)
+        ->and($bus->dispatched[0])->toBeInstanceOf(ReserveDeliveryDate::class)
+        ->and($bus->dispatched[0]->serviceLevel)->toBe('express');
+});
+
+it('propaga nivel de servicio nulo (tolerante → standard aguas abajo) si el read no lo expone', function (): void {
+    $bus = asdBus();
+    $dispatcher = new AutoSlotOnShipmentReceived(asdGateway([ASD_SHIPMENT => ASD_DATE]), $bus);
+
+    $dispatcher->dispatch(asdOutbox('shipments.shipment_received', ASD_SHIPMENT, 'shipment_id'));
+
+    expect($bus->dispatched)->toHaveCount(1)
+        ->and($bus->dispatched[0]->serviceLevel)->toBeNull();
 });

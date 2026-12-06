@@ -10,6 +10,7 @@ use Logistics\Execution\Domain\Event\DeliveryFailureResolved;
 use Logistics\Execution\Domain\Event\DeliveryOpened;
 use Logistics\Execution\Domain\Event\DeliveryVehicleReassigned;
 use Logistics\Execution\Domain\Event\NodeReceptionRecorded;
+use Logistics\Execution\Domain\Event\PaymentCollected;
 use Logistics\Execution\Domain\Event\ShipmentDelivered;
 use Logistics\Execution\Domain\Event\ShipmentDeparted;
 use Logistics\Execution\Domain\Event\ShipmentDroppedAtStore;
@@ -22,6 +23,7 @@ use Logistics\Execution\Domain\Event\ShipmentUnloaded;
 use Logistics\Execution\Domain\Event\UnitLoaded;
 use Logistics\Execution\Domain\Event\UnitPrepared;
 use Logistics\Execution\Domain\Exception\ExecutionException;
+use Logistics\Execution\Domain\ValueObject\CollectedPayment;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
@@ -88,6 +90,16 @@ final class Delivery extends AggregateRoot
      * @var list<string>
      */
     private array $deliveredUnitIds = [];
+
+    /**
+     * Cobro en destino (COD) capturado con la última prueba de entrega; null si la entrega no cobró. Es la
+     * foto del último cobro: el hecho inmutable de cada cobro vive en los eventos `PaymentCollected` (COD
+     * parcial: cada lote de POD puede traer el suyo), que es lo que concilia tesorería.
+     */
+    private ?CollectedPayment $collectedPayment = null;
+
+    /** Cuándo se registró el cobro en destino; null si no hubo. */
+    private ?DateTimeImmutable $collectedAt = null;
 
     /** Cuándo dejó el chofer el pedido en la tienda (entrega en tienda); null si no aplica o aún no pasó. */
     private ?DateTimeImmutable $storeDroppedAt = null;
@@ -620,8 +632,9 @@ final class Delivery extends AggregateRoot
         DeviceContext $device,
         DateTimeImmutable $occurredAt,
         string $idempotencyKey,
+        ?CollectedPayment $payment = null,
     ): void {
-        $this->recordProofOfDeliveryForUnits([$unitId], $proof, $geo, $device, $occurredAt, $idempotencyKey);
+        $this->recordProofOfDeliveryForUnits([$unitId], $proof, $geo, $device, $occurredAt, $idempotencyKey, 0, $payment);
     }
 
     /**
@@ -636,6 +649,11 @@ final class Delivery extends AggregateRoot
      * una clave derivada (`{clave}:{bulto}`), así el índice único de la base sigue respaldando el reintento.
      * Idempotente por la clave del lote: reenviar el mismo lote no duplica nada ni reemite el evento.
      *
+     * COBRO EN DESTINO (COD): si viene `$payment`, además de la entrega el agregado graba un hecho
+     * `PaymentCollected` (el cliente pagó al recibir). COD parcial: cada lote de POD puede traer su propio
+     * cobro; cada uno emite su evento. Idempotente: un POD reintentado (misma clave o ya entregado) no
+     * vuelve a cobrar.
+     *
      * @param list<string> $unitIds              bultos entregados en ESTE lote (al menos uno; sin repetidos)
      * @param int          $totalUnitsInShipment total de bultos del envío (0 = desconocido, cierre legado)
      */
@@ -647,6 +665,7 @@ final class Delivery extends AggregateRoot
         DateTimeImmutable $occurredAt,
         string $idempotencyKey,
         int $totalUnitsInShipment = 0,
+        ?CollectedPayment $payment = null,
     ): void {
         if ($this->isDuplicate($idempotencyKey)) {
             return;
@@ -678,6 +697,56 @@ final class Delivery extends AggregateRoot
         $this->accumulateDelivered($units);
         $this->proofOfDelivery = $proof;
         $this->applyDeliveryOutcome($proof, $units, $occurredAt, $totalUnitsInShipment);
+
+        if ($payment !== null) {
+            $this->collectPayment($payment, $device, $occurredAt);
+        }
+    }
+
+    /**
+     * Registra el cobro en destino (COD) de este lote de POD: guarda la foto del cobro y graba el hecho
+     * inmutable `PaymentCollected`. `order_reference`/`carrier_id` van null (la entrega no los conoce; los
+     * resuelve el consumidor). El usuario y el dispositivo salen del escaneo del POD.
+     */
+    private function collectPayment(CollectedPayment $payment, DeviceContext $device, DateTimeImmutable $occurredAt): void
+    {
+        $this->collectedPayment = $payment;
+        $this->collectedAt = $occurredAt;
+
+        $this->recordEvent(new PaymentCollected(
+            $this->id->toString(),
+            $this->shipmentId,
+            null,
+            $payment->method->value,
+            $payment->amountCents,
+            $payment->currency,
+            $device->userId,
+            $device->deviceId,
+            $this->fulfillmentMode->value,
+            null,
+            $occurredAt,
+        ));
+    }
+
+    /** Cobro en destino (COD) de la última prueba de entrega; null si la entrega no cobró. */
+    public function collectedPayment(): ?CollectedPayment
+    {
+        return $this->collectedPayment;
+    }
+
+    /** Cuándo se registró el cobro en destino; null si no hubo. */
+    public function collectedAt(): ?DateTimeImmutable
+    {
+        return $this->collectedAt;
+    }
+
+    /**
+     * Repone el cobro en destino al reconstituir desde la persistencia (sin grabar eventos).
+     */
+    public function restoreCollectedPayment(?CollectedPayment $payment, ?DateTimeImmutable $collectedAt): void
+    {
+        $this->collectedPayment = $payment;
+        $this->collectedAt = $payment !== null ? $collectedAt : null;
     }
 
     /**

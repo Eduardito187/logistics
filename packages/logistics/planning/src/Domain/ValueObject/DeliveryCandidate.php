@@ -22,6 +22,10 @@ use Logistics\Planning\Domain\Exception\PlanningException;
  * del envío no trae medidas reales del producto y se completó con los valores por defecto por producto.
  * El motor no cambia de comportamiento por esto; sirve para avisar que la carga no es exacta.
  *
+ * `serviceLevel` es el nivel de servicio del envío (standard/express/same_day). El motor prioriza las
+ * entregas urgentes DENTRO del día: se empacan y se secuencian antes a igualdad de zona/ventana/distancia.
+ * Es opcional y por defecto Standard, así los envíos sin nivel declarado mantienen el comportamiento previo.
+ *
  * Las coordenadas y la carga las aporta quien conoce el envío; planificación no consulta otros
  * contextos desde el dominio. Es un dato puro, inmutable.
  */
@@ -47,6 +51,10 @@ final readonly class DeliveryCandidate
         public ShipmentRouteRequirement $requirement,
         public bool $loadEstimated,
         public ?string $customerId = null,
+        public ServiceLevel $serviceLevel = ServiceLevel::Standard,
+        public ?float $lengthCm = null,
+        public ?float $widthCm = null,
+        public ?float $heightCm = null,
     ) {}
 
     public static function of(
@@ -66,6 +74,10 @@ final readonly class DeliveryCandidate
         ?ShipmentRouteRequirement $requirement = null,
         bool $loadEstimated = false,
         ?string $customerId = null,
+        ServiceLevel $serviceLevel = ServiceLevel::Standard,
+        ?float $lengthCm = null,
+        ?float $widthCm = null,
+        ?float $heightCm = null,
     ): self {
         $trimmedId = trim($shipmentId);
         if ($trimmedId === '') {
@@ -82,6 +94,13 @@ final readonly class DeliveryCandidate
         }
         if ($volumeM3 < 0.0) {
             throw PlanningException::because("volumen inválido (no puede ser negativo): {$volumeM3}");
+        }
+        // Las dimensiones del bulto (L×A×H) son opcionales (refinamiento volumétrico, F11.5): si vienen,
+        // deben ser positivas; si falta alguna, el empaque degrada a la heurística kg/m3 (sin cambios).
+        foreach (['largo' => $lengthCm, 'ancho' => $widthCm, 'alto' => $heightCm] as $nombre => $valor) {
+            if ($valor !== null && $valor <= 0.0) {
+                throw PlanningException::because("dimensión del bulto inválida ({$nombre}): {$valor}");
+            }
         }
 
         // La zona por defecto se deriva del departamento para que, sin zona explícita, el agrupamiento
@@ -112,7 +131,28 @@ final readonly class DeliveryCandidate
             $requirement ?? ShipmentRouteRequirement::none(),
             $loadEstimated,
             $customerId,
+            $serviceLevel,
+            $lengthCm,
+            $widthCm,
+            $heightCm,
         );
+    }
+
+    /**
+     * ¿El bulto trae sus tres medidas L×A×H? Solo entonces aporta al empaque volumétrico; si no, el
+     * empaque usa la heurística kg/m3 (comportamiento de siempre).
+     */
+    public function hasDimensions(): bool
+    {
+        return $this->lengthCm !== null && $this->widthCm !== null && $this->heightCm !== null;
+    }
+
+    /**
+     * ¿El candidato es una entrega prioritaria (express/same_day)? Un candidato estándar devuelve false.
+     */
+    public function isPriority(): bool
+    {
+        return $this->serviceLevel->isPriority();
     }
 
     /**

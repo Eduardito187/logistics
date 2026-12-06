@@ -72,6 +72,35 @@ return [
         'timeout' => (int) env('SMS_GATEWAY_TIMEOUT', 5),
     ],
 
+    // Canal WhatsApp (OLA V / F8a): un canal más de la mensajería del cliente. No entra en la cascada por
+    // defecto (es opcional; se activa por regla en el admin). El proveedor es pluggable y se elige en
+    // runtime: Cloud API (Meta) si hay `phone_number_id`; self-host (WAHA / whatsapp-web.js / API Business
+    // on-premise) si solo hay `url`. Todo con defaults nulos/vacíos: sin credenciales, el canal no envía
+    // (lanza con mensaje claro; no rompe el boot ni un docker nuevo).
+    'whatsapp' => [
+        // --- Cloud API (Meta/WhatsApp Business) ---
+        // Base de la Graph API (sin barra final). Default: la Graph API pública.
+        'base_url' => env('WHATSAPP_BASE_URL', 'https://graph.facebook.com/v21.0'),
+
+        // Id del número emisor del Cloud API. Si está presente, se usa el Cloud API. Sin él (y sin `url`),
+        // el canal no envía.
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+
+        // Token de acceso: Bearer del Cloud API, o Bearer del gateway self-host si este lo exige.
+        'token' => env('WHATSAPP_TOKEN'),
+
+        // --- Self-host (WAHA / whatsapp-web.js / API Business on-premise) ---
+        // URL del endpoint de envío del gateway self-host (HTTP). Se usa solo si NO hay `phone_number_id`.
+        'url' => env('WHATSAPP_GATEWAY_URL'),
+
+        // Auth del gateway self-host: Basic (usuario/clave) o el Bearer `token` de arriba. Opcionales.
+        'username' => env('WHATSAPP_GATEWAY_USERNAME'),
+        'password' => env('WHATSAPP_GATEWAY_PASSWORD'),
+
+        // Timeout por request en segundos: nunca debe colgar un worker del relay.
+        'timeout' => (int) env('WHATSAPP_TIMEOUT', 5),
+    ],
+
     // Señal de tiempo real de la pantalla de notificaciones de la app (`notifications.updated` por el canal
     // privado de cada usuario). Solo emite si hay transporte de sockets (BROADCAST_CONNECTION distinto de
     // null/log); con los valores por defecto funciona en cualquier entorno.

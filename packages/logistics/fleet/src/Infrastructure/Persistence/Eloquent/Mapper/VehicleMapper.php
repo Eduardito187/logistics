@@ -32,7 +32,13 @@ final class VehicleMapper
         return Vehicle::reconstitute(
             VehicleId::fromString($model->id),
             PlateNumber::of($model->plate),
-            Capacity::of($model->capacity_kg, $model->capacity_m3),
+            Capacity::of(
+                $model->capacity_kg,
+                $model->capacity_m3,
+                is_numeric($model->cargo_length_cm) ? (float) $model->cargo_length_cm : null,
+                is_numeric($model->cargo_width_cm) ? (float) $model->cargo_width_cm : null,
+                is_numeric($model->cargo_height_cm) ? (float) $model->cargo_height_cm : null,
+            ),
             $model->home_base_node_id,
             VehicleStatus::fromLoose($model->status),
             array_values($documents),
@@ -70,7 +76,7 @@ final class VehicleMapper
     }
 
     /**
-     * @return array{id: string, plate: string, capacity_kg: int, capacity_m3: float, home_base_node_id: string, status: string, documents: list<array{type: string, expires_on: string}>, make: string|null, model: string|null, model_year: int|null, vin: string|null, engine_number: string|null, color: string|null, photo_front: string|null, photo_back: string|null, photo_left: string|null, photo_right: string|null, unfit_since: string|null, unfit_reason: string|null, unfit_inspection_id: string|null, unfit_items: list<string>|null}
+     * @return array{id: string, plate: string, capacity_kg: int, capacity_m3: float, cargo_length_cm: float|null, cargo_width_cm: float|null, cargo_height_cm: float|null, home_base_node_id: string, status: string, documents: list<array{type: string, expires_on: string}>, make: string|null, model: string|null, model_year: int|null, vin: string|null, engine_number: string|null, color: string|null, photo_front: string|null, photo_back: string|null, photo_left: string|null, photo_right: string|null, unfit_since: string|null, unfit_reason: string|null, unfit_inspection_id: string|null, unfit_items: list<string>|null}
      */
     public function toRow(Vehicle $vehicle): array
     {
@@ -81,6 +87,9 @@ final class VehicleMapper
             'plate' => $vehicle->plate()->value,
             'capacity_kg' => $vehicle->capacity()->kilograms,
             'capacity_m3' => $vehicle->capacity()->cubicMeters,
+            'cargo_length_cm' => $vehicle->capacity()->cargoLengthCm,
+            'cargo_width_cm' => $vehicle->capacity()->cargoWidthCm,
+            'cargo_height_cm' => $vehicle->capacity()->cargoHeightCm,
             'home_base_node_id' => $vehicle->homeBaseNodeId(),
             'status' => $vehicle->status()->value,
             'documents' => array_values(array_map(static fn (DocumentExpiry $document) => $document->toArray(), $vehicle->documents())),

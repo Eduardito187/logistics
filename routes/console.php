@@ -76,6 +76,13 @@ Schedule::command('logistics:fleet:document-alerts')
     ->withoutOverlapping()
     ->runInBackground();
 
+// OLA III (customs, F2): barre a diario las entradas en depósito transitorio y, si algún plazo del régimen
+// cae dentro de la ventana (default 15 días) o ya venció, emite el resumen al outbox para avisar al supervisor.
+Schedule::command('logistics:customs:deadline-alerts')
+    ->dailyAt('07:05')
+    ->withoutOverlapping()
+    ->runInBackground();
+
 // Expiración de órdenes comerciales impagas (ADR 020): cancela las órdenes Pending cuya ventana por
 // método de pago venció (qr_bcb 6h / card 12h / bank_transfer y cash 24h / default; configurable por
 // env en config/commerce.php), liberando así el cupo reservado. source='cron', reason='unpaid_timeout'.
@@ -145,6 +152,24 @@ Schedule::command('logistics:db:maintain --analyze-only')
 // excepciones) y lo envía por correo a administradores y supervisores. A las 07:30, tras las alertas.
 Schedule::command('ops:digest')
     ->dailyAt('07:30')
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Foto histórica diaria de los KPIs del catálogo (OLA V / F9): una fila por KPI y día en
+// `cockpit_metric_snapshots` (claves `kpi.<code>`), para la serie histórica y el delta meta↔ayer del
+// tablero. A las 23:58, tras consolidar los conteos del día. Idempotente por KPI+fecha; degrada si falta la tabla.
+Schedule::command('kpi:snapshot')
+    ->dailyAt('23:58')
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Envío PROGRAMABLE de reportes por correo (OLA V / F9): compone los reportes configurados en `settings`
+// (clave `reports.schedule`) con sus filtros y los manda por correo. A las 07:40, tras el digest de las 07:30.
+// Apagado salvo que la config traiga `enabled: true`; tolerante si no hay config.
+Schedule::command('reports:send-scheduled')
+    ->dailyAt('07:40')
+    ->onOneServer()
     ->withoutOverlapping()
     ->runInBackground();
 

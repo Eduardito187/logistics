@@ -8,8 +8,11 @@ use DateTimeImmutable;
 use Logistics\Promise\Domain\Contract\MunicipalityDispatchGate;
 use Logistics\Promise\Domain\Contract\MunicipalitySlotReserver;
 use Logistics\Promise\Domain\Contract\OrderDeliverySlotGateway;
+use Logistics\Promise\Domain\Contract\ZoneDispatchCalendar;
+use Logistics\Promise\Domain\Contract\ZoneSlotReserver;
 use Logistics\Promise\Domain\Exception\PromiseException;
 use Logistics\Promise\Domain\Service\CustomerLocationResolver;
+use Logistics\Promise\Domain\Service\CustomerZoneResolver;
 use Logistics\Promise\Domain\ValueObject\DeliverySlot;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
@@ -36,8 +39,11 @@ final readonly class ReserveMunicipalitySlotHandler implements CommandHandler
 {
     public function __construct(
         private CustomerLocationResolver $location,
+        private CustomerZoneResolver $zoneLocation,
         private MunicipalityDispatchGate $dispatchGate,
+        private ZoneDispatchCalendar $zoneCalendar,
         private MunicipalitySlotReserver $slotReserver,
+        private ZoneSlotReserver $zoneSlotReserver,
         private OrderDeliverySlotGateway $orders,
     ) {}
 
@@ -65,22 +71,36 @@ final readonly class ReserveMunicipalitySlotHandler implements CommandHandler
             return;
         }
 
-        // Día no despachable → "día no disponible" (422), distinto de cupo agotado. Se valida antes de
-        // tocar cupo para que un false posterior de reserve() signifique, sin ambigüedad, agotamiento.
-        if (!$this->dispatchGate->isDispatchable($municipalityId, $requestedSlot->date)) {
-            throw PromiseException::dayUnavailable("el día {$command->date} no está disponible para despacho en el municipio (bloqueado o fuera del horizonte de cupos)");
+        // Eje de la reserva (zona-si-hay-cupo-si-no-municipio, fail-safe): si el envío cae en una ZONA que
+        // tiene cupos de zona para ese día, la franja se descuenta del cupo de zona; si no, del municipio
+        // (comportamiento histórico, intacto). Zona y municipio son ejes alternativos: nunca ambos.
+        $zoneId = $this->zoneLocation->resolve($command->latitude, $command->longitude, $command->shipmentId);
+        if ($zoneId !== null && $this->zoneCalendar->availableSlots($zoneId, $requestedSlot->date) === []) {
+            $zoneId = null;
         }
 
-        // Reprogramación: devuelve el cupo de la franja anterior antes de tomar la nueva. Como todo corre
-        // en una sola transacción, si la toma del nuevo cupo falla, esta devolución se revierte.
+        if ($zoneId === null) {
+            // Día no despachable → "día no disponible" (422), distinto de cupo agotado. Se valida antes de
+            // tocar cupo para que un false posterior de reserve() signifique, sin ambigüedad, agotamiento.
+            // (En el eje zona el calendario ya excluyó el día no despachable: no habría cupo de zona.)
+            if (!$this->dispatchGate->isDispatchable($municipalityId, $requestedSlot->date)) {
+                throw PromiseException::dayUnavailable("el día {$command->date} no está disponible para despacho en el municipio (bloqueado o fuera del horizonte de cupos)");
+            }
+        }
+
+        // Reprogramación: devuelve el cupo de la franja anterior antes de tomar la nueva, en el MISMO eje.
+        // Como todo corre en una sola transacción, si la toma del nuevo cupo falla, esta devolución se revierte.
         if ($current !== null) {
-            $this->slotReserver->release(
-                $municipalityId,
-                $this->slotFrom($current['date'], $current['window_start'], $current['window_end']),
-            );
+            $previousSlot = $this->slotFrom($current['date'], $current['window_start'], $current['window_end']);
+            $zoneId !== null
+                ? $this->zoneSlotReserver->release($zoneId, $previousSlot)
+                : $this->slotReserver->release($municipalityId, $previousSlot);
         }
 
-        if (!$this->slotReserver->reserve($municipalityId, $requestedSlot)) {
+        $reserved = $zoneId !== null
+            ? $this->zoneSlotReserver->reserve($zoneId, $requestedSlot)
+            : $this->slotReserver->reserve($municipalityId, $requestedSlot);
+        if (!$reserved) {
             throw PromiseException::slotTaken('la franja ya no tiene cupo disponible: elegí otra franja o fecha');
         }
 

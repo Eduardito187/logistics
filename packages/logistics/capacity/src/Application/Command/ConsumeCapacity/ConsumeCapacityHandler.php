@@ -96,7 +96,11 @@ final readonly class ConsumeCapacityHandler implements CommandHandler
             throw CapacityException::because("la franja {$slot->toString()} del {$date->toString()} está bloqueada para despacho; no se puede consumir capacidad");
         }
 
-        $horizon = $this->horizons->findFor($municipalityId);
+        // El horizonte evaluado es el de la ZONA cuando el cupo es de zona (eje alternativo); si no, el del
+        // municipio (o global con municipio null).
+        $horizon = $scope->isZone()
+            ? $this->horizons->findForZone((string) $scope->zoneId)
+            : $this->horizons->findFor($municipalityId);
         if ($horizon !== null && !$horizon->covers($date)) {
             throw CapacityException::because("la fecha {$date->toString()} está fuera del horizonte de cupos activo (hasta {$horizon->activeUntil()->toString()})");
         }

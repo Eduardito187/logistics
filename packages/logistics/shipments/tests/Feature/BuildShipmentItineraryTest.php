@@ -52,6 +52,8 @@ function fakeRouter(array $legs): ItineraryRouter
     {
         public ?string $calledWithMode = null;
 
+        public ?string $calledWithDeliveryMode = null;
+
         /** @param list<array<string, mixed>> $legs */
         public function __construct(private readonly array $legs) {}
 
@@ -63,8 +65,10 @@ function fakeRouter(array $legs): ItineraryRouter
             string $haulageMode,
             ?string $carrierId,
             ?string $carrierHubNodeId,
+            string $deliveryMode = '',
         ): array {
             $this->calledWithMode = $haulageMode;
+            $this->calledWithDeliveryMode = $deliveryMode;
 
             return $this->legs;
         }
@@ -93,6 +97,42 @@ it('persists a single own-fleet leg for a same-department shipment', function ()
         ->and($legs[0]->fromNodeId())->toBe($origin)
         ->and($legs[0]->toNodeId())->toBe($destination)
         ->and($router->calledWithMode)->toBe('own_fleet');
+});
+
+it('forwards the derived delivery mode to the router (home delivery triggers the final store -> client leg)', function (): void {
+    $shipmentId = ShipmentId::generate();
+    $origin = ShipmentId::generate()->toString();
+    $destination = ShipmentId::generate()->toString();
+
+    // Modalidad DERIVADA = domicilio: el handler debe propagarla explícita al router (no inferirla de la geo).
+    $facts = new ShipmentRoutingFacts($shipmentId->toString(), $origin, $destination, 'santa_cruz', 'santa_cruz', -17.78, -63.18, 'home_delivery');
+
+    $router = fakeRouter([
+        ['seq' => 1, 'from_node_id' => $origin, 'to_node_id' => $destination, 'from_department' => 'santa_cruz', 'to_department' => 'santa_cruz', 'haulage_mode' => 'own_fleet', 'carrier_id' => null],
+    ]);
+
+    $handler = new BuildShipmentItineraryHandler(fakeFactsReader($facts), new OutsourcingDecision([]), $router, $this->legs);
+    $handler->handle(new BuildShipmentItinerary($shipmentId->toString()));
+
+    expect($router->calledWithDeliveryMode)->toBe('home_delivery');
+});
+
+it('forwards store_pickup as the delivery mode even when the shipment carries customer geo', function (): void {
+    $shipmentId = ShipmentId::generate();
+    $origin = ShipmentId::generate()->toString();
+    $destination = ShipmentId::generate()->toString();
+
+    // RECOJO con geo del cliente: el handler propaga 'store_pickup', NO 'home_delivery' (bug de la OLA VII).
+    $facts = new ShipmentRoutingFacts($shipmentId->toString(), $origin, $destination, 'santa_cruz', 'santa_cruz', -17.78, -63.18, 'store_pickup');
+
+    $router = fakeRouter([
+        ['seq' => 1, 'from_node_id' => $origin, 'to_node_id' => $destination, 'from_department' => 'santa_cruz', 'to_department' => 'santa_cruz', 'haulage_mode' => 'own_fleet', 'carrier_id' => null],
+    ]);
+
+    $handler = new BuildShipmentItineraryHandler(fakeFactsReader($facts), new OutsourcingDecision([]), $router, $this->legs);
+    $handler->handle(new BuildShipmentItinerary($shipmentId->toString()));
+
+    expect($router->calledWithDeliveryMode)->toBe('store_pickup');
 });
 
 it('persists two legs for an interdepartmental own-fleet shipment (origin -> hub -> destination)', function (): void {

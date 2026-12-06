@@ -7,6 +7,7 @@ namespace Logistics\Planning\Domain\Model;
 use Logistics\Planning\Domain\ValueObject\Eta;
 use Logistics\Planning\Domain\ValueObject\LoadLane;
 use Logistics\Planning\Domain\ValueObject\PlannedStopId;
+use Logistics\Planning\Domain\ValueObject\ServiceLevel;
 use Logistics\Planning\Domain\ValueObject\StopSequence;
 
 /**
@@ -34,11 +35,13 @@ final class PlannedStop
         private readonly ?string $orderReference,
         private readonly ?string $customerName,
         private readonly ?string $address,
+        private readonly ServiceLevel $serviceLevel,
     ) {}
 
     /**
      * Crea una parada recién asignada: con posición y la foto legible del destino, todavía sin ETA ni
-     * carril. La referencia del pedido, el cliente y la dirección las aporta quien conoce el envío.
+     * carril. La referencia del pedido, el cliente y la dirección las aporta quien conoce el envío. El
+     * nivel de servicio (standard/express/same_day) marca la urgencia de la entrega; por defecto Standard.
      */
     public static function assign(
         PlannedStopId $id,
@@ -47,6 +50,7 @@ final class PlannedStop
         ?string $orderReference = null,
         ?string $customerName = null,
         ?string $address = null,
+        ServiceLevel $serviceLevel = ServiceLevel::Standard,
     ): self {
         return new self(
             $id,
@@ -57,6 +61,7 @@ final class PlannedStop
             self::clean($orderReference),
             self::clean($customerName),
             self::clean($address),
+            $serviceLevel,
         );
     }
 
@@ -72,8 +77,9 @@ final class PlannedStop
         ?string $orderReference = null,
         ?string $customerName = null,
         ?string $address = null,
+        ServiceLevel $serviceLevel = ServiceLevel::Standard,
     ): self {
-        return new self($id, $shipmentId, $sequence, $eta, $lane, $orderReference, $customerName, $address);
+        return new self($id, $shipmentId, $sequence, $eta, $lane, $orderReference, $customerName, $address, $serviceLevel);
     }
 
     /**
@@ -147,6 +153,14 @@ final class PlannedStop
     public function address(): ?string
     {
         return $this->address;
+    }
+
+    /**
+     * Nivel de servicio de la entrega (standard/express/same_day). Marca la urgencia; por defecto Standard.
+     */
+    public function serviceLevel(): ServiceLevel
+    {
+        return $this->serviceLevel;
     }
 
     /**

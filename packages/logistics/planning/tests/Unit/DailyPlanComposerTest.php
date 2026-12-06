@@ -6,6 +6,7 @@ use Logistics\Planning\Domain\Service\DailyPlanComposer;
 use Logistics\Planning\Domain\ValueObject\AutoPlanParameters;
 use Logistics\Planning\Domain\ValueObject\DeliveryCandidate;
 use Logistics\Planning\Domain\ValueObject\PlanStrategy;
+use Logistics\Planning\Domain\ValueObject\ServiceLevel;
 use Logistics\Planning\Domain\ValueObject\TruckLoad;
 use Logistics\Planning\Domain\ValueObject\VehicleCapacitySpec;
 
@@ -177,4 +178,36 @@ it('is idempotent: re-composing the same input yields the same plan', function (
     expect(truckShipmentMap($second->trucks))->toBe(truckShipmentMap($first->trucks))
         ->and($second->unassignedCount())->toBe($first->unassignedCount())
         ->and($second->trucksPlanned())->toBe($first->trucksPlanned());
+});
+
+it('packs priority deliveries (express/same_day) before standard ones in the same zone', function (): void {
+    $composer = new DailyPlanComposer;
+    $trucks = [vehicle('veh-1', kg: 1000.0, m3: 1000.0)];
+    // Misma zona y departamento. Por volumen puro, la estándar (0.5 m3) iría ANTES que la express (0.1 m3);
+    // la prioridad del nivel de servicio la pone al frente.
+    $standard = DeliveryCandidate::of('shp-std', -16.5, -68.15, 10.0, 0.5, 'LP', 'z1');
+    $express = DeliveryCandidate::of('shp-exp', -16.5, -68.15, 10.0, 0.1, 'LP', 'z1', serviceLevel: ServiceLevel::Express);
+
+    $composition = $composer->compose([$standard, $express], $trucks, planParams());
+
+    expect($composition->trucksPlanned())->toBe(1)
+        ->and(array_map(
+            static fn (DeliveryCandidate $c): string => $c->shipmentId,
+            $composition->trucks[0]->candidates,
+        ))->toBe(['shp-exp', 'shp-std']);
+});
+
+it('keeps the historic packing order when no service level is declared', function (): void {
+    $composer = new DailyPlanComposer;
+    $trucks = [vehicle('veh-1', kg: 1000.0, m3: 1000.0)];
+    // Dos estándar (serviceLevel por defecto): el first-fit-decreasing manda el volumen mayor primero.
+    $small = candidate('shp-small', 'LP', 10.0, m3: 0.1, zone: 'z1');
+    $big = candidate('shp-big', 'LP', 10.0, m3: 0.5, zone: 'z1');
+
+    $composition = $composer->compose([$small, $big], $trucks, planParams());
+
+    expect(array_map(
+        static fn (DeliveryCandidate $c): string => $c->shipmentId,
+        $composition->trucks[0]->candidates,
+    ))->toBe(['shp-big', 'shp-small']);
 });

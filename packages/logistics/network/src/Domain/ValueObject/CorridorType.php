@@ -7,7 +7,7 @@ namespace Logistics\Network\Domain\ValueObject;
 use Logistics\Shared\Domain\Enum\CaseInsensitiveEnum;
 
 /**
- * Los seis corredores posibles entre nodos (y hacia el cliente).
+ * Los corredores posibles entre nodos (y hacia el cliente).
  *
  * Un envío es una secuencia de tramos; cada tramo pertenece a uno de estos corredores. network solo
  * los nombra y los valida: NO decide por cuál corredor va un pedido (eso es planning).
@@ -35,31 +35,38 @@ enum CorridorType: string
     case StorePickup = 'store_pickup';
 
     /**
+     * Tienda → cliente: la sucursal entrega al cliente a domicilio (última milla desde la tienda). Es un
+     * corredor TERMINAL (acaba en el cliente, no en un nodo), distinto de StorePickup: aquí la tienda
+     * SALE a entregar, no es el cliente quien retira (punto de control 2/3 del diagrama, OLA VII).
+     */
+    case StoreToClient = 'store_to_client';
+
+    /**
      * Tipo de nodo en el que arranca el corredor. Todos nacen en un nodo real.
      */
     public function originNodeType(): NodeType
     {
         return match ($this) {
             self::CdToCustomer, self::CdToCd, self::CdToStore => NodeType::DistributionCenter,
-            self::StoreToStore, self::StoreToCd, self::StorePickup => NodeType::Store,
+            self::StoreToStore, self::StoreToCd, self::StorePickup, self::StoreToClient => NodeType::Store,
         };
     }
 
     /**
-     * Si el corredor termina en otro nodo de la red. CdToCustomer y StorePickup terminan en el
-     * cliente, no en un nodo, así que devuelven false.
+     * Si el corredor termina en otro nodo de la red. CdToCustomer, StorePickup y StoreToClient terminan
+     * en el cliente, no en un nodo, así que devuelven false.
      */
     public function deliversToNode(): bool
     {
         return match ($this) {
-            self::CdToCustomer, self::StorePickup => false,
+            self::CdToCustomer, self::StorePickup, self::StoreToClient => false,
             self::CdToCd, self::CdToStore, self::StoreToStore, self::StoreToCd => true,
         };
     }
 
     /**
      * Tipo de nodo en el que TERMINA el corredor cuando une dos nodos de la red, o null cuando es un
-     * corredor terminal (acaba en el cliente: CdToCustomer y StorePickup). Es el espejo de
+     * corredor terminal (acaba en el cliente: CdToCustomer, StorePickup y StoreToClient). Es el espejo de
      * originNodeType() y la base de la validación de extremos de un tramo.
      */
     public function destinationNodeType(): ?NodeType
@@ -67,13 +74,13 @@ enum CorridorType: string
         return match ($this) {
             self::CdToCd, self::StoreToCd => NodeType::DistributionCenter,
             self::CdToStore, self::StoreToStore => NodeType::Store,
-            self::CdToCustomer, self::StorePickup => null,
+            self::CdToCustomer, self::StorePickup, self::StoreToClient => null,
         };
     }
 
     /**
      * Un corredor que une dos nodos de la red (puede ser un tramo/Leg). Los corredores terminales
-     * (CdToCustomer, StorePickup) acaban en el cliente, no en un nodo, así que NO son tramos.
+     * (CdToCustomer, StorePickup, StoreToClient) acaban en el cliente, no en un nodo, así que NO son tramos.
      */
     public function connectsNodes(): bool
     {
@@ -113,6 +120,7 @@ enum CorridorType: string
             self::StoreToStore => 'Store to store',
             self::StoreToCd => 'Store to DC',
             self::StorePickup => 'Store pickup',
+            self::StoreToClient => 'Store to client',
         };
     }
 }

@@ -21,6 +21,11 @@ use Logistics\Planning\Domain\ValueObject\TimeWindow;
  *     el cliente siempre que exista un orden que lo permita.
  *  3. Mejora local 2-opt con el mismo criterio (retraso primero, duración después).
  *
+ * Prioridad por nivel de servicio (express/same_day): se pasa opcionalmente una prioridad por parada y entra
+ * como ÚLTIMO desempate del puntaje. A igualdad de retraso y de duración, el orden que pone las paradas
+ * urgentes antes gana. Las ventanas horarias y la distancia siguen mandando: la prioridad nunca las pisa.
+ * Sin prioridades (todas 0), el resultado es idéntico al histórico. Ver score() para la semántica exacta.
+ *
  * El reloj incluye la ESPERA (llegar antes de que abra la ventana corre la llegada a la apertura) y el
  * TIEMPO DE SERVICIO de cada parada (lo que tarda la entrega antes de seguir viaje).
  */
@@ -41,9 +46,12 @@ final readonly class TripSequenceSuggester
      * @param  list<int>              $stops          índices de parada (1..n de la matriz)
      * @param  array<int, TimeWindow> $windows        ventana por índice de parada (segundos desde la salida)
      * @param  float                  $serviceSeconds tiempo de servicio por parada
+     * @param  array<int, int>        $priorities     prioridad por índice de parada (0 = sin prioridad); los
+     *                                                índices ausentes valen 0. Con todo en 0 el resultado es
+     *                                                idéntico al de antes (ver score()).
      * @return list<int>              las mismas paradas, en el orden sugerido
      */
-    public function suggest(DistanceMatrix $matrix, array $stops, array $windows = [], float $serviceSeconds = 0.0): array
+    public function suggest(DistanceMatrix $matrix, array $stops, array $windows = [], float $serviceSeconds = 0.0, array $priorities = []): array
     {
         $free = [];
         $windowed = [];
@@ -64,14 +72,14 @@ final readonly class TripSequenceSuggester
         });
 
         foreach ($windowed as $stop) {
-            $order = $this->insertAtBestPosition($matrix, $order, $stop, $windows, $serviceSeconds);
+            $order = $this->insertAtBestPosition($matrix, $order, $stop, $windows, $serviceSeconds, $priorities);
         }
 
         if (count($order) < 3 || count($order) > self::MAX_STOPS_FOR_IMPROVEMENT) {
             return $order;
         }
 
-        return $this->improve($matrix, $order, $windows, $serviceSeconds);
+        return $this->improve($matrix, $order, $windows, $serviceSeconds, $priorities);
     }
 
     /**
@@ -156,16 +164,17 @@ final readonly class TripSequenceSuggester
      *
      * @param  list<int>              $order
      * @param  array<int, TimeWindow> $windows
+     * @param  array<int, int>        $priorities
      * @return list<int>
      */
-    private function insertAtBestPosition(DistanceMatrix $matrix, array $order, int $stop, array $windows, float $serviceSeconds): array
+    private function insertAtBestPosition(DistanceMatrix $matrix, array $order, int $stop, array $windows, float $serviceSeconds, array $priorities = []): array
     {
         $best = null;
         $bestScore = null;
 
         for ($position = 0; $position <= count($order); $position++) {
             $candidate = array_merge(array_slice($order, 0, $position), [$stop], array_slice($order, $position));
-            $score = $this->score($matrix, $candidate, $windows, $serviceSeconds);
+            $score = $this->score($matrix, $candidate, $windows, $serviceSeconds, $priorities);
 
             if ($bestScore === null || $this->better($score, $bestScore)) {
                 $best = $candidate;
@@ -181,14 +190,15 @@ final readonly class TripSequenceSuggester
      *
      * @param  list<int>              $order
      * @param  array<int, TimeWindow> $windows
+     * @param  array<int, int>        $priorities
      * @return list<int>
      */
-    private function improve(DistanceMatrix $matrix, array $order, array $windows, float $serviceSeconds): array
+    private function improve(DistanceMatrix $matrix, array $order, array $windows, float $serviceSeconds, array $priorities = []): array
     {
         $count = count($order);
 
         for ($pass = 0; $pass < self::MAX_PASSES; $pass++) {
-            $bestScore = $this->score($matrix, $order, $windows, $serviceSeconds);
+            $bestScore = $this->score($matrix, $order, $windows, $serviceSeconds, $priorities);
             $bestOrder = null;
 
             for ($i = 0; $i < $count - 1; $i++) {
@@ -198,7 +208,7 @@ final readonly class TripSequenceSuggester
                         array_reverse(array_slice($order, $i, $j - $i + 1)),
                         array_slice($order, $j + 1),
                     );
-                    $score = $this->score($matrix, $candidate, $windows, $serviceSeconds);
+                    $score = $this->score($matrix, $candidate, $windows, $serviceSeconds, $priorities);
                     if ($this->better($score, $bestScore)) {
                         $bestScore = $score;
                         $bestOrder = $candidate;
@@ -216,24 +226,47 @@ final readonly class TripSequenceSuggester
     }
 
     /**
-     * Puntaje de un orden: [retraso total, duración total], ambos en segundos.
+     * Puntaje de un orden: [retraso total, duración total, costo de prioridad], en ese orden de importancia.
      *
-     * @param  list<int>                 $order
-     * @param  array<int, TimeWindow>    $windows
-     * @return array{0: float, 1: float}
+     * Semántica de la prioridad por nivel de servicio (express/same_day):
+     *  - El retraso (ventanas horarias) y la duración (distancia) SIGUEN MANDANDO: son el 1.er y 2.º criterio.
+     *    Las ventanas que el cliente eligió no se sacrifican para adelantar un express.
+     *  - El `priorityCost` es el ÚLTIMO criterio, un desempate: a IGUALDAD de retraso y duración, prefiere el
+     *    orden que coloca las paradas de mayor prioridad ANTES. Se define como la suma de (posición · prioridad)
+     *    —posición 0-based—, que es menor cuando las urgentes van primero.
+     *
+     * No se usa un término de prioridad por delante (p. ej. −prioridad) porque la SUMA de prioridades es la
+     * misma en cualquier permutación del mismo conjunto de paradas (no desempataría nada) y, además, pasaría
+     * por encima de las ventanas horarias. El costo ponderado por posición sí depende del orden y respeta
+     * ventana y distancia. Con todas las prioridades en 0, `priorityCost` es 0 y el puntaje equivale al previo.
+     *
+     * @param  list<int>                           $order
+     * @param  array<int, TimeWindow>              $windows
+     * @param  array<int, int>                     $priorities
+     * @return array{0: float, 1: float, 2: float}
      */
-    private function score(DistanceMatrix $matrix, array $order, array $windows, float $serviceSeconds): array
+    private function score(DistanceMatrix $matrix, array $order, array $windows, float $serviceSeconds, array $priorities = []): array
     {
         $timeline = $this->timeline($matrix, $order, $windows, $serviceSeconds);
 
-        return [$timeline['lateness_seconds'], $timeline['duration_seconds']];
+        $priorityCost = 0.0;
+        foreach ($order as $position => $stop) {
+            $priority = $priorities[$stop] ?? 0;
+            if ($priority !== 0) {
+                $priorityCost += (float) ($position * $priority);
+            }
+        }
+
+        return [$timeline['lateness_seconds'], $timeline['duration_seconds'], $priorityCost];
     }
 
     /**
-     * ¿El puntaje $a es estrictamente mejor que $b? Primero el retraso, después la duración.
+     * ¿El puntaje $a es estrictamente mejor que $b? Por orden de importancia: primero el retraso, después la
+     * duración y, a igualdad de ambos, el menor costo de prioridad (urgentes antes). El menor costo solo
+     * desempata: nunca empeora retraso ni duración.
      *
-     * @param array{0: float, 1: float} $a
-     * @param array{0: float, 1: float} $b
+     * @param array{0: float, 1: float, 2: float} $a
+     * @param array{0: float, 1: float, 2: float} $b
      */
     private function better(array $a, array $b): bool
     {
@@ -243,7 +276,13 @@ final readonly class TripSequenceSuggester
         if ($a[0] > $b[0] + self::EPSILON) {
             return false;
         }
+        if ($a[1] < $b[1] - self::EPSILON) {
+            return true;
+        }
+        if ($a[1] > $b[1] + self::EPSILON) {
+            return false;
+        }
 
-        return $a[1] < $b[1] - self::EPSILON;
+        return $a[2] < $b[2] - self::EPSILON;
     }
 }

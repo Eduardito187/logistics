@@ -82,6 +82,12 @@ final class ProofOfDeliveryRequest extends ScanRequest
             'photo' => ['sometimes', 'nullable', File::image()->max(10 * 1024)],
             'evidence_ids' => ['sometimes', 'array', 'max:20'],
             'evidence_ids.*' => ['required', 'uuid'],
+            // Cobro en destino (COD): opcional. Si viene el objeto `payment`, método y monto son obligatorios;
+            // la moneda cae a BOB si no se manda. El monto es entero en centavos y debe ser positivo.
+            'payment' => ['sometimes', 'nullable', 'array'],
+            'payment.method' => ['required_with:payment', 'string', 'in:cash,qr,transfer,card'],
+            'payment.amount_cents' => ['required_with:payment', 'integer', 'min:1'],
+            'payment.currency' => ['nullable', 'string', 'size:3'],
         ]);
     }
 

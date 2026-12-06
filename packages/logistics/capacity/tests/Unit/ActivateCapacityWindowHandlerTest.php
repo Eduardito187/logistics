@@ -29,12 +29,26 @@ function horizonRepo(): ActiveHorizonRepository
 
         public function save(ActiveHorizon $horizon): void
         {
-            $this->saved[$horizon->municipalityId() ?? '__global__'] = $horizon;
+            $this->saved[$this->keyFor($horizon)] = $horizon;
         }
 
         public function findFor(?string $municipalityId): ?ActiveHorizon
         {
             return $this->saved[$municipalityId ?? '__global__'] ?? null;
+        }
+
+        public function findForZone(string $zoneId): ?ActiveHorizon
+        {
+            return $this->saved['zone:'.$zoneId] ?? null;
+        }
+
+        private function keyFor(ActiveHorizon $horizon): string
+        {
+            if ($horizon->zoneId() !== null) {
+                return 'zone:'.$horizon->zoneId();
+            }
+
+            return $horizon->municipalityId() ?? '__global__';
         }
     };
 }
@@ -49,9 +63,17 @@ function activationDispatcher(): CapacityActivationDispatcher
         /** @var list<string> */
         public array $dispatched = [];
 
+        /** @var list<string> */
+        public array $dispatchedZones = [];
+
         public function dispatch(string $municipalityId, SlotDate $from, SlotDate $to, array $weekdays, array $windows): void
         {
             $this->dispatched[] = $municipalityId;
+        }
+
+        public function dispatchZone(string $zoneId, SlotDate $from, SlotDate $to, array $weekdays, array $windows): void
+        {
+            $this->dispatchedZones[] = $zoneId;
         }
     };
 }

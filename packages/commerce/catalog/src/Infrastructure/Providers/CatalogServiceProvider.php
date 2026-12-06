@@ -16,8 +16,14 @@ use Commerce\Catalog\Application\Command\PublishProduct\PublishProduct;
 use Commerce\Catalog\Application\Command\PublishProduct\PublishProductHandler;
 use Commerce\Catalog\Application\Command\SetCategoryPhysicalDefaults\SetCategoryPhysicalDefaults;
 use Commerce\Catalog\Application\Command\SetCategoryPhysicalDefaults\SetCategoryPhysicalDefaultsHandler;
+use Commerce\Catalog\Application\Command\SetProductBarcodes\SetProductBarcodes;
+use Commerce\Catalog\Application\Command\SetProductBarcodes\SetProductBarcodesHandler;
 use Commerce\Catalog\Application\Command\SetProductPhysicalSpec\SetProductPhysicalSpec;
 use Commerce\Catalog\Application\Command\SetProductPhysicalSpec\SetProductPhysicalSpecHandler;
+use Commerce\Catalog\Application\Command\SetProductPriority\SetProductPriority;
+use Commerce\Catalog\Application\Command\SetProductPriority\SetProductPriorityHandler;
+use Commerce\Catalog\Application\Command\SetProductSupplier\SetProductSupplier;
+use Commerce\Catalog\Application\Command\SetProductSupplier\SetProductSupplierHandler;
 use Commerce\Catalog\Application\Contract\ProductAvailabilityReader;
 use Commerce\Catalog\Application\Query\GetProduct\GetProduct;
 use Commerce\Catalog\Application\Query\GetProduct\GetProductHandler;
@@ -58,6 +64,10 @@ final class CatalogServiceProvider extends ServiceProvider
         // Medidas físicas (Roadmap 02, Fase 2.0).
         SetProductPhysicalSpec::class => SetProductPhysicalSpecHandler::class,
         SetCategoryPhysicalDefaults::class => SetCategoryPhysicalDefaultsHandler::class,
+        // Sourcing y prioridad (OLA I, F4.1/F4.2/F3).
+        SetProductBarcodes::class => SetProductBarcodesHandler::class,
+        SetProductSupplier::class => SetProductSupplierHandler::class,
+        SetProductPriority::class => SetProductPriorityHandler::class,
         GetProduct::class => GetProductHandler::class,
         GetProductBySku::class => GetProductBySkuHandler::class,
         ListProducts::class => ListProductsHandler::class,

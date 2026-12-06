@@ -6,6 +6,7 @@ namespace Logistics\Shipments\Application\ReadModel;
 
 use Logistics\Shipments\Domain\Model\Shipment;
 use Logistics\Shipments\Domain\ValueObject\DeliveryMode;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 use Logistics\Shipments\Domain\ValueObject\TransportMode;
 
 /**
@@ -43,6 +44,13 @@ final readonly class ShipmentView
         // B2B que originó el pedido (null = B2C). Persistidos en el envío; se exponen siempre.
         public ?string $transportMode = null,
         public ?string $businessAccountId = null,
+        // OLA 4: cobro contra entrega (COD) en CENTAVOS (null = no contra-entrega) con su moneda, nivel de
+        // servicio (standard | express | same_day) y SLA en minutos. Persistidos en el envío; se exponen
+        // siempre.
+        public ?int $codAmountCents = null,
+        public ?string $codCurrency = null,
+        public ?string $serviceLevel = null,
+        public ?int $slaMinutes = null,
         // Avance operativo (camión, preparado, cargado, entregado, etiquetas): enriquecimiento del lado de
         // lectura que agrega el listado de la app. Null = no enriquecido (no se serializa).
         public ?ShipmentProgressView $progress = null,
@@ -119,6 +127,10 @@ final readonly class ShipmentView
             $this->customerId,
             $this->transportMode,
             $this->businessAccountId,
+            $this->codAmountCents,
+            $this->codCurrency,
+            $this->serviceLevel,
+            $this->slaMinutes,
             $progress,
             $deliveryMode,
             $origin,
@@ -171,6 +183,10 @@ final readonly class ShipmentView
             $shipment->customerId(),
             $shipment->transportMode()->value,
             $shipment->businessAccountId(),
+            $shipment->codAmountCents(),
+            $shipment->codCurrency(),
+            $shipment->serviceLevel()->value,
+            $shipment->slaMinutes(),
         );
     }
 
@@ -212,6 +228,10 @@ final readonly class ShipmentView
         ?string $customerId = null,
         ?string $transportMode = null,
         ?string $businessAccountId = null,
+        ?int $codAmountCents = null,
+        ?string $codCurrency = null,
+        ?string $serviceLevel = null,
+        ?int $slaMinutes = null,
     ): self {
         // lat/lng van juntos: sin el par completo no hay coordenada.
         if ($lat === null || $lng === null) {
@@ -251,6 +271,10 @@ final readonly class ShipmentView
             $customerId,
             $transportMode,
             $businessAccountId,
+            $codAmountCents,
+            $codCurrency,
+            $serviceLevel,
+            $slaMinutes,
         );
     }
 
@@ -278,6 +302,12 @@ final readonly class ShipmentView
             // OLA 4.2: modalidad de transporte y cuenta B2B del pedido (null = B2C / sin cuenta).
             'transport_mode' => $this->transportMode ?? TransportMode::default()->value,
             'business_account_id' => $this->businessAccountId,
+            // OLA 4: cobro contra entrega (null = no contra-entrega), nivel de servicio (default 'standard')
+            // y SLA en minutos (null = se deriva del nivel aguas abajo).
+            'cod_amount_cents' => $this->codAmountCents,
+            'cod_currency' => $this->codCurrency,
+            'service_level' => $this->serviceLevel ?? ServiceLevel::default()->value,
+            'sla_minutes' => $this->slaMinutes,
             'customer_document_id' => $this->customerDocumentId,
             'customer_phone' => $this->customerPhone,
             'customer_email' => $this->customerEmail,

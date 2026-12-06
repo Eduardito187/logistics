@@ -66,14 +66,14 @@ final readonly class Recipient
 
     /**
      * Indica si el destinatario tiene contacto para el canal dado. El push (FCM) va por topic y no
-     * requiere contacto; email, SMS y Telegram sí.
+     * requiere contacto; email, SMS, Telegram y WhatsApp sí (WhatsApp usa el teléfono del cliente).
      */
     public function canReceiveVia(Channel $channel): bool
     {
         return match ($channel) {
             Channel::Fcm => true,
             Channel::Email => $this->email !== null,
-            Channel::Sms => $this->phone !== null,
+            Channel::Sms, Channel::Whatsapp => $this->phone !== null,
             Channel::Telegram => $this->telegramChatId !== null,
         };
     }

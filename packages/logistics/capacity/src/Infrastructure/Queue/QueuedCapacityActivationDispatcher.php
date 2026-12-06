@@ -36,4 +36,26 @@ final readonly class QueuedCapacityActivationDispatcher implements CapacityActiv
             $rawWindows,
         )->afterCommit();
     }
+
+    /**
+     * @param list<int>              $weekdays
+     * @param list<ActivationWindow> $windows
+     */
+    public function dispatchZone(
+        string $zoneId,
+        SlotDate $from,
+        SlotDate $to,
+        array $weekdays,
+        array $windows,
+    ): void {
+        $rawWindows = array_map(static fn (ActivationWindow $w): array => $w->toArray(), $windows);
+
+        ActivateCapacityWindowForZoneJob::dispatch(
+            $zoneId,
+            $from->toString(),
+            $to->toString(),
+            array_values($weekdays),
+            $rawWindows,
+        )->afterCommit();
+    }
 }

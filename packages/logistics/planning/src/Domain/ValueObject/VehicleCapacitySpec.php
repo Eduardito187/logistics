@@ -29,6 +29,9 @@ final readonly class VehicleCapacitySpec
         public ?float $homeBaseLongitude,
         public VehicleRouteProfile $profile,
         public ?string $dedicatedCustomerId = null,
+        public ?float $cargoLengthCm = null,
+        public ?float $cargoWidthCm = null,
+        public ?float $cargoHeightCm = null,
     ) {}
 
     public static function of(
@@ -42,6 +45,9 @@ final readonly class VehicleCapacitySpec
         ?float $homeBaseLongitude = null,
         ?VehicleRouteProfile $profile = null,
         ?string $dedicatedCustomerId = null,
+        ?float $cargoLengthCm = null,
+        ?float $cargoWidthCm = null,
+        ?float $cargoHeightCm = null,
     ): self {
         $trimmedVehicle = trim($vehicleId);
         if ($trimmedVehicle === '') {
@@ -52,6 +58,13 @@ final readonly class VehicleCapacitySpec
         }
         if ($capacityM3 <= 0.0) {
             throw PlanningException::because("capacidad en m3 inválida: {$capacityM3}");
+        }
+        // Dimensiones interiores del cajón de carga (L×A×H), opcionales (refinamiento volumétrico, F11.5):
+        // si vienen, deben ser positivas; si falta alguna, el empaque degrada a la heurística kg/m3.
+        foreach (['largo' => $cargoLengthCm, 'ancho' => $cargoWidthCm, 'alto' => $cargoHeightCm] as $nombre => $valor) {
+            if ($valor !== null && $valor <= 0.0) {
+                throw PlanningException::because("dimensión del cajón inválida ({$nombre}): {$valor}");
+            }
         }
 
         return new self(
@@ -66,7 +79,19 @@ final readonly class VehicleCapacitySpec
             // Sin perfil explícito, el camión no impone restricciones de ruteo (comportamiento previo).
             $profile ?? VehicleRouteProfile::unrestricted(),
             $dedicatedCustomerId,
+            $cargoLengthCm,
+            $cargoWidthCm,
+            $cargoHeightCm,
         );
+    }
+
+    /**
+     * ¿El cajón de carga trae sus tres medidas interiores L×A×H? Solo entonces el empaque puede refinar
+     * con geometría; si no, usa la heurística kg/m3 (comportamiento de siempre).
+     */
+    public function hasCargoDimensions(): bool
+    {
+        return $this->cargoLengthCm !== null && $this->cargoWidthCm !== null && $this->cargoHeightCm !== null;
     }
 
     /**

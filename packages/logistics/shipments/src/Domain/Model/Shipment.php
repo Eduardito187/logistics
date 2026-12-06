@@ -24,6 +24,7 @@ use Logistics\Shipments\Domain\ValueObject\DeliverySlot;
 use Logistics\Shipments\Domain\ValueObject\Fraction;
 use Logistics\Shipments\Domain\ValueObject\OrderSource;
 use Logistics\Shipments\Domain\ValueObject\PhysicalUnitId;
+use Logistics\Shipments\Domain\ValueObject\ServiceLevel;
 use Logistics\Shipments\Domain\ValueObject\ShipmentId;
 use Logistics\Shipments\Domain\ValueObject\ShipmentStatus;
 use Logistics\Shipments\Domain\ValueObject\SourceReference;
@@ -43,6 +44,27 @@ final class Shipment extends AggregateRoot
      * camión. Mutable: se puede sobreescribir por pedido mientras no esté en ejecución ni cerrado.
      */
     private TransportMode $transportMode;
+
+    /**
+     * COBRO CONTRA ENTREGA (COD, OLA 4): monto a cobrar al cliente al entregar, EN CENTAVOS (coherente con
+     * commerce). null = el envío NO es contra-entrega. Mutable mientras el envío no esté cerrado.
+     */
+    private ?int $codAmountCents;
+
+    /** Moneda del COD (ISO 4217, p. ej. 'BOB'). Por defecto 'BOB'. Solo tiene sentido con `codAmountCents`. */
+    private string $codCurrency;
+
+    /**
+     * NIVEL DE SERVICIO del envío (standard / express / same_day, OLA 4). Por defecto standard. Mutable
+     * mientras el envío no esté en ejecución ni cerrado (igual que la modalidad de transporte).
+     */
+    private ServiceLevel $serviceLevel;
+
+    /**
+     * SLA en minutos objetivo de la entrega, o null para DERIVARLO de la configuración por nivel aguas
+     * abajo (planning/promise). Este contexto no resuelve el default: guarda lo que venga, o null.
+     */
+    private ?int $slaMinutes;
 
     /**
      * @param list<ShipmentLine> $lines
@@ -66,6 +88,10 @@ final class Shipment extends AggregateRoot
         private readonly ?string $customerId = null,
         ?TransportMode $transportMode = null,
         private readonly ?string $businessAccountId = null,
+        ?int $codAmountCents = null,
+        ?string $codCurrency = null,
+        ?ServiceLevel $serviceLevel = null,
+        ?int $slaMinutes = null,
     ) {
         // En el flujo de un solo destino la orden ES la referencia de origen; multishipping la fija
         // explícita para agrupar hermanos (ver migración add_order_reference_to_shipments_table).
@@ -73,6 +99,14 @@ final class Shipment extends AggregateRoot
 
         // Modalidad de transporte: por defecto flota propia (así el B2C y los pedidos existentes no cambian).
         $this->transportMode = $transportMode ?? TransportMode::default();
+
+        // COD: null = no es contra-entrega; la moneda cae a 'BOB' cuando no viene.
+        $this->codAmountCents = $codAmountCents;
+        $this->codCurrency = $codCurrency ?? 'BOB';
+
+        // Nivel de servicio: por defecto estándar; el SLA se guarda tal cual (null = se deriva aguas abajo).
+        $this->serviceLevel = $serviceLevel ?? ServiceLevel::default();
+        $this->slaMinutes = $slaMinutes;
     }
 
     /**
@@ -95,6 +129,10 @@ final class Shipment extends AggregateRoot
         ?string $customerId = null,
         ?TransportMode $transportMode = null,
         ?string $businessAccountId = null,
+        ?int $codAmountCents = null,
+        ?string $codCurrency = null,
+        ?ServiceLevel $serviceLevel = null,
+        ?int $slaMinutes = null,
     ): self {
         if ($sourceReference->source !== $source) {
             throw ShipmentsException::because('la fuente del envío no coincide con la de su referencia de origen');
@@ -133,6 +171,10 @@ final class Shipment extends AggregateRoot
             $customerId,
             $transportMode,
             $businessAccountId,
+            $codAmountCents,
+            $codCurrency,
+            $serviceLevel,
+            $slaMinutes,
         );
 
         $load = self::loadOf($shipment->lines);
@@ -149,6 +191,10 @@ final class Shipment extends AggregateRoot
             $load['totalWeightKg'],
             $load['totalVolumeM3'],
             $load['measurementsDefaulted'],
+            $shipment->serviceLevel->value,
+            $shipment->codAmountCents,
+            // Sin monto COD la moneda no tiene sentido: se emite null (no el default interno 'BOB').
+            $shipment->codAmountCents === null ? null : $shipment->codCurrency,
         ));
 
         return $shipment;
@@ -208,6 +254,10 @@ final class Shipment extends AggregateRoot
         ?string $customerId = null,
         ?TransportMode $transportMode = null,
         ?string $businessAccountId = null,
+        ?int $codAmountCents = null,
+        ?string $codCurrency = null,
+        ?ServiceLevel $serviceLevel = null,
+        ?int $slaMinutes = null,
     ): self {
         return new self(
             $id,
@@ -227,6 +277,10 @@ final class Shipment extends AggregateRoot
             $customerId,
             $transportMode,
             $businessAccountId,
+            $codAmountCents,
+            $codCurrency,
+            $serviceLevel,
+            $slaMinutes,
         );
     }
 
@@ -391,6 +445,66 @@ final class Shipment extends AggregateRoot
         }
 
         $this->transportMode = $mode;
+    }
+
+    /**
+     * Fija o edita el COBRO CONTRA ENTREGA (COD): el monto en CENTAVOS (null = deja de ser contra-entrega)
+     * y su moneda. Idempotente: si el monto y la moneda son los mismos, no hace nada. No editable sobre un
+     * envío cerrado (entregado/fallido/anulado), como los demás datos del pedido.
+     */
+    public function setCod(?int $cents, string $currency = 'BOB'): void
+    {
+        if ($this->codAmountCents === $cents && $this->codCurrency === $currency) {
+            return;
+        }
+
+        if ($this->status->isClosed()) {
+            throw ShipmentsException::because(
+                "no se puede cambiar el cobro contra entrega de un envío en estado {$this->status->value}",
+            );
+        }
+
+        $this->codAmountCents = $cents;
+        $this->codCurrency = $currency;
+    }
+
+    /**
+     * Sobreescribe el NIVEL DE SERVICIO del envío (standard / express / same_day) mientras el envío NO esté
+     * en ejecución ni cerrado (misma regla que la modalidad de transporte: una vez en ruta, la promesa ya
+     * alimentó el plan). Idempotente: si es el mismo nivel, no hace nada.
+     */
+    public function changeServiceLevel(ServiceLevel $level): void
+    {
+        if ($this->serviceLevel === $level) {
+            return;
+        }
+
+        if ($this->status !== ShipmentStatus::Received && $this->status !== ShipmentStatus::Planned) {
+            throw ShipmentsException::because(
+                "no se puede cambiar el nivel de servicio de un envío en estado {$this->status->value}",
+            );
+        }
+
+        $this->serviceLevel = $level;
+    }
+
+    /**
+     * Fija (o limpia con null) el SLA en minutos del envío mientras NO esté en ejecución ni cerrado. null
+     * deja que el default por nivel se resuelva aguas abajo. Idempotente si es el mismo valor.
+     */
+    public function setSlaMinutes(?int $minutes): void
+    {
+        if ($this->slaMinutes === $minutes) {
+            return;
+        }
+
+        if ($this->status !== ShipmentStatus::Received && $this->status !== ShipmentStatus::Planned) {
+            throw ShipmentsException::because(
+                "no se puede cambiar el SLA de un envío en estado {$this->status->value}",
+            );
+        }
+
+        $this->slaMinutes = $minutes;
     }
 
     /**
@@ -586,6 +700,38 @@ final class Shipment extends AggregateRoot
     public function transportMode(): TransportMode
     {
         return $this->transportMode;
+    }
+
+    /**
+     * Monto del cobro contra entrega (COD) EN CENTAVOS, o null si el envío no es contra-entrega.
+     */
+    public function codAmountCents(): ?int
+    {
+        return $this->codAmountCents;
+    }
+
+    /**
+     * Moneda del COD (ISO 4217). Solo tiene sentido cuando `codAmountCents()` no es null.
+     */
+    public function codCurrency(): string
+    {
+        return $this->codCurrency;
+    }
+
+    /**
+     * Nivel de servicio del envío (standard / express / same_day).
+     */
+    public function serviceLevel(): ServiceLevel
+    {
+        return $this->serviceLevel;
+    }
+
+    /**
+     * SLA en minutos objetivo de la entrega, o null para derivarlo de la configuración por nivel.
+     */
+    public function slaMinutes(): ?int
+    {
+        return $this->slaMinutes;
     }
 
     /**
