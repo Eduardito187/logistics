@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Logistics\Tracking\Presentation\Http\Controller\PublicTrackingByOrderController;
 use Logistics\Tracking\Presentation\Http\Controller\PublicTrackingController;
 use Logistics\Tracking\Presentation\Http\Controller\PublicUnitsController;
 use Logistics\Tracking\Presentation\Http\Controller\ShipmentTrackingController;
@@ -22,6 +23,15 @@ return [
     // Puerta channels — página pública de rastreo por token opaco, sin PII.
     'channels' => static function (): void {
         Route::prefix('tracking')->name('tracking.')->group(function (): void {
+            // Seguimiento público por REFERENCIA de pedido (id externo del pedido | UUID del pedido | UUID
+            // del envío) en vez del token. Lo consume la web/app/call center con credenciales de canal.
+            // Debe declararse ANTES de "{token}" y "{token}/units" para que "by-order" no se capture como
+            // un token (y "by-order/units" no choque con la ruta de bultos). La referencia admite
+            // alfanuméricos, punto, guion y guion bajo; nunca "units" como segmento final.
+            Route::get('by-order/{reference}', PublicTrackingByOrderController::class)
+                ->name('public.by-order')
+                ->where('reference', '[A-Za-z0-9._-]+');
+
             // Detalle per-bulto por token (sin PII): debe declararse antes que la ruta de un solo
             // segmento para que "{token}/units" no sea capturado como un token con guion bajo.
             Route::get('{token}/units', PublicUnitsController::class)

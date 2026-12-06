@@ -70,7 +70,8 @@
         }
 
         // El mapa necesita recalcular tamaño cuando el contenedor ya está visible.
-        setTimeout(() => map.invalidateSize(), 250);
+        // Blindaje universal de tamaño (oculto→visible, resize de ventana): ver dismac-maps.js.
+        window.DismacMaps.keepSized(map);
     </script>
     @endscript
 </x-filament-panels::page>
