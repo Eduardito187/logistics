@@ -58,6 +58,21 @@ final readonly class WindowSelectionPolicy
         );
     }
 
+    /**
+     * Variante que ENFATIZA la franja temprana (para express): conserva la preferencia del cliente pero
+     * eleva el sesgo a temprano por encima del balanceo, de modo que, a igualdad de preferencia, gane la
+     * ventana más temprana con cupo. No muta: devuelve una política nueva.
+     */
+    public function emphasizingEarly(): self
+    {
+        // El sesgo a temprano domina el balanceo; la preferencia del cliente se mantiene como está.
+        return new self(
+            $this->preferenceWeight,
+            $this->balanceWeight,
+            max($this->earlyWeight, $this->balanceWeight + 1.0),
+        );
+    }
+
     private static function floatOr(mixed $value, float $fallback): float
     {
         return is_numeric($value) && (float) $value >= 0.0 ? (float) $value : $fallback;

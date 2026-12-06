@@ -26,6 +26,8 @@ use Logistics\Carriers\Application\Command\RateCarrier\RateCarrier;
 use Logistics\Carriers\Application\Command\RateCarrier\RateCarrierHandler;
 use Logistics\Carriers\Application\Command\ReactivateCarrier\ReactivateCarrier;
 use Logistics\Carriers\Application\Command\ReactivateCarrier\ReactivateCarrierHandler;
+use Logistics\Carriers\Application\Command\RecordCarrierCodCollected\RecordCarrierCodCollected;
+use Logistics\Carriers\Application\Command\RecordCarrierCodCollected\RecordCarrierCodCollectedHandler;
 use Logistics\Carriers\Application\Command\RecordCarrierShipmentDelivery\RecordCarrierShipmentDelivery;
 use Logistics\Carriers\Application\Command\RecordCarrierShipmentDelivery\RecordCarrierShipmentDeliveryHandler;
 use Logistics\Carriers\Application\Command\RegisterCarrier\RegisterCarrier;
@@ -47,6 +49,7 @@ use Logistics\Carriers\Application\Command\SuspendCarrier\SuspendCarrierHandler;
 use Logistics\Carriers\Application\Contract\CarrierAssignmentReader;
 use Logistics\Carriers\Application\Contract\CarrierCorridorReader;
 use Logistics\Carriers\Application\Contract\CarrierServiceShifts;
+use Logistics\Carriers\Application\Contract\CarrierShipmentLocator;
 use Logistics\Carriers\Application\Query\AssignCarrierForVolume\AssignCarrierForVolume;
 use Logistics\Carriers\Application\Query\AssignCarrierForVolume\AssignCarrierForVolumeHandler;
 use Logistics\Carriers\Application\Query\CheapestCarrierForCorridor\CheapestCarrierForCorridor;
@@ -76,6 +79,7 @@ use Logistics\Carriers\Infrastructure\Persistence\Eloquent\Repository\EloquentTa
 use Logistics\Carriers\Infrastructure\ReadSide\DbCarrierAssignmentReader;
 use Logistics\Carriers\Infrastructure\ReadSide\DbCarrierCorridorReader;
 use Logistics\Carriers\Infrastructure\ReadSide\DbCarrierServiceShifts;
+use Logistics\Carriers\Infrastructure\ReadSide\DbCarrierShipmentLocator;
 use Logistics\Carriers\Infrastructure\ReadSide\NullShiftCatalog;
 use Logistics\Shared\Application\HandlerRegistry;
 
@@ -118,6 +122,8 @@ final class CarriersServiceProvider extends ServiceProvider
         CancelCarrierTrip::class => CancelCarrierTripHandler::class,
         // POD por envío del tercerizado + llegada a la ciudad (OLA 2.1 / 2.2).
         RecordCarrierShipmentDelivery::class => RecordCarrierShipmentDeliveryHandler::class,
+        // COD cobrado por el transportista → su liquidación del período (OLA IV).
+        RecordCarrierCodCollected::class => RecordCarrierCodCollectedHandler::class,
         MarkCarrierTripArrived::class => MarkCarrierTripArrivedHandler::class,
         // Turnos de servicio por municipio (OLA 2.3).
         SetCarrierServiceShift::class => SetCarrierServiceShiftHandler::class,
@@ -135,6 +141,8 @@ final class CarriersServiceProvider extends ServiceProvider
         $this->app->bind(CarrierTripRepository::class, EloquentCarrierTripRepository::class);
         $this->app->bind(CarrierAssignmentReader::class, DbCarrierAssignmentReader::class);
         $this->app->bind(CarrierCorridorReader::class, DbCarrierCorridorReader::class);
+        // Lector que ubica un envío en su viaje (lo usa el puente de COD → liquidación, OLA IV).
+        $this->app->bind(CarrierShipmentLocator::class, DbCarrierShipmentLocator::class);
         $this->app->bind(CarrierServiceShifts::class, DbCarrierServiceShifts::class);
 
         // Catálogo de turnos: lo provee capacity (contrato cross-context). Mientras capacity no ligue su

@@ -49,6 +49,23 @@ final readonly class ActivateCapacityWindowHandler implements CommandHandler
 
         $weekdays = $this->parseWeekdays($command->weekdays);
         $windows = $this->parseWindows($command->windows);
+
+        $zoneIds = $this->parseAxis($command->zoneIds ?? []);
+
+        // Un solo eje por activación: municipios O zonas, nunca ambos (coherente con BucketScope).
+        if ($zoneIds !== []) {
+            if ($this->parseAxis($command->municipalityIds) !== []) {
+                throw CapacityException::because('la activación es por municipios O por zonas, no por ambos a la vez');
+            }
+
+            foreach ($zoneIds as $zoneId) {
+                $this->advanceZoneHorizon($zoneId, $to);
+                $this->dispatcher->dispatchZone($zoneId, $from, $to, $weekdays, $windows);
+            }
+
+            return;
+        }
+
         $municipalityIds = $this->parseMunicipalities($command->municipalityIds);
 
         foreach ($municipalityIds as $municipalityId) {
@@ -76,6 +93,47 @@ final readonly class ActivateCapacityWindowHandler implements CommandHandler
             $this->horizons->save($horizon);
             $this->recordEvents->record($horizon->releaseEvents(), 'capacity.active_horizon');
         }
+    }
+
+    /**
+     * Crea o avanza el horizonte activo de la ZONA hasta `to` y publica el hecho si cambió. Mismo patrón
+     * que el de municipio pero sobre el eje zona.
+     */
+    private function advanceZoneHorizon(string $zoneId, SlotDate $to): void
+    {
+        $horizon = $this->horizons->findForZone($zoneId);
+
+        if ($horizon === null) {
+            $horizon = ActiveHorizon::startForZone($this->horizons->nextIdentity(), $zoneId, $to);
+            $this->horizons->save($horizon);
+            $this->recordEvents->record($horizon->releaseEvents(), 'capacity.active_horizon');
+
+            return;
+        }
+
+        if ($horizon->extendTo($to)) {
+            $this->horizons->save($horizon);
+            $this->recordEvents->record($horizon->releaseEvents(), 'capacity.active_horizon');
+        }
+    }
+
+    /**
+     * Normaliza una lista de ids de eje (municipios o zonas): recorta, descarta vacíos y deduplica.
+     *
+     * @param  list<string> $raw
+     * @return list<string>
+     */
+    private function parseAxis(array $raw): array
+    {
+        $ids = [];
+        foreach ($raw as $value) {
+            $value = trim($value);
+            if ($value !== '') {
+                $ids[$value] = $value;
+            }
+        }
+
+        return array_values($ids);
     }
 
     private function guardRangeLength(SlotDate $from, SlotDate $to): void

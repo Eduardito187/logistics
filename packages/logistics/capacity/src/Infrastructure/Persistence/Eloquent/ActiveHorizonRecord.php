@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property string      $id
  * @property string|null $municipality_id
+ * @property string|null $zone_id
  * @property string      $active_until
  */
 final class ActiveHorizonRecord extends Model
@@ -26,6 +27,7 @@ final class ActiveHorizonRecord extends Model
     protected $fillable = [
         'id',
         'municipality_id',
+        'zone_id',
         'active_until',
     ];
 }

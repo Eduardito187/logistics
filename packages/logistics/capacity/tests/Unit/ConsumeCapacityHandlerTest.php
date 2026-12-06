@@ -137,6 +137,13 @@ function inMemoryHorizon(?string $activeUntil = null): ActiveHorizonRepository
                 ? null
                 : ActiveHorizon::fromState(ActiveHorizonId::generate(), $municipalityId, SlotDate::fromString($this->activeUntil));
         }
+
+        public function findForZone(string $zoneId): ?ActiveHorizon
+        {
+            return $this->activeUntil === null
+                ? null
+                : ActiveHorizon::fromState(ActiveHorizonId::generate(), null, SlotDate::fromString($this->activeUntil), $zoneId);
+        }
     };
 }
 

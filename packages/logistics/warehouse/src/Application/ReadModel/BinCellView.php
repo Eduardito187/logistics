@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Logistics\Warehouse\Application\ReadModel;
+
+/**
+ * Una celda/bin del gemelo 3D del almacén (OLA VI, F11.2): su identidad legible, ruta física, coordenadas y
+ * tamaño (null si no fue mapeado), capacidad del bin y su ocupación agregada (unidades y SKUs distintos). El
+ * volumen usado real (`usedVolumeM3`) es null cuando no se conocen las dimensiones del producto.
+ */
+final readonly class BinCellView
+{
+    public function __construct(
+        public string $locationId,
+        public string $code,
+        public string $pathLabel,
+        public string $zone,
+        public ?string $aisle,
+        public ?string $rack,
+        public ?string $bin,
+        public ?float $posX,
+        public ?float $posY,
+        public ?float $posZ,
+        public ?float $dimW,
+        public ?float $dimD,
+        public ?float $dimH,
+        public ?float $maxWeightKg,
+        public ?float $maxVolumeM3,
+        public int $occupiedQty,
+        public int $distinctSkus,
+        public ?float $usedVolumeM3,
+    ) {}
+
+    /**
+     * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float} $row
+     */
+    public static function fromRow(array $row): self
+    {
+        return new self(
+            $row['location_id'],
+            $row['code'],
+            $row['path_label'],
+            $row['zone'],
+            $row['aisle'],
+            $row['rack'],
+            $row['bin'],
+            $row['pos_x'],
+            $row['pos_y'],
+            $row['pos_z'],
+            $row['dim_w'],
+            $row['dim_d'],
+            $row['dim_h'],
+            $row['max_weight_kg'],
+            $row['max_volume_m3'],
+            $row['occupied_qty'],
+            $row['distinct_skus'],
+            $row['used_volume_m3'],
+        );
+    }
+
+    /**
+     * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float}
+     */
+    public function toArray(): array
+    {
+        return [
+            'location_id' => $this->locationId,
+            'code' => $this->code,
+            'path_label' => $this->pathLabel,
+            'zone' => $this->zone,
+            'aisle' => $this->aisle,
+            'rack' => $this->rack,
+            'bin' => $this->bin,
+            'pos_x' => $this->posX,
+            'pos_y' => $this->posY,
+            'pos_z' => $this->posZ,
+            'dim_w' => $this->dimW,
+            'dim_d' => $this->dimD,
+            'dim_h' => $this->dimH,
+            'max_weight_kg' => $this->maxWeightKg,
+            'max_volume_m3' => $this->maxVolumeM3,
+            'occupied_qty' => $this->occupiedQty,
+            'distinct_skus' => $this->distinctSkus,
+            'used_volume_m3' => $this->usedVolumeM3,
+        ];
+    }
+}

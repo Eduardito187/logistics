@@ -17,6 +17,7 @@ use Logistics\Execution\Domain\ValueObject\RouteId;
 use Logistics\Execution\Domain\ValueObject\RouteStatus;
 use Logistics\Execution\Domain\ValueObject\RouteStopId;
 use Logistics\Execution\Domain\ValueObject\RouteStopStatus;
+use Logistics\Execution\Domain\ValueObject\StopType;
 
 // Ciclo de vida de la ruta del día (inicio/cierre) y llegada a la parada, en el agregado (PHP puro).
 
@@ -135,3 +136,34 @@ it('cuenta completadas = solo entregadas; expone fallidas/replanificadas aparte'
         ->and($view['failed_stops'])->toBe(1)
         ->and($view['rescheduled_stops'])->toBe(0);
 });
+
+// --- Paradas de recojo (casuística 6): el dedupe de envíos no las toca ---
+
+it('arma una ruta con varias paradas de recojo sin romper el dedupe de envíos', function (): void {
+    $route = VehicleRoute::assemble(RouteId::generate(), 'VEH-9', RouteDate::fromString('2026-12-04'), [
+        RouteStop::plan(RouteStopId::generate(), 'pickup:NODE-A', 1, null, null, null, null, null, null, null, StopType::Pickup, 'NODE-A', 'NODE-HUB'),
+        RouteStop::plan(RouteStopId::generate(), 'pickup:NODE-B', 2, null, null, null, null, null, null, null, StopType::Pickup, 'NODE-B', 'NODE-HUB'),
+        RouteStop::plan(RouteStopId::generate(), 'consolidation:NODE-HUB', 3, null, null, null, null, null, null, null, StopType::Delivery, null, 'NODE-HUB'),
+    ]);
+
+    $stops = $route->stops();
+    expect($stops)->toHaveCount(3)
+        ->and($stops[0]->isPickup())->toBeTrue()
+        ->and($stops[2]->stopType())->toBe(StopType::Delivery);
+});
+
+it('mezcla entregas y recojos: la invariante 1..n se mantiene', function (): void {
+    $route = VehicleRoute::assemble(RouteId::generate(), 'VEH-10', RouteDate::fromString('2026-12-04'), [
+        RouteStop::plan(RouteStopId::generate(), 'SHIP-1', 1),
+        RouteStop::plan(RouteStopId::generate(), 'pickup:NODE-A', 2, null, null, null, null, null, null, null, StopType::Pickup, 'NODE-A', 'NODE-HUB'),
+    ]);
+
+    expect($route->stops())->toHaveCount(2);
+});
+
+it('las rutas de entrega normales siguen rechazando un envío repetido', function (): void {
+    VehicleRoute::assemble(RouteId::generate(), 'VEH-11', RouteDate::fromString('2026-12-04'), [
+        RouteStop::plan(RouteStopId::generate(), 'SHIP-DUP', 1),
+        RouteStop::plan(RouteStopId::generate(), 'SHIP-DUP', 2),
+    ]);
+})->throws(ExecutionException::class);

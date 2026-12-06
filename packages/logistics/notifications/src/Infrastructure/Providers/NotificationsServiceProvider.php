@@ -65,6 +65,7 @@ use Logistics\Notifications\Infrastructure\Channel\NotificationContentRenderer;
 use Logistics\Notifications\Infrastructure\Channel\RoutingChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
+use Logistics\Notifications\Infrastructure\Channel\WhatsAppChannelSender;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
@@ -409,6 +410,17 @@ final class NotificationsServiceProvider extends ServiceProvider
                     'timeout' => (int) ($config['sms']['timeout'] ?? 5),
                 ],
             ),
+            // WhatsApp (OLA V / F8a): proveedor pluggable elegido en runtime por config (Cloud API si hay
+            // phone_number_id; self-host si solo hay url). Opcional; no entra en la cascada por defecto.
+            Channel::Whatsapp->value => new WhatsAppChannelSender([
+                'base_url' => is_string($config['whatsapp']['base_url'] ?? null) ? $config['whatsapp']['base_url'] : null,
+                'token' => $config['whatsapp']['token'] ?? null,
+                'phone_number_id' => $config['whatsapp']['phone_number_id'] ?? null,
+                'url' => $config['whatsapp']['url'] ?? null,
+                'username' => $config['whatsapp']['username'] ?? null,
+                'password' => $config['whatsapp']['password'] ?? null,
+                'timeout' => (int) ($config['whatsapp']['timeout'] ?? 5),
+            ]),
         ]);
     }
 

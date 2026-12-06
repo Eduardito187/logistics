@@ -80,6 +80,7 @@ $contextMaps = [
     require __DIR__.'/api/pricing.php',
     require __DIR__.'/api/procurement.php',
     require __DIR__.'/api/promise.php',
+    require __DIR__.'/api/replenishment.php',
     require __DIR__.'/api/promotions.php',
     require __DIR__.'/api/returns.php',
     require __DIR__.'/api/sap-connector.php',
@@ -92,6 +93,8 @@ $contextMaps = [
     require __DIR__.'/api/shipments.php',
     require __DIR__.'/api/telemetry.php',
     require __DIR__.'/api/tracking.php',
+    require __DIR__.'/api/treasury.php',
+    require __DIR__.'/api/warehouse.php',
     require __DIR__.'/api/watch.php',
 ];
 

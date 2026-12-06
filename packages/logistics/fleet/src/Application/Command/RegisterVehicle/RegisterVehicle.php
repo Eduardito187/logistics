@@ -24,5 +24,10 @@ final readonly class RegisterVehicle implements Command
         public string $homeBaseNodeId,
         public array $documents = [],
         public string $status = 'available',
+        // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5). Opcionales:
+        // si faltan, el empaque degrada a la heurística kg/m³.
+        public ?float $cargoLengthCm = null,
+        public ?float $cargoWidthCm = null,
+        public ?float $cargoHeightCm = null,
     ) {}
 }

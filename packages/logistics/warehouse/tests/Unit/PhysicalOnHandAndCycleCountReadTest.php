@@ -63,6 +63,11 @@ function readFakeStore(array $onHand = [], array $counts = []): WarehouseQuerySt
         {
             return $this->onHand;
         }
+
+        public function warehouseLayout(string $nodeId): array
+        {
+            return ['layout' => null, 'bins' => []];
+        }
     };
 }
 

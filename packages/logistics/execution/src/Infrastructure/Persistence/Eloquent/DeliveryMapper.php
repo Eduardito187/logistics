@@ -7,6 +7,7 @@ namespace Logistics\Execution\Infrastructure\Persistence\Eloquent;
 use DateTimeImmutable;
 use Logistics\Execution\Domain\Model\Delivery;
 use Logistics\Execution\Domain\Model\ScanEvent;
+use Logistics\Execution\Domain\ValueObject\CollectedPayment;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
@@ -14,6 +15,7 @@ use Logistics\Execution\Domain\ValueObject\FailureResolution;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
 use Logistics\Execution\Domain\ValueObject\MissingUnitDeclaration;
 use Logistics\Execution\Domain\ValueObject\MissingUnitReason;
+use Logistics\Execution\Domain\ValueObject\PaymentMethod;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery;
 use Logistics\Execution\Domain\ValueObject\ScanEventId;
 use Logistics\Execution\Domain\ValueObject\ScanType;
@@ -82,6 +84,16 @@ final class DeliveryMapper
             $row['failure_resolution'] = $delivery->failureResolution()->value;
             $row['failure_resolved_by'] = $delivery->failureResolvedBy();
             $row['failure_resolution_target_date'] = $delivery->failureResolutionTargetDate();
+        }
+
+        // Cobro en destino (COD): las columnas solo se escriben cuando hubo cobro, tolerante si la migración
+        // aditiva todavía no corrió (mismo patrón que las demás columnas aditivas).
+        $payment = $delivery->collectedPayment();
+        if ($payment !== null) {
+            $row['cod_method'] = $payment->method->value;
+            $row['cod_amount_cents'] = $payment->amountCents;
+            $row['cod_currency'] = $payment->currency;
+            $row['cod_collected_at'] = $delivery->collectedAt()?->format(DATE_ATOM);
         }
 
         // Cierre con faltantes de un traspaso: igual criterio, las columnas solo se escriben cuando ocurrió.
@@ -202,6 +214,22 @@ final class DeliveryMapper
             is_string($shortageReason) && $shortageReason !== '' ? $shortageReason : null,
             is_string($shortageBy) && $shortageBy !== '' ? $shortageBy : null,
         );
+
+        // Cobro en destino (COD): columnas ausentes si la migración todavía no corrió → null (queda sin cobro).
+        $codMethod = $record->cod_method;
+        $codAmount = $record->cod_amount_cents;
+        $method = is_string($codMethod) && $codMethod !== '' ? PaymentMethod::tryFromLoose($codMethod) : null;
+        if ($method !== null && $codAmount !== null && (int) $codAmount > 0) {
+            $codCollectedAt = $record->cod_collected_at;
+            $delivery->restoreCollectedPayment(
+                CollectedPayment::of(
+                    $method,
+                    (int) $codAmount,
+                    is_string($record->cod_currency) && $record->cod_currency !== '' ? $record->cod_currency : CollectedPayment::DEFAULT_CURRENCY,
+                ),
+                is_string($codCollectedAt) && $codCollectedAt !== '' ? new DateTimeImmutable($codCollectedAt) : null,
+            );
+        }
 
         return $delivery;
     }

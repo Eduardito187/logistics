@@ -27,6 +27,8 @@ use Logistics\Returns\Application\Command\InitiateReturn\InitiateReturn;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shipments\Application\Contract\ShipmentProgressReader;
+use Logistics\Shipments\Application\Query\GetShipmentItinerary\GetShipmentItinerary;
+use Logistics\Shipments\Application\ReadModel\ShipmentItineraryView;
 use Logistics\Shipments\Presentation\Filament\Resources\PhysicalUnitResource;
 use Logistics\Shipments\Presentation\Filament\Resources\ShipmentResource;
 use Logistics\Tracking\Application\Contract\ReturnCoverageReader;
@@ -364,6 +366,26 @@ final class ViewShipment extends ViewRecord
             'delivered_at' => $view?->deliveredAt,
             'execution_status' => $view?->executionStatus,
         ];
+    }
+
+    /**
+     * Itinerario multi-tramo del envío (OLA VII — los 6 puntos de control): cada tramo en orden con su punto
+     * de control legible, nombres de nodo/transportadora (NUNCA UUID) y los timestamps. Solo lectura, vía
+     * QueryBus (GetShipmentItinerary). Tolerante: lista vacía si la fuente no está disponible, así la sección
+     * degrada a vacío sin romper la página.
+     *
+     * @return list<array{seq: int, haulage_mode: string, status: string, from_node_name: string|null, to_node_name: string|null, from_department: string|null, to_department: string|null, carrier_name: string|null, control_point: string, control_point_label: string, departed_at: string|null, arrived_at: string|null}>
+     */
+    #[Computed]
+    public function itinerary(): array
+    {
+        try {
+            $view = app(QueryBus::class)->ask(new GetShipmentItinerary((string) $this->getRecord()->getKey()));
+
+            return $view instanceof ShipmentItineraryView ? $view->toArray()['legs'] : [];
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /** Referencia de pedido del envío (order_reference, o external_id en filas viejas) para sus etiquetas. */

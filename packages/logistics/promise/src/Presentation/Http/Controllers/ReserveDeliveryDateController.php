@@ -28,7 +28,7 @@ final readonly class ReserveDeliveryDateController
 
     public function __invoke(ReserveDeliveryDateRequest $request): JsonResponse
     {
-        /** @var array{shipment_id: string, date: string, preference?: array{kind?: string|null, from?: string|null, to?: string|null}} $input */
+        /** @var array{shipment_id: string, date: string, preference?: array{kind?: string|null, from?: string|null, to?: string|null}, service_level?: string|null} $input */
         $input = $request->validated();
 
         try {
@@ -36,6 +36,7 @@ final readonly class ReserveDeliveryDateController
                 shipmentId: $input['shipment_id'],
                 date: $input['date'],
                 preference: $input['preference'] ?? null,
+                serviceLevel: $input['service_level'] ?? null,
             ));
         } catch (PromiseException $exception) {
             return $this->domainError($exception);

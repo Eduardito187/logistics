@@ -26,6 +26,10 @@ use Logistics\Planning\Domain\ValueObject\VehicleCapacitySpec;
  * - Slots: parte por (departamento, franja): respeta la franja elegida por el cliente, un camión sirve
  *   una sola franja. Dentro de cada grupo, el mismo empaque por cercanía.
  *
+ * En ambos modos, dentro de cada grupo las entregas de mayor NIVEL DE SERVICIO (same_day/express) se
+ * empacan antes que las standard, para que las urgentes tomen cupo primero. Sin niveles urgentes, el orden
+ * es idéntico al histórico (ver sortForPacking).
+ *
  * Determinismo: re-ejecutar con las mismas entradas da el mismo resultado (camiones y grupos ordenados
  * por claves estables), condición para que la corrida idempotente no produzca planes distintos.
  */
@@ -33,6 +37,7 @@ final readonly class DailyPlanComposer
 {
     public function __construct(
         private VehicleCompatibility $compatibility = new VehicleCompatibility,
+        private VolumetricPacker $packer = new VolumetricPacker,
     ) {}
 
     /**
@@ -90,6 +95,12 @@ final readonly class DailyPlanComposer
                 $v->profile,
                 $this->compatibility,
                 $v->dedicatedCustomerId,
+                // Dimensiones interiores del cajón (F11.5): si vienen, habilitan el refinamiento volumétrico;
+                // si son null, el bin degrada a la heurística kg/m3 (comportamiento idéntico al de siempre).
+                $v->cargoLengthCm,
+                $v->cargoWidthCm,
+                $v->cargoHeightCm,
+                $this->packer,
             ),
             $usable,
         );
@@ -148,8 +159,16 @@ final readonly class DailyPlanComposer
     }
 
     /**
-     * Orden de empaque dentro de un grupo: primero por zona (mantener juntos los pedidos cercanos) y,
-     * dentro de la zona, first-fit-decreasing por volumen (desempatando por peso y por id). Determinista.
+     * Orden de empaque dentro de un grupo. Prioridad de los criterios, de mayor a menor peso:
+     *
+     *  1. NIVEL DE SERVICIO descendente: same_day (2) y express (1) se empacan ANTES que standard (0), para
+     *     que las entregas urgentes entren primero a los camiones y no se queden sin cupo. Con todo en
+     *     standard este criterio no desempata nada y el orden es idéntico al de antes.
+     *  2. ZONA ascendente: mantener juntos los pedidos cercanos (misma zona → mismo camión → menos distancia).
+     *  3. First-fit-decreasing por volumen, desempatando por peso y por id.
+     *
+     * Determinista y sin romper la invariante «un camión = un departamento» (el particionado por
+     * departamento es previo a este orden).
      *
      * @param  list<DeliveryCandidate> $candidates
      * @return list<DeliveryCandidate>
@@ -159,6 +178,12 @@ final readonly class DailyPlanComposer
         $sorted = $candidates;
 
         usort($sorted, static function (DeliveryCandidate $a, DeliveryCandidate $b): int {
+            $priorityA = $a->serviceLevel->priority();
+            $priorityB = $b->serviceLevel->priority();
+            if ($priorityA !== $priorityB) {
+                return $priorityB <=> $priorityA;
+            }
+
             if ($a->zoneKey !== $b->zoneKey) {
                 return $a->zoneKey <=> $b->zoneKey;
             }
@@ -207,6 +232,7 @@ final readonly class DailyPlanComposer
                 $bin->candidates(),
                 $bin->usedKg(),
                 $bin->usedM3(),
+                $bin->method(),
             );
         }
 

@@ -26,6 +26,7 @@ it('acepta todos los tipos de corredor válidos', function (string $type): void 
     'store_to_store',
     'store_to_cd',
     'store_pickup',
+    'store_to_client',
 ]);
 
 it('compara dos corredores por sus tres componentes', function (): void {

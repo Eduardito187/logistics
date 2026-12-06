@@ -58,5 +58,13 @@ final readonly class ReceiveShipment implements Command
         // OLA 4.2: modalidad de transporte EXPLÍCITA del pedido (own_fleet | third_party |
         // customer_pickup_own_vehicle). Null = se hereda de la cuenta B2B, o cae a own_fleet (B2C/sin cuenta).
         public ?string $transportMode = null,
+        // OLA 4: COBRO CONTRA ENTREGA (COD). Monto en CENTAVOS (null = el pedido NO es contra-entrega; no hay
+        // fuente en el pedido, es explícito) y su moneda (null → 'BOB' en el dominio).
+        public ?int $codAmountCents = null,
+        public ?string $codCurrency = null,
+        // OLA 4: NIVEL DE SERVICIO explícito (standard | express | same_day). Null = estándar. Y el SLA en
+        // minutos objetivo (null = se deriva del nivel aguas abajo).
+        public ?string $serviceLevel = null,
+        public ?int $slaMinutes = null,
     ) {}
 }

@@ -29,6 +29,13 @@ interface OrderDeliverySlotGateway
     public function pendingDeliveryDate(string $orderId): ?string;
 
     /**
+     * Nivel de servicio del envío (standard|express|same_day) tal como lo expone el read de shipments, o
+     * null si el envío no existe o no lo declara. Lo usan los reactores de auto-slot para propagar el
+     * nivel a `ReserveDeliveryDate`; es tolerante por contrato (null → el caso de uso cae a standard).
+     */
+    public function deliveryServiceLevel(string $orderId): ?string;
+
+    /**
      * Fija (o reemplaza) la franja de entrega del pedido. Idempotente aguas abajo: fijar la misma franja
      * no produce un cambio nuevo.
      */

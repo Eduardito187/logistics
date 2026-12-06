@@ -16,6 +16,9 @@ final class ReserveDeliveryDateRequest extends FormRequest
     /** Formas de preferencia que acepta el canal (las valida luego el VO CustomerTimePreference). */
     private const PREFERENCE_KINDS = 'none,morning,afternoon,after,before,between';
 
+    /** Niveles de servicio que acepta el canal (los interpreta luego el VO ServiceLevel). */
+    private const SERVICE_LEVELS = 'standard,express,same_day';
+
     public function authorize(): bool
     {
         return true;
@@ -34,6 +37,9 @@ final class ReserveDeliveryDateRequest extends FormRequest
             // Bordes horarios de las formas after/before/between; el VO valida la combinación y el orden.
             'preference.from' => ['sometimes', 'nullable', 'date_format:H:i'],
             'preference.to' => ['sometimes', 'nullable', 'date_format:H:i'],
+            // Nivel de servicio opcional (default standard): solo adelanta la ventana dentro del día, nunca
+            // mueve la fecha comprometida.
+            'service_level' => ['sometimes', 'nullable', 'string', 'in:'.self::SERVICE_LEVELS],
         ];
     }
 }

@@ -48,6 +48,7 @@
         "logistics/planning": "^0.1",
         "logistics/procurement": "^0.1",
         "logistics/promise": "^0.1",
+        "logistics/replenishment": "^0.1",
         "logistics/returns": "^0.1",
         "logistics/sap-connector": "^0.1",
         "logistics/sellerportal": "^0.1",
@@ -59,6 +60,7 @@
         "logistics/shipments": "^0.1",
         "logistics/telemetry": "^0.1",
         "logistics/tracking": "^0.1",
+        "logistics/treasury": "^0.1",
         "logistics/warehouse": "^0.1",
         "picqer/php-barcode-generator": "^3.3",
         "pragmarx/google2fa-qrcode": "^4.0",
@@ -125,6 +127,8 @@
             "Logistics\\Procurement\\Database\\Factories\\": "packages/logistics/procurement/database/factories/",
             "Logistics\\Promise\\Database\\Seeders\\": "packages/logistics/promise/database/seeders/",
             "Logistics\\Promise\\Database\\Factories\\": "packages/logistics/promise/database/factories/",
+            "Logistics\\Replenishment\\Database\\Seeders\\": "packages/logistics/replenishment/database/seeders/",
+            "Logistics\\Replenishment\\Database\\Factories\\": "packages/logistics/replenishment/database/factories/",
             "Logistics\\Returns\\Database\\Seeders\\": "packages/logistics/returns/database/seeders/",
             "Logistics\\Returns\\Database\\Factories\\": "packages/logistics/returns/database/factories/",
             "Logistics\\Service\\Database\\Seeders\\": "packages/logistics/service/database/seeders/",
@@ -139,6 +143,8 @@
             "Logistics\\Settings\\Database\\Factories\\": "packages/logistics/settings/database/factories/",
             "Logistics\\Tracking\\Database\\Seeders\\": "packages/logistics/tracking/database/seeders/",
             "Logistics\\Tracking\\Database\\Factories\\": "packages/logistics/tracking/database/factories/",
+            "Logistics\\Treasury\\Database\\Seeders\\": "packages/logistics/treasury/database/seeders/",
+            "Logistics\\Treasury\\Database\\Factories\\": "packages/logistics/treasury/database/factories/",
             "Logistics\\Warehouse\\Database\\Seeders\\": "packages/logistics/warehouse/database/seeders/"
         }
     },
@@ -230,6 +236,7 @@
                 "logistics/planning",
                 "logistics/procurement",
                 "logistics/promise",
+                "logistics/replenishment",
                 "logistics/returns",
                 "logistics/sap-connector",
                 "logistics/sellerportal",
@@ -241,6 +248,7 @@
                 "logistics/shipments",
                 "logistics/telemetry",
                 "logistics/tracking",
+                "logistics/treasury",
                 "logistics/warehouse"
             ]
         }

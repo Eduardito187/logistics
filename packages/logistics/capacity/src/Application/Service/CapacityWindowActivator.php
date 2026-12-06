@@ -90,6 +90,66 @@ final class CapacityWindowActivator
     }
 
     /**
+     * Variante por ZONA de activateChunk: materializa los cupos de la activación por rango de UNA zona
+     * (eje alternativo al municipio). Mismo troceo y misma idempotencia que el de municipio; cambia solo
+     * el eje del cupo (zoneId en vez de municipalityId).
+     *
+     * El bloqueo por feriado/otro motivo del dominio es por el eje MUNICIPIO; por zona no hay calendario
+     * de bloqueos propio (F7-zonas), así que solo se respeta el bloqueo GLOBAL (municipio null). Un
+     * calendario de bloqueos por zona queda para después.
+     *
+     * @param list<int>              $weekdays días de la semana activos (1 = lunes … 7 = domingo)
+     * @param list<ActivationWindow> $windows  ventanas a materializar en cada día elegible
+     */
+    public function activateZoneChunk(
+        string $zoneId,
+        SlotDate $from,
+        SlotDate $to,
+        array $weekdays,
+        array $windows,
+        int $maxDays,
+    ): ActivationChunkResult {
+        if ($maxDays < 1) {
+            throw CapacityException::because('el tamaño de lote de activación debe ser al menos 1 día');
+        }
+
+        $created = 0;
+        $skippedExisting = 0;
+        $skippedBlocked = 0;
+        $skippedInactive = 0;
+
+        $cursor = $from->toDateTime();
+        $processed = 0;
+
+        while ($processed < $maxDays) {
+            $date = SlotDate::fromDateTime($cursor);
+            if ($date->isAfter($to)) {
+                return new ActivationChunkResult($created, $skippedExisting, $skippedBlocked, $skippedInactive, null);
+            }
+
+            $weekday = (int) $cursor->format('N');
+            if (!in_array($weekday, $weekdays, true)) {
+                $skippedInactive++;
+            } elseif ($this->availability->isBlocked($date, null)) {
+                // Solo el bloqueo GLOBAL frena la activación por zona (no hay bloqueos por zona todavía).
+                $skippedBlocked++;
+            } else {
+                foreach ($windows as $window) {
+                    $this->defineZoneBucket($zoneId, $date, $window) ? $created++ : $skippedExisting++;
+                }
+            }
+
+            $cursor = $cursor->add(new DateInterval('P1D'));
+            $processed++;
+        }
+
+        $next = SlotDate::fromDateTime($cursor);
+        $nextFrom = $next->isAfter($to) ? null : $next;
+
+        return new ActivationChunkResult($created, $skippedExisting, $skippedBlocked, $skippedInactive, $nextFrom);
+    }
+
+    /**
      * Despacha DefineCapacity para una fecha y ventana. Devuelve true si creó el cupo, false si ya
      * existía (carrera o re-ejecución): DefineCapacity es idempotente por la clave natural.
      */
@@ -109,6 +169,29 @@ final class CapacityWindowActivator
             return true;
         } catch (CapacityException) {
             // El cupo ya existía (o una carrera lo definió entremedio): se salta, no es un error.
+            return false;
+        }
+    }
+
+    /**
+     * Variante por ZONA de defineBucket: define el cupo con zoneId (y municipio null). Misma idempotencia:
+     * devuelve false si el cupo ya existía por su clave natural (zona incluida).
+     */
+    private function defineZoneBucket(string $zoneId, SlotDate $date, ActivationWindow $window): bool
+    {
+        try {
+            $this->commandBus->dispatch(new DefineCapacityCommand(
+                nodeId: null,
+                zoneId: $zoneId,
+                date: $date->toString(),
+                timeSlot: $window->timeSlot->toString(),
+                unit: $window->unit->value,
+                total: $window->quantity->value(),
+                municipalityId: null,
+            ));
+
+            return true;
+        } catch (CapacityException) {
             return false;
         }
     }

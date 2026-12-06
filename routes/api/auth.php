@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\App\DeviceController;
 use App\Http\Controllers\Api\V1\App\PasswordResetController;
 use App\Http\Controllers\Api\V1\App\StaffBroadcastController;
 use App\Http\Controllers\Api\V1\App\StaffController;
+use App\Http\Controllers\Api\V1\App\StaffMessageController;
 use App\Http\Controllers\Api\V1\App\TwoFactorController;
 use App\Http\Middleware\AuthenticateChannel;
 use App\Http\Middleware\AuthenticateServiceClient;
@@ -90,6 +91,15 @@ Route::prefix('v1/app')->name('api.v1.app.')->group(function (): void {
         Route::post('inbox/read-all', [StaffBroadcastController::class, 'readAll'])->name('inbox.read-all');
         Route::post('inbox/{broadcastId}/read', [StaffBroadcastController::class, 'read'])
             ->whereUuid('broadcastId')->name('inbox.read');
+
+        // Mensajería INTERNA peer-to-peer (cualquier rol): el operador escribe a otros operadores; los mensajes
+        // se agrupan en hilos y el remitente sale del token. El badge unificado sigue siendo `/app/inbox`.
+        Route::post('messages', [StaffMessageController::class, 'send'])->name('messages.send');
+        Route::get('messages/threads', [StaffMessageController::class, 'threads'])->name('messages.threads');
+        Route::get('messages/threads/{threadId}', [StaffMessageController::class, 'thread'])
+            ->whereUuid('threadId')->name('messages.thread');
+        Route::post('messages/threads/{threadId}/read', [StaffMessageController::class, 'read'])
+            ->whereUuid('threadId')->name('messages.thread.read');
 
         // Ficha del PERSONAL (cualquier rol, una sola vista): solo admin y supervisor.
         Route::prefix('staff')->name('staff.')->middleware('role:supervisor,admin')->group(function (): void {

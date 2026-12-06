@@ -5,10 +5,12 @@ declare(strict_types=1);
 use Logistics\Execution\Domain\Event\ShipmentDelivered;
 use Logistics\Execution\Domain\Event\ShipmentPartiallyDelivered;
 use Logistics\Execution\Domain\Model\Delivery;
+use Logistics\Execution\Domain\ValueObject\CollectedPayment;
 use Logistics\Execution\Domain\ValueObject\DeliveryId;
 use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Domain\ValueObject\DeviceContext;
 use Logistics\Execution\Domain\ValueObject\GeoPoint;
+use Logistics\Execution\Domain\ValueObject\PaymentMethod;
 use Logistics\Execution\Domain\ValueObject\ProofOfDelivery;
 
 const PARTIAL_TEST_AT = '2026-12-01T12:00:00Z';
@@ -252,4 +254,66 @@ it('restores deliveredUnitIds on reconstitution', function (): void {
 
     expect($reloaded->status())->toBe(DeliveryStatus::Delivered)
         ->and($reloaded->deliveredUnitIds())->toBe(['U-1', 'U-2', 'U-3']);
+});
+
+// --- COD parcial: cada lote de POD puede traer su propio cobro ---
+
+it('emits a PaymentCollected per batch that carries a COD payment', function (): void {
+    $d = partialDelivery();
+
+    // Primer lote con cobro (sigue PartiallyDelivered).
+    $d->recordProofOfDeliveryForUnits(
+        ['U-1'],
+        partialProof(),
+        partialGeo(),
+        partialDevice(),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
+        'k-cod-1',
+        3,
+        CollectedPayment::of(PaymentMethod::Cash, 5000),
+    );
+
+    $firstNames = array_map(static fn ($e): string => $e->eventName(), $d->releaseEvents());
+    expect($d->status())->toBe(DeliveryStatus::PartiallyDelivered)
+        ->and($firstNames)->toContain('execution.shipment_partially_delivered')
+        ->and($firstNames)->toContain('execution.payment_collected')
+        ->and($d->collectedPayment()?->amountCents)->toBe(5000);
+
+    // Segundo lote con otro cobro (cierra la entrega) → su propio PaymentCollected.
+    $d->recordProofOfDeliveryForUnits(
+        ['U-2', 'U-3'],
+        partialProof('QR-2'),
+        partialGeo(),
+        partialDevice(),
+        new DateTimeImmutable('2026-12-01T12:30:00Z'),
+        'k-cod-2',
+        3,
+        CollectedPayment::of(PaymentMethod::Qr, 7000),
+    );
+
+    $secondNames = array_map(static fn ($e): string => $e->eventName(), $d->releaseEvents());
+    expect($d->status())->toBe(DeliveryStatus::Delivered)
+        ->and($secondNames)->toContain('execution.shipment_delivered')
+        ->and($secondNames)->toContain('execution.payment_collected')
+        // La foto del cobro guarda el último registrado.
+        ->and($d->collectedPayment()?->amountCents)->toBe(7000)
+        ->and($d->collectedPayment()?->method)->toBe(PaymentMethod::Qr);
+});
+
+it('a partial batch without payment emits no PaymentCollected', function (): void {
+    $d = partialDelivery();
+
+    $d->recordProofOfDeliveryForUnits(
+        ['U-1'],
+        partialProof(),
+        partialGeo(),
+        partialDevice(),
+        new DateTimeImmutable(PARTIAL_TEST_AT),
+        'k-nocod',
+        3,
+    );
+
+    $names = array_map(static fn ($e): string => $e->eventName(), $d->releaseEvents());
+    expect($names)->not->toContain('execution.payment_collected')
+        ->and($d->collectedPayment())->toBeNull();
 });

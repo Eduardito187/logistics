@@ -241,6 +241,10 @@ final class DbShipmentListReader implements ShipmentListReader
             is_string($record->customer_id) ? $record->customer_id : null,
             $record->transport_mode,
             is_string($record->business_account_id) ? $record->business_account_id : null,
+            $record->cod_amount_cents !== null ? (int) $record->cod_amount_cents : null,
+            is_string($record->cod_currency) ? $record->cod_currency : null,
+            $record->service_level,
+            $record->sla_minutes !== null ? (int) $record->sla_minutes : null,
         );
     }
 }

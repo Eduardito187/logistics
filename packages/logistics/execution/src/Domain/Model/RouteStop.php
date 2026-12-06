@@ -9,6 +9,7 @@ use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\ValueObject\ArrivalSource;
 use Logistics\Execution\Domain\ValueObject\RouteStopId;
 use Logistics\Execution\Domain\ValueObject\RouteStopStatus;
+use Logistics\Execution\Domain\ValueObject\StopType;
 
 /**
  * Parada de la ruta del chofer: lo que el chofer deja (o intenta dejar) en un punto de la secuencia.
@@ -35,6 +36,9 @@ final class RouteStop
         private ?DateTimeImmutable $arrivedAt = null,
         private ?ArrivalSource $arrivalSource = null,
         private readonly ?DateTimeImmutable $attachedAt = null,
+        private readonly StopType $stopType = StopType::Delivery,
+        private readonly ?string $pickupNodeId = null,
+        private readonly ?string $consolidationNodeId = null,
     ) {}
 
     /**
@@ -43,6 +47,10 @@ final class RouteStop
      * `$attachedAt` solo se informa cuando la parada NO viene del plan publicado sino de una asignación
      * explícita (alguien sumó el pedido al camión): deja constancia de CUÁNDO se sumó, que es lo que permite
      * distinguir «se sumó ese día» de un pedido arrastrado de otro día.
+     *
+     * `$stopType` por defecto es `Delivery` (comportamiento histórico). Para una parada `Pickup` (recojo),
+     * `$shipmentId` puede ser una referencia sintética de recojo (no un envío real); `$pickupNodeId` es el
+     * comercio de origen y `$consolidationNodeId` el nodo donde se consolida lo levantado.
      */
     public static function plan(
         RouteStopId $id,
@@ -55,6 +63,9 @@ final class RouteStop
         ?float $lat = null,
         ?float $lng = null,
         ?DateTimeImmutable $attachedAt = null,
+        StopType $stopType = StopType::Delivery,
+        ?string $pickupNodeId = null,
+        ?string $consolidationNodeId = null,
     ): self {
         $trimmed = trim($shipmentId);
         if ($trimmed === '') {
@@ -79,6 +90,9 @@ final class RouteStop
             null,
             null,
             $attachedAt,
+            $stopType,
+            self::clean($pickupNodeId),
+            self::clean($consolidationNodeId),
         );
     }
 
@@ -100,6 +114,9 @@ final class RouteStop
         ?DateTimeImmutable $arrivedAt = null,
         ?ArrivalSource $arrivalSource = null,
         ?DateTimeImmutable $attachedAt = null,
+        StopType $stopType = StopType::Delivery,
+        ?string $pickupNodeId = null,
+        ?string $consolidationNodeId = null,
     ): self {
         return new self(
             $id,
@@ -116,6 +133,9 @@ final class RouteStop
             $arrivedAt,
             $arrivalSource,
             $attachedAt,
+            $stopType,
+            self::clean($pickupNodeId),
+            self::clean($consolidationNodeId),
         );
     }
 
@@ -294,6 +314,33 @@ final class RouteStop
     public function attachedAt(): ?DateTimeImmutable
     {
         return $this->attachedAt;
+    }
+
+    /**
+     * Tipo de parada: entrega (por defecto) o recojo. Lo usa la invariante de la ruta (el dedupe por envío
+     * no aplica a las paradas de recojo) y la vista de la ruta.
+     */
+    public function stopType(): StopType
+    {
+        return $this->stopType;
+    }
+
+    /** ¿Es una parada de recojo (no de entrega)? */
+    public function isPickup(): bool
+    {
+        return $this->stopType === StopType::Pickup;
+    }
+
+    /** Comercio de origen del recojo; null en una parada de entrega. */
+    public function pickupNodeId(): ?string
+    {
+        return $this->pickupNodeId;
+    }
+
+    /** Nodo destino donde se consolida lo levantado; null si no aplica. */
+    public function consolidationNodeId(): ?string
+    {
+        return $this->consolidationNodeId;
     }
 
     /**

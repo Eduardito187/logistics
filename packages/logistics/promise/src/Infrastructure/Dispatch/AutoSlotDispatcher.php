@@ -57,8 +57,16 @@ abstract readonly class AutoSlotDispatcher implements MessageDispatcher
             return;
         }
 
+        // Propaga el nivel de servicio del envío si el read lo expone; tolerante (null → standard aguas
+        // abajo). Así un envío express auto-sloteado adelanta su ventana dentro del día comprometido.
+        $serviceLevel = $this->orders->deliveryServiceLevel($shipmentId);
+
         try {
-            $this->commandBus->dispatch(new ReserveDeliveryDate($shipmentId, $date));
+            $this->commandBus->dispatch(new ReserveDeliveryDate(
+                shipmentId: $shipmentId,
+                date: $date,
+                serviceLevel: $serviceLevel,
+            ));
         } catch (PromiseException) {
             // Día no despachable / sin ventana con cupo factible: el envío queda en la cola "Unslotted"
             // para que operaciones lo resuelva. Tragar la excepción evita reintentos inútiles del mensaje.

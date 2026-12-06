@@ -38,6 +38,8 @@ final class NodeFactory extends Factory
             NodeType::CentralWarehouse => 'AC',
             NodeType::CarrierHub => 'CH',
             NodeType::BondedWarehouse => 'BW',
+            NodeType::RegionalWarehouse => 'RW',
+            NodeType::Agency => 'AG',
         };
 
         return [
@@ -91,6 +93,22 @@ final class NodeFactory extends Factory
     public function carrierHub(): self
     {
         return $this->state(fn (): array => ['type' => NodeType::CarrierHub->value]);
+    }
+
+    /**
+     * Estado: almacén regional (nodo intermedio que recibe el tramo interdepartamental y re-despacha).
+     */
+    public function regionalWarehouse(): self
+    {
+        return $this->state(fn (): array => ['type' => NodeType::RegionalWarehouse->value]);
+    }
+
+    /**
+     * Estado: agencia de un tercero (punto de handoff/terminal, análogo a un carrier_hub).
+     */
+    public function agency(): self
+    {
+        return $this->state(fn (): array => ['type' => NodeType::Agency->value]);
     }
 
     /**

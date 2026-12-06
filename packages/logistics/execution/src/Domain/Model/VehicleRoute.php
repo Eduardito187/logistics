@@ -771,10 +771,16 @@ final class VehicleRoute extends AggregateRoot
             if ($stop->sequence() !== $expected) {
                 throw ExecutionException::because('la secuencia de paradas debe ser 1..n sin huecos ni repetidos');
             }
-            if (isset($seenShipments[$stop->shipmentId()])) {
-                throw ExecutionException::because("el envío {$stop->shipmentId()} está dos veces en la ruta");
+            // El dedupe «ningún envío dos veces» aplica solo a las paradas de ENTREGA (su shipmentId es un
+            // envío real). Las paradas de RECOJO se identifican por comercio/secuencia (su shipmentId puede ser
+            // una referencia sintética), así que no entran al dedupe y no cambian el comportamiento de las
+            // rutas de entrega de siempre.
+            if (!$stop->isPickup()) {
+                if (isset($seenShipments[$stop->shipmentId()])) {
+                    throw ExecutionException::because("el envío {$stop->shipmentId()} está dos veces en la ruta");
+                }
+                $seenShipments[$stop->shipmentId()] = true;
             }
-            $seenShipments[$stop->shipmentId()] = true;
             $expected++;
         }
 
