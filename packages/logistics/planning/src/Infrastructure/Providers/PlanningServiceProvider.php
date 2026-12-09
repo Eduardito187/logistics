@@ -44,6 +44,7 @@ use Logistics\Planning\Application\Contract\RouteOriginLocator;
 use Logistics\Planning\Application\Contract\ShipmentPlanningFactsReader;
 use Logistics\Planning\Application\Contract\TripCandidateReader;
 use Logistics\Planning\Application\Contract\TripVehicleReader;
+use Logistics\Planning\Application\Contract\TruckLoadDataProvider;
 use Logistics\Planning\Application\Query\CompareRoutingBackends\CompareRoutingBackends;
 use Logistics\Planning\Application\Query\CompareRoutingBackends\CompareRoutingBackendsHandler;
 use Logistics\Planning\Application\Query\GetDailyPlanRun\GetDailyPlanRun;
@@ -52,6 +53,8 @@ use Logistics\Planning\Application\Query\GetPlan\GetPlan;
 use Logistics\Planning\Application\Query\GetPlan\GetPlanHandler;
 use Logistics\Planning\Application\Query\GetRouteQuality\GetRouteQuality;
 use Logistics\Planning\Application\Query\GetRouteQuality\GetRouteQualityHandler;
+use Logistics\Planning\Application\Query\GetTruckLoadPlan\GetTruckLoadPlan;
+use Logistics\Planning\Application\Query\GetTruckLoadPlan\GetTruckLoadPlanHandler;
 use Logistics\Planning\Application\Query\ListPlansByDate\ListPlansByDate;
 use Logistics\Planning\Application\Query\ListPlansByDate\ListPlansByDateHandler;
 use Logistics\Planning\Application\Query\ListTripCandidates\ListTripCandidates;
@@ -87,6 +90,7 @@ use Logistics\Planning\Domain\Service\RouteSequencer;
 use Logistics\Planning\Domain\Service\StraightLineMatrixBuilder;
 use Logistics\Planning\Domain\Service\VehicleCompatibility;
 use Logistics\Planning\Infrastructure\Adapter\BlackoutAwarePendingDeliveryProvider;
+use Logistics\Planning\Infrastructure\Adapter\DbTruckLoadDataProvider;
 use Logistics\Planning\Infrastructure\Adapter\EloquentPendingDeliveryProvider;
 use Logistics\Planning\Infrastructure\Adapter\EloquentRouteComparisonProblemProvider;
 use Logistics\Planning\Infrastructure\Adapter\EloquentRouteLoadProfileProvider;
@@ -156,6 +160,7 @@ final class PlanningServiceProvider extends ServiceProvider
         SuggestTripSequence::class => SuggestTripSequenceHandler::class,
         GetDailyPlanRun::class => GetDailyPlanRunHandler::class,
         GetRouteQuality::class => GetRouteQualityHandler::class,
+        GetTruckLoadPlan::class => GetTruckLoadPlanHandler::class,
         CompareRoutingBackends::class => CompareRoutingBackendsHandler::class,
         SetVehicleRestrictions::class => SetVehicleRestrictionsHandler::class,
         RemoveVehicleRestrictions::class => RemoveVehicleRestrictionsHandler::class,
@@ -194,6 +199,10 @@ final class PlanningServiceProvider extends ServiceProvider
 
         // Read-side: placa del camión y chofer del día para enriquecer los planes (en lote, sin N+1).
         $this->app->bind(PlanCrewLabels::class, DbPlanCrewLabels::class);
+
+        // Puerto de datos de la página de carga 3D (Truck 3D load): foto del cajón + bultos del plan del
+        // día, leídos en lote de flota/planes/líneas/catálogo (solo lectura, tolerante).
+        $this->app->bind(TruckLoadDataProvider::class, DbTruckLoadDataProvider::class);
 
         // Read-side del plan sin identificadores internos y del asistente de viajes: datos legibles y
         // ubicación de los envíos, el camión con su base, y los candidatos por cercanía (todo en lote).
