@@ -178,9 +178,10 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
         }
 
         // Orden estable por etiqueta para que la lista no dependa del orden del hash del agrupado.
+        // usort conserva la lista (claves 0..n), así que no hace falta array_values.
         usort($items, static fn (LoadItem $a, LoadItem $b): int => [$a->label, $a->sku] <=> [$b->label, $b->sku]);
 
-        return array_values($items);
+        return $items;
     }
 
     /**
