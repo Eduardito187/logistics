@@ -98,97 +98,150 @@
                 <p id="warehouse-3d-search-result" class="mt-2 text-xs text-gray-500 dark:text-gray-400"></p>
             </div>
 
-            {{-- Editor del diseño (OLA VI, F11.1): solo oficina (la página es OfficeOnly). Define la --}}
-            {{-- envolvente del nodo, AUTOGENERA la grilla de los bins sin coordenadas (un solo comando --}}
-            {{-- batcheado) y corrige un bin puntual. Cada guardado despacha su comando y repinta el visor. --}}
+            {{-- Asistente de diseño (OLA VI, F11.1): solo oficina (la página es OfficeOnly). En vez de pedir --}}
+            {{-- números sueltos, guía en 3 pasos: (1) elegir plantilla de tamaño, (2) elegir tamaño de --}}
+            {{-- estante y pasillo con botones, (3) un clic "Build warehouse" que fija la envolvente y acomoda --}}
+            {{-- los bins en una sola acción. Los campos numéricos crudos quedan en "Advanced options". --}}
             <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-4">
-                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Edit design') }}</h3>
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Design assistant') }}</h3>
 
-                {{-- (a) Envolvente del nodo: ancho/fondo/alto + punto de salida opcional. --}}
+                {{-- Paso 1: plantilla de tamaño del almacén. Al elegir una, rellena la envolvente; "Custom" --}}
+                {{-- revela las opciones avanzadas para dimensiones a medida. --}}
                 <div>
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Node envelope (meters)') }}</p>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
-                            <input id="wh3d-env-width" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
-                            <input id="wh3d-env-depth" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
-                            <input id="wh3d-env-height" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit X') }}
-                            <input id="wh3d-env-exit-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit Y') }}
-                            <input id="wh3d-env-exit-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                    </div>
-                    <button type="button" id="wh3d-save-envelope" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
-                        {{ __('Save envelope') }}
-                    </button>
-                </div>
-
-                {{-- (b) Generador automático de la grilla de bins sin coordenadas. --}}
-                <div class="border-t border-gray-100 pt-3 dark:border-white/10">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Auto-generate bin grid') }}</p>
-                    <p id="wh3d-unplaced-count" class="mt-1 text-xs text-gray-400"></p>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin width') }}
-                            <input id="wh3d-grid-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin depth') }}
-                            <input id="wh3d-grid-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin height') }}
-                            <input id="wh3d-grid-h" type="number" step="0.1" min="0.1" value="1.5" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Gap') }}
-                            <input id="wh3d-grid-gap" type="number" step="0.1" min="0" value="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Aisle') }}
-                            <input id="wh3d-grid-aisle" type="number" step="0.1" min="0" value="2.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Margin') }}
-                            <input id="wh3d-grid-margin" type="number" step="0.1" min="0" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                    </div>
-                    <button type="button" id="wh3d-auto-layout" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
-                        {{ __('Generate grid') }}
-                    </button>
-                </div>
-
-                {{-- (c) Edición manual de un bin: elegir por código (buscable con datalist) o clic en el 3D. --}}
-                <div class="border-t border-gray-100 pt-3 dark:border-white/10">
-                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Edit one bin') }}</p>
-                    <label class="mt-2 block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin code') }}
-                        <input id="wh3d-bin-picker" list="wh3d-bin-codes" autocomplete="off" aria-label="{{ __('Bin code') }}" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" placeholder="{{ __('Type or click a bin') }}" />
-                        <datalist id="wh3d-bin-codes"></datalist>
+                    <label for="wh3d-template" class="block text-xs font-medium uppercase tracking-wide text-gray-400">
+                        <span class="text-primary-600 dark:text-primary-400">1.</span> {{ __('Warehouse size') }}
                     </label>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos X') }}
-                            <input id="wh3d-bin-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Y') }}
-                            <input id="wh3d-bin-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Z') }}
-                            <input id="wh3d-bin-z" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
-                            <input id="wh3d-bin-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
-                            <input id="wh3d-bin-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                        <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
-                            <input id="wh3d-bin-h" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
-                        </label>
-                    </div>
-                    <button type="button" id="wh3d-save-bin" class="mt-2 w-full rounded-lg bg-primary-600 px-3 py-2 text-xs font-medium text-white hover:bg-primary-700">
-                        {{ __('Save bin') }}
-                    </button>
+                    <select
+                        id="wh3d-template"
+                        aria-label="{{ __('Warehouse size') }}"
+                        class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100"
+                    >
+                        <option value="store">{{ __('Small store') }} · 8 × 6 × 4 m</option>
+                        <option value="agency">{{ __('Agency') }} · 12 × 10 × 5 m</option>
+                        <option value="dc" selected>{{ __('Distribution center') }} · 25 × 40 × 8 m</option>
+                        <option value="custom">{{ __('Custom size…') }}</option>
+                    </select>
                 </div>
+
+                {{-- Paso 2: tamaño de estante y ancho de pasillo con botones (sin números). Marcan aria-pressed. --}}
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">
+                        <span class="text-primary-600 dark:text-primary-400">2.</span> {{ __('Shelf size') }}
+                    </p>
+                    <div class="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="{{ __('Shelf size') }}">
+                        <button type="button" data-binsize="small" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Small') }}</button>
+                        <button type="button" data-binsize="medium" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Medium') }}</button>
+                        <button type="button" data-binsize="large" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Large') }}</button>
+                    </div>
+                    <p class="mt-3 text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Aisle width') }}</p>
+                    <div class="mt-1 grid grid-cols-3 gap-2" role="group" aria-label="{{ __('Aisle width') }}">
+                        <button type="button" data-aisle="narrow" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Narrow') }}</button>
+                        <button type="button" data-aisle="normal" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Normal') }}</button>
+                        <button type="button" data-aisle="wide" class="wh3d-chip rounded-lg border border-gray-300 px-2 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 dark:border-white/10 dark:text-gray-300 dark:hover:bg-white/5">{{ __('Wide') }}</button>
+                    </div>
+                </div>
+
+                {{-- Paso 3: un solo botón hace todo (envolvente + acomodar bins). --}}
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-400">
+                        <span class="text-primary-600 dark:text-primary-400">3.</span> {{ __('Build it') }}
+                    </p>
+                    <button type="button" id="wh3d-quick-build" class="mt-1 w-full rounded-lg bg-primary-600 px-3 py-2.5 text-sm font-semibold text-white hover:bg-primary-700">
+                        {{ __('Build warehouse') }}
+                    </button>
+                    <p id="wh3d-quick-hint" class="mt-2 text-xs text-gray-400"></p>
+                    <p id="wh3d-unplaced-count" class="mt-1 text-xs text-gray-400"></p>
+                </div>
+
+                {{-- Opciones avanzadas: los campos numéricos exactos (envolvente + grilla) para quien los quiera. --}}
+                <details class="border-t border-gray-100 pt-3 dark:border-white/10">
+                    <summary class="cursor-pointer text-xs font-medium uppercase tracking-wide text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">{{ __('Advanced options') }}</summary>
+
+                    {{-- Envolvente del nodo: ancho/fondo/alto + punto de salida opcional. --}}
+                    <div class="mt-3">
+                        <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Node envelope (meters)') }}</p>
+                        <div class="mt-2 grid grid-cols-3 gap-2">
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
+                                <input id="wh3d-env-width" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
+                                <input id="wh3d-env-depth" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
+                                <input id="wh3d-env-height" type="number" step="0.1" min="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit X') }}
+                                <input id="wh3d-env-exit-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Exit Y') }}
+                                <input id="wh3d-env-exit-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                        </div>
+                        <button type="button" id="wh3d-save-envelope" class="mt-2 w-full rounded-lg bg-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                            {{ __('Save envelope') }}
+                        </button>
+                    </div>
+
+                    {{-- Generador automático de la grilla de bins sin coordenadas. --}}
+                    <div class="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
+                        <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Auto-generate bin grid') }}</p>
+                        <div class="mt-2 grid grid-cols-3 gap-2">
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin width') }}
+                                <input id="wh3d-grid-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin depth') }}
+                                <input id="wh3d-grid-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin height') }}
+                                <input id="wh3d-grid-h" type="number" step="0.1" min="0.1" value="1.5" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Gap') }}
+                                <input id="wh3d-grid-gap" type="number" step="0.1" min="0" value="0.1" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Aisle') }}
+                                <input id="wh3d-grid-aisle" type="number" step="0.1" min="0" value="2.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Margin') }}
+                                <input id="wh3d-grid-margin" type="number" step="0.1" min="0" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                        </div>
+                        <button type="button" id="wh3d-auto-layout" class="mt-2 w-full rounded-lg bg-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                            {{ __('Generate grid') }}
+                        </button>
+                    </div>
+
+                    {{-- Edición manual de un bin: elegir por código (buscable con datalist) o clic en el 3D. --}}
+                    <div class="mt-3 border-t border-gray-100 pt-3 dark:border-white/10">
+                        <p class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ __('Edit one bin') }}</p>
+                        <label class="mt-2 block text-xs text-gray-500 dark:text-gray-400">{{ __('Bin code') }}
+                            <input id="wh3d-bin-picker" list="wh3d-bin-codes" autocomplete="off" aria-label="{{ __('Bin code') }}" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" placeholder="{{ __('Type or click a bin') }}" />
+                            <datalist id="wh3d-bin-codes"></datalist>
+                        </label>
+                        <div class="mt-2 grid grid-cols-3 gap-2">
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos X') }}
+                                <input id="wh3d-bin-x" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Y') }}
+                                <input id="wh3d-bin-y" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Pos Z') }}
+                                <input id="wh3d-bin-z" type="number" step="0.1" min="0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Width') }}
+                                <input id="wh3d-bin-w" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Depth') }}
+                                <input id="wh3d-bin-d" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                            <label class="block text-xs text-gray-500 dark:text-gray-400">{{ __('Height') }}
+                                <input id="wh3d-bin-h" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
+                            </label>
+                        </div>
+                        <button type="button" id="wh3d-save-bin" class="mt-2 w-full rounded-lg bg-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                            {{ __('Save bin') }}
+                        </button>
+                    </div>
+                </details>
             </div>
 
             {{-- Detalle del bin clickeado. Lo rellena el JS. --}}
@@ -261,6 +314,29 @@
         const binH = document.getElementById('wh3d-bin-h');
         const saveBinBtn = document.getElementById('wh3d-save-bin');
 
+        // Asistente de diseño: plantilla de tamaño + presets de estante/pasillo + botón de un clic.
+        const templateSel = document.getElementById('wh3d-template');
+        const quickBuildBtn = document.getElementById('wh3d-quick-build');
+        const quickHint = document.getElementById('wh3d-quick-hint');
+        const binSizeChips = Array.from(document.querySelectorAll('[data-binsize]'));
+        const aisleChips = Array.from(document.querySelectorAll('[data-aisle]'));
+
+        // Plantillas de envolvente (metros); la salida se pone al centro del frente (x = ancho/2, y = 0).
+        const ENV_TEMPLATES = {
+            store: { width: 8, depth: 6, height: 4 },
+            agency: { width: 12, depth: 10, height: 5 },
+            dc: { width: 25, depth: 40, height: 8 },
+        };
+        // Presets de estante (ancho/fondo/alto, metros) y de ancho de pasillo (metros).
+        const BIN_SIZES = {
+            small: { w: 0.8, d: 0.8, h: 1.0 },
+            medium: { w: 1.0, d: 1.0, h: 1.5 },
+            large: { w: 1.2, d: 1.2, h: 2.0 },
+        };
+        const AISLES = { narrow: 1.5, normal: 2.0, wide: 3.0 };
+        let selectedBinSize = 'medium';
+        let selectedAisle = 'normal';
+
         // Mapa código → bin del layout actual (para resolver la edición manual por código).
         let binByCode = {};
 
@@ -316,6 +392,8 @@
             selectBin: @js(__('Select a bin to see its detail.')),
             unplacedCount: @js(__(':count bins have no coordinates yet.')),
             allPlaced: @js(__('All bins have coordinates.')),
+            building: @js(__('Building…')),
+            quickHint: @js(__('Sets the warehouse size and arranges the existing locations into a grid.')),
         };
 
         // Escapa texto para el HTML inyectado (los datos vienen del servidor, pero evitamos romper el markup).
@@ -405,10 +483,19 @@
             binH.value = typeof bin.dim_h === 'number' ? bin.dim_h : (binH.value || 1.0);
         };
 
+        // Si el nodo YA tiene envolvente, la plantilla pasa a "Custom" para no pisar sus medidas reales.
+        const syncTemplateState = (layout) => {
+            const env = (layout && layout.envelope) || null;
+            if (templateSel && env && typeof env.width === 'number' && env.width > 0) {
+                templateSel.value = 'custom';
+            }
+        };
+
         // Refresca todo el panel de edición con el layout vigente.
         const refreshEditPanel = (layout) => {
             fillEnvelopeForm(layout);
             refreshBinCodes(layout);
+            syncTemplateState(layout);
         };
 
         // Aplica un layout nuevo a la escena y refresca la lista de bins sin coordenadas y el editor.
@@ -490,6 +577,70 @@
         saveBinBtn && saveBinBtn.addEventListener('click', onSaveBin);
         // Al elegir un código en el datalist, prefill del formulario del bin.
         binPicker && binPicker.addEventListener('change', () => fillBinForm(binByCode[(binPicker.value || '').trim()]));
+
+        // --- Asistente de diseño (one-click) ---
+
+        // Marca el chip activo (aria-pressed + estilo primario) dentro de un grupo.
+        const paintChips = (chips, value, attr) => {
+            chips.forEach((c) => {
+                const on = c.getAttribute(attr) === value;
+                c.setAttribute('aria-pressed', on ? 'true' : 'false');
+                c.classList.toggle('bg-primary-600', on);
+                c.classList.toggle('text-white', on);
+                c.classList.toggle('border-primary-600', on);
+            });
+        };
+        paintChips(binSizeChips, selectedBinSize, 'data-binsize');
+        paintChips(aisleChips, selectedAisle, 'data-aisle');
+        if (quickHint) { quickHint.textContent = L.quickHint; }
+
+        binSizeChips.forEach((c) => c.addEventListener('click', () => {
+            selectedBinSize = c.getAttribute('data-binsize');
+            paintChips(binSizeChips, selectedBinSize, 'data-binsize');
+        }));
+        aisleChips.forEach((c) => c.addEventListener('click', () => {
+            selectedAisle = c.getAttribute('data-aisle');
+            paintChips(aisleChips, selectedAisle, 'data-aisle');
+        }));
+
+        // Vuelca una plantilla de tamaño en los campos de envolvente (los avanzados quedan sincronizados).
+        const applyTemplateToEnvelope = (key) => {
+            const t = ENV_TEMPLATES[key];
+            if (!t) { return; }
+            envWidth.value = t.width;
+            envDepth.value = t.depth;
+            envHeight.value = t.height;
+            envExitX.value = t.width / 2;
+            envExitY.value = 0;
+        };
+        templateSel && templateSel.addEventListener('change', () => {
+            if (templateSel.value !== 'custom') { applyTemplateToEnvelope(templateSel.value); }
+        });
+
+        // Un clic: fija la envolvente (plantilla o campos avanzados si "custom") y, en cadena, acomoda los
+        // bins sin coordenadas con el tamaño de estante y el pasillo elegidos. Dos comandos, una acción.
+        const onQuickBuild = () => {
+            if (templateSel && templateSel.value !== 'custom') { applyTemplateToEnvelope(templateSel.value); }
+            const bs = BIN_SIZES[selectedBinSize] || BIN_SIZES.medium;
+            const aisle = AISLES[selectedAisle] != null ? AISLES[selectedAisle] : 2.0;
+            if (quickBuildBtn) { quickBuildBtn.disabled = true; }
+            if (quickHint) { quickHint.textContent = L.building; }
+            const done = () => {
+                if (quickBuildBtn) { quickBuildBtn.disabled = false; }
+                if (quickHint) { quickHint.textContent = L.quickHint; }
+            };
+            live.call(() => $wire.saveEnvelope({
+                width: val(envWidth), depth: val(envDepth), height: val(envHeight),
+                exit_x: val(envExitX), exit_y: val(envExitY),
+            }), (layout) => {
+                applyLayout(layout);
+                live.call(() => $wire.autoLayout({
+                    bin_width: bs.w, bin_depth: bs.d, bin_height: bs.h,
+                    gap: 0.1, aisle: aisle, margin: 1.0,
+                }), (layout2) => { applyLayout(layout2); done(); });
+            });
+        };
+        quickBuildBtn && quickBuildBtn.addEventListener('click', onQuickBuild);
 
         // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta la
         // escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.

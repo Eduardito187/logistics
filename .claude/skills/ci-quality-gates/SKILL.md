@@ -120,6 +120,14 @@ así: ahí el fix va en el código.
   `USER 101` al final. Probar que `uid 101` NO puede escribir (`touch` falla) y que igual sirve (200).
 
 ### Reliability (bugs) — en esta plataforma casi siempre son de accesibilidad en blades
+- **🔴 GOTCHA REcurrente #1 (3 veces ya): un TAG HTML literal DENTRO de un comentario Blade `{{-- … --}}`
+  dispara un BUG de Sonar.** El parser HTML de Sonar NO entiende `{{-- --}}` y lee el tag del texto como un
+  elemento real sin sus atributos → `Web:InputWithoutLabelCheck` (por un `<select>`/`<input>`/`<textarea>` en
+  un comentario, PR 115), `Web:FrameWithoutTitleCheck` (por un `<iframe>` en un comentario, PR 120), etc. El
+  elemento real de abajo suele estar perfecto; el culpable es el COMENTARIO. Fix: sacar los `<>` del comentario
+  (escribir "lista desplegable"/"iframe"/"campo" sin corchetes angulares). **REGLA DURA: nunca escribir
+  `<select>`/`<input>`/`<textarea>`/`<iframe>`/`<img>`/`<a>` con corchetes en un comentario Blade.** Grep útil:
+  `grep -rnE '\{\{--.*<(select|input|textarea|iframe|img|a)[ >]' resources packages`.
 - **S6853 input sin label** → agregar `id` + `aria-label` al `<input>`/`<textarea>`/`<select>`.
 - **S1082 `<div>`/`<li>` con `@click` sin teclado** → agregar `@keydown.*` simétrico (`@keydown.escape`,
   `@keydown.stop`). Sonar reconoce la sintaxis Alpine `@click`/`@keydown`.
@@ -152,6 +160,18 @@ Cuando el dueño pide arreglar TODO, hacerlo, pero con cambios mecánicos y prob
 - **Bloque vacío `function (...) {}`** como logger no-op → propiedad `?Closure` + método `say()` que
   chequea null. OJO al reemplazar en masa `($this->log)(` por `$this->say(`: no tocar la línea DENTRO de
   `say()` (recursión infinita).
+- **Bloque vacío en un test-double** (un `save()`/`saveGeometries()` espía que no hace nada, S1186) → NO
+  borrar el método (rompe el contrato de la interfaz); meterle un comentario en español que diga por qué
+  está vacío (`// Espía de prueba: no persiste nada.`). Sonar deja de marcarlo.
+- **S107 "too many parameters" (>7)** → agrupar los parámetros afines en un **value object** (`final
+  readonly`) que valide sus propios rangos, y pasar ESE objeto. Verificado (PR 120): `GridArrangement` pasó
+  de 8→7 params extrayendo `BinCapacity(maxWeightKg, maxVolumeM3)`. El VO puede ser `?Tipo = null`; el
+  consumidor hace `$capacity?->maxWeightKg`. Actualizar los call-sites (incluidos los tests) a la firma
+  nueva (`::of(..., capacity: new BinCapacity(...))`).
+- **S1142 ">3 returns"** en un repo/locator → extraer la rama de más returns a un método privado
+  (`lookupCached(): ?string`) que devuelva `null` como "no encontrado"; el público queda con ≤3 returns.
+- **S1488 "immediate return"** en un pluck tipado → inline, envuelto en `array_values(...)` para que
+  PHPStan lo vea como `list<string>` (las claves 0..n), no `array<int,string>`.
 - **Shell**: `[` → `[[ … && … ]]` en scripts bash (no en `#!/bin/sh`); `case` sin `*)` → agregar
   `*) ;;` comentado; "assign positional parameter" → `local path="$1"`.
 - **PowerShell complejidad** → partir funciones y eliminar ramas para formatos que ya no existen.
@@ -230,6 +250,14 @@ docker compose exec -T app ./vendor/bin/phpstan analyse --memory-limit=1G    # 0
 docker compose exec -T app ./vendor/bin/pest                                 # exit 0, reportar N passed
 ```
 No pipear `pest` a `tail -N` en background: trunca el resumen "Tests: N passed". Confiar en exit 0 + cero FAIL.
+
+**`pint --dirty` se cuelga (timeout) en un árbol git enorme** (muchos untracked de agentes/build): resuelve
+el diff contra todo el working tree. Pasar **rutas explícitas** de lo tocado
+(`pint packages/logistics/warehouse packages/logistics/tracking resources/views/...`) en vez de `--dirty`.
+
+**Pest serial con OOM**: 512M revienta en la suite completa → `php -d memory_limit=-1 ./vendor/bin/pest`.
+Para un gate acotado, pasar los directorios de los packages tocados
+(`./vendor/bin/pest packages/logistics/warehouse packages/logistics/tracking`).
 
 **En auto-mode, `pest` lo DENIEGA el clasificador como destructivo** (RefreshDatabase = `migrate:fresh`), ver
 [[pest-blocked-by-automode-classifier]]. Los demás gates (composer/pint/phpstan/`migrate --database=pgsql_direct`/
