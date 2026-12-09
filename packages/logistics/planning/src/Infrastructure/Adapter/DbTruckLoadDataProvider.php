@@ -147,7 +147,7 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
         }
 
         // Las claves numéricas de $bySku se convierten a int en PHP: se normalizan a string para el catálogo.
-        $skus = array_map(static fn (int|string $sku): string => (string) $sku, array_keys($bySku));
+        $skus = array_map(static fn (int | string $sku): string => (string) $sku, array_keys($bySku));
         $specs = $this->catalogSpecs($skus);
 
         $items = [];
@@ -210,7 +210,7 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
     /**
      * Líneas (sku, nombre, cantidad) de un lote de envíos. Tolerante: vacío si falla.
      *
-     * @param  list<string>                                      $shipmentIds
+     * @param  list<string>                                     $shipmentIds
      * @return list<array{sku: string, name: string, qty: int}>
      */
     private function lines(array $shipmentIds): array
@@ -240,7 +240,7 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
      * Medidas físicas y nombre del catálogo por canonical_sku, en lote. Tolerante: vacío si el catálogo no
      * está desplegado o la consulta falla (los bultos quedan sin dimensiones → no colocados).
      *
-     * @param  list<string>                                                                                               $skus
+     * @param  list<string>                                                                                                                  $skus
      * @return array<string, array{name: string, length_cm: float|null, width_cm: float|null, height_cm: float|null, weight_kg: float|null}>
      */
     private function catalogSpecs(array $skus): array

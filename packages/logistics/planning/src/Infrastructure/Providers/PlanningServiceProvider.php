@@ -39,12 +39,12 @@ use Logistics\Planning\Application\Command\SetShipmentRequirement\SetShipmentReq
 use Logistics\Planning\Application\Command\SetVehicleRestrictions\SetVehicleRestrictions;
 use Logistics\Planning\Application\Command\SetVehicleRestrictions\SetVehicleRestrictionsHandler;
 use Logistics\Planning\Application\Contract\PlanCrewLabels;
-use Logistics\Planning\Application\Contract\TruckLoadDataProvider;
 use Logistics\Planning\Application\Contract\PlanExecutionStatusReader;
 use Logistics\Planning\Application\Contract\RouteOriginLocator;
 use Logistics\Planning\Application\Contract\ShipmentPlanningFactsReader;
 use Logistics\Planning\Application\Contract\TripCandidateReader;
 use Logistics\Planning\Application\Contract\TripVehicleReader;
+use Logistics\Planning\Application\Contract\TruckLoadDataProvider;
 use Logistics\Planning\Application\Query\CompareRoutingBackends\CompareRoutingBackends;
 use Logistics\Planning\Application\Query\CompareRoutingBackends\CompareRoutingBackendsHandler;
 use Logistics\Planning\Application\Query\GetDailyPlanRun\GetDailyPlanRun;

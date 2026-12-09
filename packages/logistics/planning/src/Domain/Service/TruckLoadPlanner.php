@@ -163,7 +163,7 @@ final readonly class TruckLoadPlanner
      * determinista: primero las más pesadas, luego las de mayor volumen, luego por medidas. Las piezas sin
      * medidas (no ubicables) van al final para no entorpecer el acomodo de las que sí entran.
      *
-     * @param  list<LoadItem>                                                                                                  $items
+     * @param  list<LoadItem>                                                                                                    $items
      * @return list<array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float}>
      */
     private function explode(array $items): array
@@ -230,7 +230,7 @@ final readonly class TruckLoadPlanner
     /**
      * Agrupa TODOS los ítems como no colocados por un motivo (para el caso sin medidas del cajón).
      *
-     * @param  list<LoadItem>  $items
+     * @param  list<LoadItem> $items
      * @return list<UnfitBox>
      */
     private function groupUnfit(array $items, string $reason): array

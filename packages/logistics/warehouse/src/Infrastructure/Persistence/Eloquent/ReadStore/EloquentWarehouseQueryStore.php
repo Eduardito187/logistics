@@ -274,7 +274,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
      * por SKU canónico en UNA sola consulta. No importa modelos Eloquent del catálogo ni acopla al package
      * (DB directo, como otras páginas del admin). Mapa vacío si la tabla no existe o la consulta falla.
      *
-     * @param  list<string>                                                                                     $skus
+     * @param  list<string>                                                                                   $skus
      * @return array<string, array{name: string, l_cm: float | null, w_cm: float | null, h_cm: float | null}>
      */
     private function catalogDimensions(array $skus): array
