@@ -38,7 +38,27 @@
                     <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#38bdf8;"></span>
                     {{ __('Selected') }}
                 </span>
+                <span class="inline-flex items-center gap-2">
+                    <span style="display:inline-block;width:12px;height:12px;border-radius:3px;border:2px solid #ef4444;"></span>
+                    {{ __('Stowage warning') }}
+                </span>
             </div>
+
+            {{-- Color por orden de descarga (proxy LIFO). Al activarlo aparece la leyenda de degradado. --}}
+            <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="truck-3d-stopcolors" class="rounded border-gray-300 text-primary-600 dark:border-white/10 dark:bg-gray-800" />
+                    <span>{{ __('Color by delivery stop (unload order)') }}</span>
+                </label>
+                <span id="truck-3d-stop-legend" class="hidden items-center gap-2">
+                    <span>{{ __('First to unload') }}</span>
+                    <span style="display:inline-block;width:88px;height:10px;border-radius:5px;background:linear-gradient(90deg,hsl(135,60%,55%),hsl(213,60%,55%),hsl(290,60%,55%));"></span>
+                    <span>{{ __('Last to unload') }}</span>
+                </span>
+            </div>
+            <p id="truck-3d-stop-note" class="mt-1 hidden text-xs text-amber-600 dark:text-amber-400">
+                {{ __('Proxy: delivery stop per package is not provided by the backend yet; using reverse load order (LIFO).') }}
+            </p>
         </div>
 
         {{-- Panel lateral (ocupa 1/3): vehículo, fecha, cargar, ocupación, orden de carga y no-entra. --}}
@@ -80,6 +100,50 @@
                 </button>
             </div>
 
+            {{-- Reproducción de la secuencia de carga: Play/Pausa, velocidad y slider de paso (ver carga --}}
+            {{-- hasta la caja K). Lo gobierna el JS llamando a los métodos del visor. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-3">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Load playback') }}</h3>
+
+                <div class="flex items-center gap-2">
+                    <button
+                        type="button"
+                        id="truck-3d-play"
+                        class="rounded-lg bg-primary-600 px-3 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
+                    >
+                        {{ __('Play') }}
+                    </button>
+                    <label for="truck-3d-speed" class="ml-auto text-xs text-gray-500 dark:text-gray-400">{{ __('Speed') }}</label>
+                    <select
+                        id="truck-3d-speed"
+                        aria-label="{{ __('Speed') }}"
+                        class="rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100"
+                    >
+                        <option value="0.5">0.5×</option>
+                        <option value="1" selected>1×</option>
+                        <option value="2">2×</option>
+                        <option value="4">4×</option>
+                    </select>
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs text-gray-500 dark:text-gray-400">
+                        <span>{{ __('Step') }}</span>
+                        <span id="truck-3d-step-label">—</span>
+                    </div>
+                    <input
+                        id="truck-3d-step"
+                        type="range"
+                        min="0"
+                        max="0"
+                        value="0"
+                        step="1"
+                        aria-label="{{ __('Step') }}"
+                        class="mt-1 w-full"
+                    />
+                </div>
+            </div>
+
             {{-- Ocupación: barras de volumen y peso sobre la capacidad del camión. Las rellena el JS. --}}
             <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-3">
                 <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Load suggestions') }}</h3>
@@ -106,6 +170,14 @@
 
                 {{-- Lista de frases de sugerencia (compuestas server-side con __()). --}}
                 <ul id="truck-3d-suggestions" class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300"></ul>
+            </div>
+
+            {{-- Avisos de estiba: heurística client-side sobre el plan ya recibido (apilado pesado-sobre- --}}
+            {{-- liviano, centro de gravedad descentrado, sobrepeso/sobre-volumen). Las cajas señaladas se --}}
+            {{-- contornean en rojo en el 3D. Lo rellena el JS. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Stowage warnings') }}</h3>
+                <ul id="truck-3d-stow" class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300"></ul>
             </div>
 
             {{-- Detalle de la caja clickeada. Lo rellena el JS. --}}
@@ -158,6 +230,14 @@
         const weightBar = document.getElementById('truck-3d-weight-bar');
         const volumeLabel = document.getElementById('truck-3d-volume-label');
         const weightLabel = document.getElementById('truck-3d-weight-label');
+        const stowBox = document.getElementById('truck-3d-stow');
+        const playBtn = document.getElementById('truck-3d-play');
+        const speedSelect = document.getElementById('truck-3d-speed');
+        const stepRange = document.getElementById('truck-3d-step');
+        const stepLabel = document.getElementById('truck-3d-step-label');
+        const stopColorsChk = document.getElementById('truck-3d-stopcolors');
+        const stopLegend = document.getElementById('truck-3d-stop-legend');
+        const stopNote = document.getElementById('truck-3d-stop-note');
 
         // Sesión en vivo: corta el bucle de render y libera Three.js al salir con navegación SPA.
         const live = window.DismacLive.session({ el: container, component: $wire.__instance });
@@ -190,6 +270,19 @@
             usedOf: @js(__(':used of :cap')),
             kg: @js(__('kg')),
             m3: @js(__('m³')),
+            // Reproducción de la secuencia de carga.
+            play: @js(__('Play')),
+            pause: @js(__('Pause')),
+            stepOf: @js(__(':k of :n packages')),
+            // Avisos de estiba.
+            stowOk: @js(__('No stowage issues detected.')),
+            stowHeavyTop: @js(__('Heavier package stacked on a smaller one: :top rests on :bottom.')),
+            stowCgRear: @js(__('Center of gravity too far toward the rear — shift weight toward the cab.')),
+            stowCgFront: @js(__('Center of gravity too far toward the front — shift weight toward the rear.')),
+            stowCgSide: @js(__('Load is unbalanced side to side — redistribute weight left and right.')),
+            stowOverweight: @js(__('Overweight: the load exceeds the vehicle weight capacity.')),
+            stowOverVolume: @js(__('Over capacity: the load exceeds the vehicle volume capacity.')),
+            stowMore: @js(__('+:n more')),
         };
 
         // Escapa texto para el HTML inyectado (los datos vienen del servidor, pero evitamos romper el markup).
@@ -290,6 +383,121 @@
             '<div class="flex justify-between gap-3"><dt class="text-gray-500 dark:text-gray-400">' + esc(k)
             + '</dt><dd class="font-medium text-gray-800 dark:text-gray-100 text-right">' + v + '</dd></div>';
 
+        // ¿La caja es dibujable? (mismo criterio que dismac-truck3d.js, para alinear los índices.)
+        const stowDrawable = (b) => b
+            && typeof b.x === 'number' && typeof b.y === 'number' && typeof b.z === 'number'
+            && typeof b.l === 'number' && typeof b.w === 'number' && typeof b.h === 'number'
+            && b.l > 0 && b.w > 0 && b.h > 0;
+
+        // Cajas dibujables ORDENADAS por orden de carga: el índice coincide con drawnBoxes del visor, así
+        // los índices que resalta setStowWarnings apuntan a la caja correcta.
+        const stowBoxes = (plan) =>
+            ((plan && Array.isArray(plan.boxes)) ? plan.boxes : [])
+                .filter(stowDrawable)
+                .slice()
+                .sort((a, b) => (a.order || 0) - (b.order || 0));
+
+        // Nombre legible de una caja (producto + SKU; nunca "bulto").
+        const boxName = (b) => esc(b.label) + ' · ' + esc(b.sku);
+
+        /**
+         * Heurística de estiba, 100% client-side sobre el plan ya recibido. Devuelve { messages, flagged }:
+         * frases para el panel e índices de cajas a contornear en el 3D.
+         *
+         * LIMITACIÓN DE DATOS: el plan NO trae peso ni fragilidad por caja (PENDIENTE BACKEND). Se usa el
+         * VOLUMEN de la caja (l·w·h) como proxy de "peso": a mayor volumen, se asume más pesada. Reglas:
+         *  (a) APILADO: una caja apoyada sobre otra (su base ≈ el techo de la de abajo, tolerancia 5 cm, con
+         *      solape de planta ≥ 25% de la planta de la de arriba) y con volumen > 1.25× el de la de abajo
+         *      → "pesada sobre liviana". Se marca la caja de arriba.
+         *  (b) CENTRO DE GRAVEDAD: centroide ponderado por volumen de los centros de las cajas vs. el centro
+         *      del cajón. Desvío longitudinal (eje X, adelante/atrás) > 15% del largo → CG adelante/atrás.
+         *      Desvío lateral (eje Y, izq/der) > 12% del ancho → carga desbalanceada de lado.
+         *  (c) CAPACIDAD: weight_pct > 1 → sobrepeso; volume_pct > 1 → sobre-volumen (datos del servidor).
+         */
+        const computeStow = (plan) => {
+            const boxes = stowBoxes(plan);
+            const messages = [];
+            const flaggedSet = {};
+
+            // (a) Apilado pesado-sobre-liviano (volumen como proxy de peso).
+            const vol = (b) => b.l * b.w * b.h;
+            const overlapsXY = (a, b) => {
+                const ox = Math.min(a.x + a.l, b.x + b.l) - Math.max(a.x, b.x);
+                const oy = Math.min(a.y + a.w, b.y + b.w) - Math.max(a.y, b.y);
+                if (ox <= 0 || oy <= 0) { return false; }
+                return (ox * oy) >= 0.25 * (b.l * b.w); // solape ≥ 25% de la planta de la de arriba.
+            };
+            const heavyPairs = [];
+            for (let i = 0; i < boxes.length; i++) {
+                const top = boxes[i];
+                for (let j = 0; j < boxes.length; j++) {
+                    if (i === j) { continue; }
+                    const below = boxes[j];
+                    const restsOn = Math.abs((below.z + below.h) - top.z) <= 0.05;
+                    if (restsOn && overlapsXY(below, top) && vol(top) > vol(below) * 1.25) {
+                        flaggedSet[i] = true;
+                        heavyPairs.push({ top: top, bottom: below });
+                        break; // una advertencia por caja de arriba.
+                    }
+                }
+            }
+            const shownPairs = heavyPairs.slice(0, 4);
+            shownPairs.forEach((p) => {
+                messages.push({ level: 'warn', text: L.stowHeavyTop
+                    .replace(':top', boxName(p.top)).replace(':bottom', boxName(p.bottom)) });
+            });
+            if (heavyPairs.length > shownPairs.length) {
+                messages.push({ level: 'warn', text: L.stowMore.replace(':n', heavyPairs.length - shownPairs.length) });
+            }
+
+            // (b) Centro de gravedad (centroide ponderado por volumen).
+            if (boxes.length > 0) {
+                let totalV = 0, cx = 0, cy = 0;
+                boxes.forEach((b) => {
+                    const v = vol(b);
+                    totalV += v;
+                    cx += v * (b.x + b.l / 2);
+                    cy += v * (b.y + b.w / 2);
+                });
+                if (totalV > 0) {
+                    cx /= totalV; cy /= totalV;
+                    const v = (plan && plan.vehicle) || {};
+                    const toM = (cm) => (typeof cm === 'number' && cm > 0) ? cm / 100 : 0;
+                    let boxL = toM(v.cargo_l_cm), boxW = toM(v.cargo_w_cm);
+                    if (!(boxL > 0)) { boxes.forEach((b) => { boxL = Math.max(boxL, b.x + b.l); }); }
+                    if (!(boxW > 0)) { boxes.forEach((b) => { boxW = Math.max(boxW, b.y + b.w); }); }
+                    if (boxL > 0) {
+                        const fwd = (cx - boxL / 2) / boxL; // >0 = hacia la puerta/atrás.
+                        if (fwd > 0.15) { messages.push({ level: 'warn', text: L.stowCgRear }); }
+                        else if (fwd < -0.15) { messages.push({ level: 'warn', text: L.stowCgFront }); }
+                    }
+                    if (boxW > 0 && Math.abs((cy - boxW / 2) / boxW) > 0.12) {
+                        messages.push({ level: 'warn', text: L.stowCgSide });
+                    }
+                }
+            }
+
+            // (c) Capacidad (datos del servidor).
+            if ((plan && plan.weight_pct || 0) > 1) { messages.push({ level: 'danger', text: L.stowOverweight }); }
+            if ((plan && plan.volume_pct || 0) > 1) { messages.push({ level: 'danger', text: L.stowOverVolume }); }
+
+            return { messages: messages, flagged: Object.keys(flaggedSet).map((k) => parseInt(k, 10)) };
+        };
+
+        // Pinta el panel de avisos de estiba y contornea en 3D las cajas problemáticas.
+        const renderStow = (plan) => {
+            const res = computeStow(plan);
+            if (!res.messages.length) {
+                stowBox.innerHTML = '<li class="text-gray-500 dark:text-gray-400">' + esc(L.stowOk) + '</li>';
+            } else {
+                stowBox.innerHTML = res.messages.map((m) => {
+                    const dot = m.level === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400';
+                    return '<li class="flex gap-2"><span class="' + dot + '">⚠</span><span>' + esc(m.text) + '</span></li>';
+                }).join('');
+            }
+            if (viewer) { viewer.setStowWarnings(res.flagged); }
+        };
+
         let viewer = null;
 
         // Aplica un plan nuevo a la escena y refresca todos los paneles.
@@ -303,7 +511,33 @@
             renderSuggestions(currentPlan);
             renderOrder(currentPlan);
             renderUnplaced(currentPlan);
+            renderStow(currentPlan);
             updateEmptyState(currentPlan);
+            syncPlaybackControls();
+        };
+
+        // Sincroniza el slider de paso y el botón Play/Pausa con el estado del visor tras un plan nuevo.
+        const syncPlaybackControls = () => {
+            const total = viewer ? viewer.getBoxCount() : 0;
+            if (stepRange) {
+                stepRange.max = String(total);
+                stepRange.value = String(total);
+                stepRange.disabled = total === 0;
+            }
+            if (playBtn) { playBtn.disabled = total === 0; playBtn.textContent = L.play; }
+            renderStepLabel(total, total);
+        };
+
+        const renderStepLabel = (k, n) => {
+            if (stepLabel) { stepLabel.textContent = L.stepOf.replace(':k', k).replace(':n', n); }
+        };
+
+        // Callback del visor: refleja el avance de la secuencia en el slider y el botón.
+        const onSequence = (s) => {
+            playing = s.playing; // mantiene el toggle del botón en sincronía (p.ej. al terminar la carga).
+            if (stepRange && document.activeElement !== stepRange) { stepRange.value = String(s.step); }
+            renderStepLabel(s.step, s.total);
+            if (playBtn) { playBtn.textContent = s.playing ? L.pause : L.play; }
         };
 
         // Pide el plan al servidor por el QueryBus y repinta.
@@ -322,6 +556,31 @@
         dateInput && dateInput.addEventListener('change', reload);
         loadBtn && loadBtn.addEventListener('click', reload);
 
+        // Reproducción de la secuencia de carga: Play/Pausa alterna; el slider salta a un paso; el select
+        // fija la velocidad. Todo delega en los métodos públicos del visor.
+        let playing = false;
+        playBtn && playBtn.addEventListener('click', () => {
+            if (!viewer) { return; }
+            playing = !playing;
+            if (playing) { viewer.playLoadSequence(); } else { viewer.pauseLoadSequence(); }
+        });
+        stepRange && stepRange.addEventListener('input', () => {
+            if (!viewer) { return; }
+            playing = false;
+            viewer.setLoadStep(parseInt(stepRange.value, 10) || 0);
+        });
+        speedSelect && speedSelect.addEventListener('change', () => {
+            if (viewer) { viewer.setPlaybackSpeed(parseFloat(speedSelect.value) || 1); }
+        });
+
+        // Color por orden de descarga (proxy LIFO): alterna el coloreado y muestra/oculta la leyenda y el
+        // aviso de que la parada real aún no la expone el backend.
+        stopColorsChk && stopColorsChk.addEventListener('change', () => {
+            if (viewer) { viewer.setStopColors(stopColorsChk.checked); }
+            if (stopLegend) { stopLegend.classList.toggle('hidden', !stopColorsChk.checked); stopLegend.classList.toggle('inline-flex', stopColorsChk.checked); }
+            if (stopNote) { stopNote.classList.toggle('hidden', !stopColorsChk.checked); }
+        });
+
         // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta
         // la escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.
         (async () => {
@@ -336,8 +595,11 @@
                     container,
                     plan: currentPlan,
                     onBoxClick: (box) => showBox(box),
+                    onSequence: (s) => onSequence(s),
                 });
                 live.onDispose(() => { if (viewer) { viewer.dispose(); viewer = null; } });
+                // Respeta el toggle de color por descarga si ya estaba activo al remontar (SPA).
+                if (stopColorsChk && stopColorsChk.checked) { viewer.setStopColors(true); }
                 applyPlan(currentPlan);
             } catch (e) {
                 container.innerHTML = '<div style="color:#f87171;padding:1rem;font-size:0.875rem">'

@@ -18751,6 +18751,46 @@ components:
           type: array
           items:
             type: string
+        capabilities:
+          type: array
+          description: >
+            Capacidades (acciones permitidas) derivadas server-side del/los rol(es) del token y de las
+            feature flags. La app las usa para armar su menú sin cablear por rol. Vacío si la cuenta no
+            tiene rol válido.
+          items:
+            type: string
+            enum:
+            - route.view
+            - delivery.pod
+            - delivery.handoff
+            - delivery.fail
+            - odometer.record
+            - delivery.signature
+            - worklist.view
+            - picking.scan
+            - labels.print
+            - loading.scan
+            - node.receive
+            - pickup.counter
+            - transfer.receive
+            - returns.manage
+            - assignments.view
+            - trip.start
+            - trip.close
+            - rates.view
+            - delivery.close_short
+            - delivery.fail_resolve
+            - delivery.reschedule
+            - settlements.manage
+            - plan.view
+            - plan.publish
+            - trip.assistant
+            - crew.view
+            - vehicle.view
+            - staff.manage
+            - crews.manage
+            - calendar.manage
+            - reschedule.bulk
     MunicipalitySlot:
       type: object
       description: One promisable delivery slot for a customer's municipality. No PII.

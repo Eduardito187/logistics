@@ -1,0 +1,19 @@
+{
+  "_comentario": "Archivo de EJEMPLO con PLACEHOLDERS. Copialo a ids.local.json (ignorado por git) y reemplazá con ids reales de STAGING. NUNCA pongas datos de producción ni PII acá. Los scripts leen estos valores por variables de entorno (__ENV), no por este archivo; sirve de plantilla para armar el comando de lanzamiento.",
+  "base_url": "https://staging.example.interno",
+  "shipment_ids": [
+    "00000000-0000-7000-8000-000000000001",
+    "00000000-0000-7000-8000-000000000002"
+  ],
+  "vehicle_ids": [
+    "00000000-0000-7000-8000-0000000000a1",
+    "00000000-0000-7000-8000-0000000000a2"
+  ],
+  "tracking_references": [
+    "REFERENCIA-DE-PEDIDO-DEMO-1",
+    "REFERENCIA-DE-PEDIDO-DEMO-2"
+  ],
+  "kpis_date": "2026-12-10",
+  "plans_status": "published",
+  "plans_execution_status": ""
+}

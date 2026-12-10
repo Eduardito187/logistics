@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
+use Logistics\Warehouse\Domain\Service\RotationClassifier;
+use Logistics\Warehouse\Domain\Service\StockAgingCalculator;
 use Logistics\Warehouse\Domain\ValueObject\LocationPath;
 use Throwable;
 
@@ -17,6 +20,9 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
 {
     /** Tope de SKUs distintos que se detallan por bin en el gemelo 3D (el resto no se dibuja como caja). */
     private const CONTENTS_CAP = 6;
+
+    /** Ventana (días) para medir la velocidad de salida que define la clase de rotación A/B/C. */
+    private const ROTATION_WINDOW_DAYS = 30;
 
     public function locationsByNode(
         string $nodeId,
@@ -173,6 +179,11 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         // nodo; se adjunta solo a los bins COLOCADOS (los que el visor dibuja en 3D).
         $contentsByLocation = $this->contentsByLocation($nodeId);
 
+        // Heatmaps del gemelo (frente A2): clase de rotación por velocidad de salida y antigüedad del stock,
+        // ambas derivadas del ledger `warehouse_stock_movements` en UNA lectura por todo el nodo (sin N+1).
+        $rotationByLocation = $this->rotationClassByLocation($nodeId);
+        $oldestStockByLocation = $this->oldestStockAtByLocation($nodeId);
+
         $bins = [];
         foreach ($rows as $row) {
             $zone = (string) $row->zone;
@@ -204,12 +215,213 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 // El volumen usado real (dims de producto × cantidad) no se conoce en el WMS: lo refina el
                 // visor/slotting con el catálogo. Aquí queda null para no inventar un dato que no tenemos.
                 'used_volume_m3' => null,
+                // Heatmaps: clase de rotación (null si el bin no tuvo salidas en la ventana) y fecha de la
+                // entrada más antigua con stock vigente (null si el bin no tiene stock).
+                'rotation_class' => $rotationByLocation[(string) $row->id] ?? null,
+                'oldest_stock_at' => $oldestStockByLocation[(string) $row->id] ?? null,
                 // Contenido para dibujar las cajas reales dentro del bin (solo si está colocado).
                 'contents' => $isPlaced ? ($contentsByLocation[(string) $row->id] ?? []) : [],
             ];
         }
 
         return ['layout' => $layout, 'bins' => $bins];
+    }
+
+    public function warehouseLayoutAt(string $nodeId, string $at): array
+    {
+        // Envolvente del nodo (vigente: la geometría no está versionada).
+        $layoutRow = DB::table('warehouse_node_layouts')->where('node_id', $nodeId)->first();
+        $layout = $layoutRow === null ? null : [
+            'node_id' => (string) $layoutRow->node_id,
+            'width' => (float) $layoutRow->width,
+            'depth' => (float) $layoutRow->depth,
+            'height' => (float) $layoutRow->height,
+            'exit_x' => $layoutRow->exit_x !== null ? (float) $layoutRow->exit_x : null,
+            'exit_y' => $layoutRow->exit_y !== null ? (float) $layoutRow->exit_y : null,
+        ];
+
+        // Ocupación RECONSTRUIDA a `$at` desde el ledger: saldo por ubicación y SKUs con saldo > 0.
+        $occupancyByLocation = $this->occupancyAt($nodeId, $at);
+        $distinctSkusByLocation = $this->distinctSkusAt($nodeId, $at);
+
+        // Geometría vigente de cada bin del nodo (sin join de ocupación: la ocupación viene reconstruida).
+        $rows = DB::table('warehouse_locations AS loc')
+            ->where('loc.node_id', $nodeId)
+            ->orderBy('loc.code')
+            ->get([
+                'loc.id',
+                'loc.code',
+                'loc.zone',
+                'loc.aisle',
+                'loc.rack',
+                'loc.bin',
+                'loc.kind',
+                'loc.pos_x',
+                'loc.pos_y',
+                'loc.pos_z',
+                'loc.dim_w',
+                'loc.dim_d',
+                'loc.dim_h',
+                'loc.max_weight_kg',
+                'loc.max_volume_m3',
+            ]);
+
+        $bins = [];
+        foreach ($rows as $row) {
+            $zone = (string) $row->zone;
+            $aisle = $row->aisle !== null ? (string) $row->aisle : null;
+            $rack = $row->rack !== null ? (string) $row->rack : null;
+            $bin = $row->bin !== null ? (string) $row->bin : null;
+            $locationId = (string) $row->id;
+
+            $bins[] = [
+                'location_id' => $locationId,
+                'code' => (string) $row->code,
+                'path_label' => LocationPath::of($zone, $aisle, $rack, $bin)->label(),
+                'zone' => $zone,
+                'aisle' => $aisle,
+                'rack' => $rack,
+                'bin' => $bin,
+                'kind' => $row->kind !== null ? (string) $row->kind : 'rack',
+                'pos_x' => $row->pos_x !== null ? (float) $row->pos_x : null,
+                'pos_y' => $row->pos_y !== null ? (float) $row->pos_y : null,
+                'pos_z' => $row->pos_z !== null ? (float) $row->pos_z : null,
+                'dim_w' => $row->dim_w !== null ? (float) $row->dim_w : null,
+                'dim_d' => $row->dim_d !== null ? (float) $row->dim_d : null,
+                'dim_h' => $row->dim_h !== null ? (float) $row->dim_h : null,
+                'max_weight_kg' => $row->max_weight_kg !== null ? (float) $row->max_weight_kg : null,
+                'max_volume_m3' => $row->max_volume_m3 !== null ? (float) $row->max_volume_m3 : null,
+                // El saldo reconstruido puede ser 0 (bin vacío a esa fecha); nunca negativo.
+                'occupied_qty' => max(0, $occupancyByLocation[$locationId] ?? 0),
+                'distinct_skus' => $distinctSkusByLocation[$locationId] ?? 0,
+                'used_volume_m3' => null,
+                // Decisión documentada: en modo histórico NO se reconstruyen rotación ni antigüedad (ambas
+                // describen el estado vigente), ni el contenido por SKU con dimensiones del catálogo
+                // (requeriría reconstruir el saldo por SKU y cruzar el catálogo: caro y fuera del alcance del
+                // time-travel de ocupación). El visor dibuja la caja simple del bin con su ocupación.
+                'rotation_class' => null,
+                'oldest_stock_at' => null,
+                'contents' => [],
+            ];
+        }
+
+        return ['layout' => $layout, 'bins' => $bins];
+    }
+
+    /**
+     * Clase de rotación A/B/C por ubicación para el heatmap de rotación: suma las SALIDAS (deltas negativos)
+     * de cada ubicación del nodo en la ventana de observación y delega el corte por clases en la política de
+     * dominio. Una sola lectura agregada en SQL (sin valores de usuario en la expresión).
+     *
+     * @return array<string, string>
+     */
+    private function rotationClassByLocation(string $nodeId): array
+    {
+        $since = Carbon::now()->subDays(self::ROTATION_WINDOW_DAYS);
+
+        $rows = DB::table('warehouse_stock_movements')
+            ->select('location_id')
+            ->selectRaw('SUM(-delta) AS out_qty')
+            ->where('node_id', $nodeId)
+            ->where('delta', '<', 0)
+            ->where('occurred_at', '>=', $since)
+            ->groupBy('location_id')
+            ->get();
+
+        $outByLocation = [];
+        foreach ($rows as $row) {
+            $outByLocation[(string) $row->location_id] = (int) $row->out_qty;
+        }
+
+        return RotationClassifier::classify($outByLocation);
+    }
+
+    /**
+     * Fecha ISO8601 de la entrada más antigua con stock vigente por ubicación, para el heatmap de antigüedad.
+     * Lee TODOS los movimientos del nodo en una consulta (ordenados por ubicación y fecha ascendente) y deja
+     * la reconstrucción FIFO a la política de dominio.
+     *
+     * @return array<string, ?string>
+     */
+    private function oldestStockAtByLocation(string $nodeId): array
+    {
+        $rows = DB::table('warehouse_stock_movements')
+            ->where('node_id', $nodeId)
+            ->orderBy('location_id')
+            ->orderBy('occurred_at')
+            ->get(['location_id', 'delta', 'occurred_at']);
+
+        /** @var array<string, list<array{delta: int, occurred_at: string}>> $byLocation */
+        $byLocation = [];
+        foreach ($rows as $row) {
+            $byLocation[(string) $row->location_id][] = [
+                'delta' => (int) $row->delta,
+                'occurred_at' => $this->toIso8601($row->occurred_at),
+            ];
+        }
+
+        $result = [];
+        foreach ($byLocation as $locationId => $movements) {
+            $result[$locationId] = StockAgingCalculator::oldestStockAt($movements);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Saldo por ubicación a una fecha: suma de deltas con `occurred_at` <= `$at`. Agregado fijo en SQL.
+     *
+     * @return array<string, int>
+     */
+    private function occupancyAt(string $nodeId, string $at): array
+    {
+        $rows = DB::table('warehouse_stock_movements')
+            ->select('location_id')
+            ->selectRaw('SUM(delta) AS saldo')
+            ->where('node_id', $nodeId)
+            ->where('occurred_at', '<=', $at)
+            ->groupBy('location_id')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row->location_id] = (int) $row->saldo;
+        }
+
+        return $map;
+    }
+
+    /**
+     * SKUs distintos con saldo > 0 por ubicación a una fecha (deltas con `occurred_at` <= `$at` agrupados por
+     * ubicación y SKU, filtrando saldo positivo). Agregado fijo en SQL.
+     *
+     * @return array<string, int>
+     */
+    private function distinctSkusAt(string $nodeId, string $at): array
+    {
+        $rows = DB::table('warehouse_stock_movements')
+            ->select('location_id', 'sku')
+            ->where('node_id', $nodeId)
+            ->where('occurred_at', '<=', $at)
+            ->groupBy('location_id', 'sku')
+            ->havingRaw('SUM(delta) > 0')
+            ->get(['location_id', 'sku']);
+
+        $map = [];
+        foreach ($rows as $row) {
+            $locationId = (string) $row->location_id;
+            $map[$locationId] = ($map[$locationId] ?? 0) + 1;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Normaliza una marca de tiempo del ledger (timestamptz) a texto ISO8601 para el contrato de la API.
+     */
+    private function toIso8601(mixed $value): string
+    {
+        return Carbon::parse((string) $value)->toIso8601String();
     }
 
     /**

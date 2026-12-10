@@ -20,6 +20,7 @@ use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAt;
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
 use Logistics\Warehouse\Application\ReadModel\WarehouseLayoutView;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
@@ -186,6 +187,30 @@ final class Warehouse3DTwin extends Page
         try {
             /** @var WarehouseLayoutView $view */
             $view = app(QueryBus::class)->ask(new GetWarehouseLayout($nodeId));
+
+            return $view->toArray();
+        } catch (Throwable) {
+            return ['node_id' => $nodeId, 'envelope' => null, 'bins' => []];
+        }
+    }
+
+    /**
+     * Layout espacial del nodo RECONSTRUIDO a una fecha/hora pasada (time-travel, A2): misma forma que
+     * `layout()` (envolvente + bins), pero con la ocupación tal como estaba en `$at` (ISO8601). Solo lectura por
+     * el QueryBus (GetWarehouseLayoutAt), igual patrón que `layout()`. Lo llama el navegador al mover el slider
+     * de tiempo (`$wire.layoutAt(id, at)`). Tolerante: layout vacío si la lectura falla o el instante es inválido.
+     *
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function layoutAt(string $nodeId, string $at): array
+    {
+        if (trim($nodeId) === '' || trim($at) === '') {
+            return ['node_id' => trim($nodeId), 'envelope' => null, 'bins' => []];
+        }
+
+        try {
+            /** @var WarehouseLayoutView $view */
+            $view = app(QueryBus::class)->ask(new GetWarehouseLayoutAt($nodeId, $at));
 
             return $view->toArray();
         } catch (Throwable) {

@@ -10,6 +10,10 @@ namespace Logistics\Warehouse\Application\ReadModel;
  * volumen usado real (`usedVolumeM3`) es null cuando no se conocen las dimensiones del producto. `contents`
  * lista las SKUs principales del bin (nombre, cantidad y dimensiones físicas en cm) para dibujar las cajas
  * reales dentro del bin en el gemelo 3D; vacío en bins sin coordenadas o sin dimensiones conocidas.
+ *
+ * Para los heatmaps del gemelo (frente A2) expone además `rotationClass` (clase de rotación A/B/C por
+ * velocidad de salida en los últimos 30 días; null si el bin no tuvo salidas) y `oldestStockAt` (fecha
+ * ISO8601 de la entrada más antigua con stock vigente, para la antigüedad; null si el bin no tiene stock).
  */
 final readonly class BinCellView
 {
@@ -36,11 +40,13 @@ final readonly class BinCellView
         public int $occupiedQty,
         public int $distinctSkus,
         public ?float $usedVolumeM3,
+        public ?string $rotationClass = null,
+        public ?string $oldestStockAt = null,
         public array $contents = [],
     ) {}
 
     /**
-     * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents?: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>} $row
+     * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class?: ?string, oldest_stock_at?: ?string, contents?: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>} $row
      */
     public static function fromRow(array $row): self
     {
@@ -64,12 +70,14 @@ final readonly class BinCellView
             $row['occupied_qty'],
             $row['distinct_skus'],
             $row['used_volume_m3'],
+            $row['rotation_class'] ?? null,
+            $row['oldest_stock_at'] ?? null,
             $row['contents'] ?? [],
         );
     }
 
     /**
-     * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}
+     * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class: ?string, oldest_stock_at: ?string, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}
      */
     public function toArray(): array
     {
@@ -93,6 +101,8 @@ final readonly class BinCellView
             'occupied_qty' => $this->occupiedQty,
             'distinct_skus' => $this->distinctSkus,
             'used_volume_m3' => $this->usedVolumeM3,
+            'rotation_class' => $this->rotationClass,
+            'oldest_stock_at' => $this->oldestStockAt,
             'contents' => $this->contents,
         ];
     }
