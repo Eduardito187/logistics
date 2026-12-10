@@ -8,17 +8,23 @@ use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
+use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocation;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
+use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
 use Logistics\Warehouse\Application\ReadModel\WarehouseLayoutView;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
+use OpenSpout\Reader\XLSX\Reader as XlsxReader;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 /**
@@ -37,6 +43,7 @@ use Throwable;
 final class Warehouse3DTwin extends Page
 {
     use OfficeOnly;
+    use WithFileUploads;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube-transparent';
 
@@ -44,6 +51,9 @@ final class Warehouse3DTwin extends Page
 
     /** Nodo seleccionado (UUID interno; a la vista siempre va su nombre). Lo fija el selector por Livewire. */
     public ?string $nodeId = null;
+
+    /** Archivo del mapa a importar (.csv o .xlsx) subido por Livewire; se limpia tras importar. */
+    public ?TemporaryUploadedFile $mapFile = null;
 
     public static function getNavigationGroup(): string
     {
@@ -326,7 +336,8 @@ final class Warehouse3DTwin extends Page
         }
 
         try {
-            app(CommandBus::class)->dispatch(new SetLocationGeometry(
+            $commands = app(CommandBus::class);
+            $commands->dispatch(new SetLocationGeometry(
                 locationId: $locationId,
                 x: $this->float($data['pos_x'] ?? null),
                 y: $this->float($data['pos_y'] ?? null),
@@ -337,6 +348,11 @@ final class Warehouse3DTwin extends Page
                 maxWeightKg: $this->optionalFloat($data['max_weight_kg'] ?? null),
                 maxVolumeM3: $this->optionalFloat($data['max_volume_m3'] ?? null),
             ));
+            // Tipo físico (estantería/estante/armario): opcional; solo si el editor lo mandó.
+            $kind = $this->optionalString($data['kind'] ?? null);
+            if ($kind !== null) {
+                $commands->dispatch(new SetLocationKind(locationId: $locationId, kind: $kind));
+            }
         } catch (Throwable) {
             return $this->failed($nodeId, __('Could not save the bin geometry. Check the values.'));
         }
@@ -344,6 +360,290 @@ final class Warehouse3DTwin extends Page
         Notification::make()->title(__('Bin geometry saved.'))->success()->send();
 
         return $this->layout($nodeId);
+    }
+
+    /**
+     * Importa un MAPA del almacén desde un archivo .csv o .xlsx: cada fila es una ubicación (bin). Da de alta
+     * las que no existen (por código, idempotente: las existentes se saltan) y, si la fila trae posición
+     * (pos_x/pos_y/pos_z), le asigna su geometría. Así se arma todo el layout —pasillos, racks y bins— de una
+     * sola vez sin teclear número por número. Solo oficina. Tolerante: un archivo ilegible o una fila mala no
+     * rompen el visor; se informa el resultado y se devuelve el layout repintado.
+     *
+     * Columnas (con encabezado, en cualquier orden): code*, zone, aisle, rack, bin, kind (o type:
+     * rack|shelf|cabinet), pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3. Las
+     * posiciones van en METROS.
+     *
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function importMap(): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        if (!self::canAccess() || trim($nodeId) === '') {
+            return $this->failed($nodeId);
+        }
+        if (!$this->mapFile instanceof TemporaryUploadedFile) {
+            return $this->failed($nodeId, __('Choose a .csv or .xlsx file to import.'));
+        }
+
+        try {
+            $rows = $this->parseMapRows($this->mapFile);
+        } catch (Throwable) {
+            return $this->failed($nodeId, __('Could not read the file. Use the template as a guide.'));
+        }
+        if ($rows === []) {
+            return $this->failed($nodeId, __('The file has no rows to import.'));
+        }
+
+        $commands = app(CommandBus::class);
+
+        // Paso 1: dar de alta las ubicaciones nuevas (por código). Las ya existentes lanzan y se saltan.
+        $created = 0;
+        foreach ($rows as $row) {
+            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+            try {
+                $commands->dispatch(new CreateLocation(
+                    nodeId: $nodeId,
+                    code: $code,
+                    zone: $this->optionalString($row['zone'] ?? null) ?? 'A',
+                    aisle: $this->optionalString($row['aisle'] ?? null),
+                    rack: $this->optionalString($row['rack'] ?? null),
+                    bin: $this->optionalString($row['bin'] ?? null),
+                ));
+                $created++;
+            } catch (Throwable) {
+                // Ya existe (u otra razón de dominio): no se recrea, pero igual se intenta su geometría abajo.
+            }
+        }
+
+        // Paso 2: resolver código → location_id con el layout ya actualizado y aplicar la geometría de cada
+        // fila que traiga posición completa.
+        $idByCode = [];
+        foreach ($this->layout($nodeId)['bins'] as $bin) {
+            $idByCode[strtoupper((string) ($bin['code'] ?? ''))] = (string) ($bin['location_id'] ?? '');
+        }
+        $placed = 0;
+        foreach ($rows as $row) {
+            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            $locationId = $idByCode[$code] ?? '';
+            if ($locationId === '') {
+                continue;
+            }
+
+            // Tipo físico (columna `kind` o `type`): estantería/estante/armario. Se aplica aunque la fila no
+            // traiga posición (parseo tolerante en el handler).
+            $kind = $this->optionalString($row['kind'] ?? ($row['type'] ?? null));
+            if ($kind !== null) {
+                try {
+                    $commands->dispatch(new SetLocationKind(locationId: $locationId, kind: $kind));
+                } catch (Throwable) {
+                    // Tipo inválido de una fila: se ignora, no corta la importación.
+                }
+            }
+
+            if (!$this->rowHasGeometry($row)) {
+                continue;
+            }
+            try {
+                $commands->dispatch(new SetLocationGeometry(
+                    locationId: $locationId,
+                    x: $this->float($row['pos_x'] ?? null),
+                    y: $this->float($row['pos_y'] ?? null),
+                    z: $this->float($row['pos_z'] ?? null),
+                    w: $this->float($row['dim_w'] ?? null, 1.0),
+                    d: $this->float($row['dim_d'] ?? null, 1.0),
+                    h: $this->float($row['dim_h'] ?? null, 1.0),
+                    maxWeightKg: $this->optionalFloat($row['max_weight_kg'] ?? null),
+                    maxVolumeM3: $this->optionalFloat($row['max_volume_m3'] ?? null),
+                ));
+                $placed++;
+            } catch (Throwable) {
+                // Geometría inválida de una fila: se ignora esa fila, no corta la importación.
+            }
+        }
+
+        $this->mapFile = null;
+        Notification::make()
+            ->title(__(':created locations created, :placed positioned.', ['created' => $created, 'placed' => $placed]))
+            ->success()
+            ->send();
+
+        return $this->layout($nodeId);
+    }
+
+    /**
+     * Descarga una plantilla CSV de ejemplo (abre en Excel) con el encabezado exacto y tres filas de muestra,
+     * para que armar el mapa sea autoexplicativo. Las posiciones de la muestra van en metros.
+     */
+    public function downloadTemplate(): StreamedResponse
+    {
+        $header = 'code,zone,aisle,rack,bin,kind,pos_x,pos_y,pos_z,dim_w,dim_d,dim_h,max_weight_kg,max_volume_m3';
+        $sample = [
+            'A-01-01-A,A,01,01,A,rack,1,1,0,1,1,1.5,500,1.8',
+            'A-01-01-B,A,01,01,B,rack,1,1,1.5,1,1,1.5,500,1.8',
+            'A-01-02-A,A,01,02,A,shelf,3.1,1,0,1,1,0.9,300,1.0',
+            'B-01-01-A,B,01,01,A,cabinet,6.1,1,0,1.2,0.6,2.0,400,1.4',
+        ];
+        $csv = $header."\n".implode("\n", $sample)."\n";
+
+        return response()->streamDownload(static function () use ($csv): void {
+            echo $csv;
+        }, 'warehouse-map-template.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Lee las filas del archivo subido como mapas columna→valor (con encabezado). Elige el lector por
+     * extensión: .xlsx con OpenSpout; cualquier otra cosa como CSV.
+     *
+     * @return list<array<string, string>>
+     */
+    private function parseMapRows(TemporaryUploadedFile $file): array
+    {
+        $path = $file->getRealPath();
+        if ($path === '') {
+            return [];
+        }
+
+        return strtolower($file->getClientOriginalExtension()) === 'xlsx'
+            ? $this->parseXlsx($path)
+            : $this->parseCsv($path);
+    }
+
+    /**
+     * Lee un CSV con `fgetcsv` (sin dependencias): primera fila = encabezado normalizado.
+     *
+     * @return list<array<string, string>>
+     */
+    private function parseCsv(string $path): array
+    {
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return [];
+        }
+
+        $rows = [];
+        $header = null;
+        try {
+            // Argumentos explícitos (escape vacío) para evitar la deprecación del escape por defecto en PHP 8.4.
+            while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
+                $values = array_values(array_map(static fn (mixed $c): string => trim((string) $c), $cells));
+                if ($header === null) {
+                    $header = $this->normalizeHeader($values);
+
+                    continue;
+                }
+                $rows[] = $this->rowToAssoc($header, $values);
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Lee la primera hoja de un .xlsx con OpenSpout: primera fila = encabezado normalizado.
+     *
+     * @return list<array<string, string>>
+     */
+    private function parseXlsx(string $path): array
+    {
+        $reader = new XlsxReader;
+        $reader->open($path);
+
+        $rows = [];
+        $header = null;
+        try {
+            foreach ($reader->getSheetIterator() as $sheet) {
+                foreach ($sheet->getRowIterator() as $row) {
+                    $values = array_values(array_map($this->cellToString(...), $row->toArray()));
+                    if ($header === null) {
+                        $header = $this->normalizeHeader($values);
+
+                        continue;
+                    }
+                    $rows[] = $this->rowToAssoc($header, $values);
+                }
+
+                break; // solo la primera hoja
+            }
+        } finally {
+            $reader->close();
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Convierte una celda de OpenSpout (que puede venir como fecha, número, booleano o null) a string
+     * recortado. Las fechas se serializan a ISO; los tipos no escalares (p. ej. intervalos) quedan vacíos.
+     */
+    private function cellToString(mixed $cell): string
+    {
+        if ($cell instanceof \DateTimeInterface) {
+            return $cell->format('Y-m-d');
+        }
+
+        if (is_scalar($cell)) {
+            return trim((string) $cell);
+        }
+
+        return '';
+    }
+
+    /**
+     * Normaliza el encabezado: minúsculas y espacios → guion bajo (así "Pos X" ≡ "pos_x").
+     *
+     * @param  list<string> $values
+     * @return list<string>
+     */
+    private function normalizeHeader(array $values): array
+    {
+        return array_values(array_map(static fn (string $v): string => str_replace(' ', '_', strtolower(trim($v))), $values));
+    }
+
+    /**
+     * Combina encabezado + valores de una fila en un mapa columna→valor (ignora columnas sin nombre).
+     *
+     * @param  list<string>          $header
+     * @param  list<string>          $values
+     * @return array<string, string>
+     */
+    private function rowToAssoc(array $header, array $values): array
+    {
+        $row = [];
+        foreach ($header as $i => $key) {
+            if ($key === '') {
+                continue;
+            }
+            $row[$key] = $values[$i] ?? '';
+        }
+
+        return $row;
+    }
+
+    /**
+     * ¿La fila trae las tres posiciones (metros) para colocar el bin en 3D?
+     *
+     * @param array<string, string> $row
+     */
+    private function rowHasGeometry(array $row): bool
+    {
+        return is_numeric($row['pos_x'] ?? null)
+            && is_numeric($row['pos_y'] ?? null)
+            && is_numeric($row['pos_z'] ?? null);
+    }
+
+    /**
+     * Coerción a string opcional: null si viene vacío.
+     */
+    private function optionalString(mixed $value): ?string
+    {
+        $string = trim((string) ($value ?? ''));
+
+        return $string === '' ? null : $string;
     }
 
     /**

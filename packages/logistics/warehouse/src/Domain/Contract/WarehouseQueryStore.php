@@ -41,7 +41,7 @@ interface WarehouseQueryStore
      * Layout espacial completo de un nodo para el gemelo 3D del admin (OLA VI, F11.2): la envolvente del
      * nodo (o null si no fue definida) y TODOS sus bins con coordenadas, capacidad y ocupación agregada.
      *
-     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}>}
+     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}>}
      */
     public function warehouseLayout(string $nodeId): array;
 

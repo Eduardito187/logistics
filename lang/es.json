@@ -2502,5 +2502,19 @@
     ":count package(s) do not fit in the cargo box and were left out.": ":count bulto(s) no entran en el cajón y quedaron fuera.",
     ":count package(s) have no dimensions in the catalog and could not be placed.": ":count bulto(s) no tienen medidas en el catálogo y no se pudieron ubicar.",
     "All packages fit inside the cargo box.": "Todos los bultos entran en el cajón de carga.",
-    "Load the heaviest and largest packages first, following the loading order.": "Carga primero los bultos más pesados y grandes, siguiendo el orden de carga."
+    "Load the heaviest and largest packages first, following the loading order.": "Carga primero los bultos más pesados y grandes, siguiendo el orden de carga.",
+    "Import warehouse map": "Importar mapa del almacén",
+    "Upload a .csv or .xlsx with your locations. Each row is one bin; positions are in meters.": "Sube un .csv o .xlsx con tus ubicaciones. Cada fila es un bin; las posiciones van en metros.",
+    "Import map": "Importar mapa",
+    "Download template": "Descargar plantilla",
+    "Columns: code, zone, aisle, rack, bin, pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3.": "Columnas: code, zone, aisle, rack, bin, pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3.",
+    "Importing…": "Importando…",
+    "Choose a .csv or .xlsx file to import.": "Elige un archivo .csv o .xlsx para importar.",
+    "Could not read the file. Use the template as a guide.": "No se pudo leer el archivo. Usa la plantilla como guía.",
+    "The file has no rows to import.": "El archivo no tiene filas para importar.",
+    ":created locations created, :placed positioned.": ":created ubicaciones creadas, :placed posicionadas.",
+    "Rack (open shelving)": "Estantería (abierta)",
+    "Shelf (low open)": "Estante (bajo, abierto)",
+    "Cabinet (closed)": "Armario (cerrado)",
+    "Columns: code, zone, aisle, rack, bin, kind (rack/shelf/cabinet), pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3.": "Columnas: code, zone, aisle, rack, bin, kind (rack/shelf/cabinet), pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3."
 }

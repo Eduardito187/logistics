@@ -11,6 +11,7 @@ use Logistics\Warehouse\Domain\Event\LocationDeactivated;
 use Logistics\Warehouse\Domain\Event\LocationGeometryAssigned;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\ValueObject\BinGeometry;
+use Logistics\Warehouse\Domain\ValueObject\LocationKind;
 use Logistics\Warehouse\Domain\ValueObject\LocationPath;
 use Logistics\Warehouse\Domain\ValueObject\LocationStatus;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
@@ -31,6 +32,7 @@ final class WarehouseLocation extends AggregateRoot
         private readonly LocationPath $path,
         private LocationStatus $status,
         private ?BinGeometry $geometry = null,
+        private LocationKind $kind = LocationKind::Rack,
     ) {}
 
     /**
@@ -72,8 +74,9 @@ final class WarehouseLocation extends AggregateRoot
         LocationPath $path,
         LocationStatus $status,
         ?BinGeometry $geometry = null,
+        LocationKind $kind = LocationKind::Rack,
     ): self {
-        return new self($id, $nodeId, $code, $path, $status, $geometry);
+        return new self($id, $nodeId, $code, $path, $status, $geometry, $kind);
     }
 
     /**
@@ -156,6 +159,21 @@ final class WarehouseLocation extends AggregateRoot
     public function geometry(): ?BinGeometry
     {
         return $this->geometry;
+    }
+
+    /**
+     * Cambia el tipo físico del bin (estantería/estante/armario). Es un atributo presentacional del gemelo
+     * 3D: no emite evento de dominio (no afecta inventario, capacidad ni al outbox/SAP). Idempotente en
+     * efecto: reasignar el mismo tipo no hace nada.
+     */
+    public function changeKind(LocationKind $kind): void
+    {
+        $this->kind = $kind;
+    }
+
+    public function kind(): LocationKind
+    {
+        return $this->kind;
     }
 
     public function isActive(): bool

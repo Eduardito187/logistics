@@ -156,6 +156,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 'loc.aisle',
                 'loc.rack',
                 'loc.bin',
+                'loc.kind',
                 'loc.pos_x',
                 'loc.pos_y',
                 'loc.pos_z',
@@ -188,6 +189,8 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 'aisle' => $aisle,
                 'rack' => $rack,
                 'bin' => $bin,
+                // Tipo físico (estantería/estante/armario); tolerante a nulos de filas viejas (→ 'rack').
+                'kind' => $row->kind !== null ? (string) $row->kind : 'rack',
                 'pos_x' => $row->pos_x !== null ? (float) $row->pos_x : null,
                 'pos_y' => $row->pos_y !== null ? (float) $row->pos_y : null,
                 'pos_z' => $row->pos_z !== null ? (float) $row->pos_z : null,

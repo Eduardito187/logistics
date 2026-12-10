@@ -39,6 +39,8 @@ use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
 use Logistics\Warehouse\Application\Command\ReservePick\ReservePickHandler;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometryHandler;
+use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
+use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKindHandler;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayoutHandler;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
@@ -115,6 +117,8 @@ final class WarehouseServiceProvider extends ServiceProvider
         ReleasePickReservation::class => ReleasePickReservationHandler::class,
         // Gemelo 3D del almacén (OLA VI / F11.1-F11.3): geometría de bins, layout del nodo y slotting.
         SetLocationGeometry::class => SetLocationGeometryHandler::class,
+        // Tipo físico del bin (estantería/estante/armario) para el gemelo 3D.
+        SetLocationKind::class => SetLocationKindHandler::class,
         SetNodeLayout::class => SetNodeLayoutHandler::class,
         // Generador automático de grilla de bins (F11.1): coloca los bins sin coordenadas en una grilla.
         AutoLayoutNodeBins::class => AutoLayoutNodeBinsHandler::class,

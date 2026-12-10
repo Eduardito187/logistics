@@ -15,8 +15,8 @@ interface DeliveryReferenceReader
     /**
      * Mapa shipment_id → referencia legible. Un envío sin fila devuelve nulls; nunca lanza.
      *
-     * @param  list<string>                                                                                         $shipmentIds
-     * @return array<string, array{order_reference: string|null, customer_name: string|null, address: string|null}>
+     * @param  list<string>                                                                                                                                                $shipmentIds
+     * @return array<string, array{order_reference: string|null, customer_name: string|null, address: string|null, cod_amount_cents: int|null, cod_currency: string|null}>
      */
     public function forShipmentIds(array $shipmentIds): array;
 }

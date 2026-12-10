@@ -21,6 +21,7 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Factory\WarehouseLoc
  * @property string|null $rack
  * @property string|null $bin
  * @property bool        $active
+ * @property string      $kind
  * @property string|null $pos_x
  * @property string|null $pos_y
  * @property string|null $pos_z

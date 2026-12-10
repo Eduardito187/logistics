@@ -21,6 +21,7 @@
         cargo: 0x94a3b8, // gris azulado: líneas del cajón
         grid: 0x334155, // gris oscuro: cuadrícula del piso
         highlight: 0x38bdf8, // celeste: caja seleccionada
+        floor: 0x0f172a, // slate oscuro: piso OPACO del cajón (tapa la vista por debajo)
     };
 
     // Color estable por SKU: hash de la cadena → tono HSL. Mismo producto, mismo color en cada corrida.
@@ -66,6 +67,12 @@
         var controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
+        // Límites de cámara: como la base de una casa, NO se puede mirar el cajón por debajo del piso (solo
+        // de frente y desde arriba). El azimut (giro horizontal) queda libre para rodear el camión;
+        // minDistance/maxDistance se fijan al encuadrar.
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minPolarAngle = 0.08;
+        controls.screenSpacePanning = false;
 
         scene.add(new THREE.AmbientLight(0xffffff, 0.8));
         var dir = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -146,6 +153,8 @@
                 worldGroup.add(edges);
                 cargoGeo.dispose();
 
+                // Piso OPACO del cajón (tapa la vista por debajo) + cuadrícula encima.
+                addFloor(cargoL, cargoW);
                 var span = Math.max(cargoL, cargoW);
                 var grid = new THREE.GridHelper(span, Math.max(2, Math.round(span)), COLOR.cargo, COLOR.grid);
                 grid.position.set(cargoL / 2, 0, cargoW / 2);
@@ -181,6 +190,7 @@
             // Ni cajón ni cajas: cuadrícula base para que no sea un vacío negro que parece un error.
             if (!(cargoL > 0) && drawable.length === 0) {
                 var baseSize = 6;
+                addFloor(baseSize, baseSize);
                 var baseGrid = new THREE.GridHelper(baseSize, baseSize, COLOR.cargo, COLOR.grid);
                 baseGrid.position.set(baseSize / 2, 0, baseSize / 2);
                 worldGroup.add(baseGrid);
@@ -194,6 +204,18 @@
             return typeof cm === 'number' && cm > 0 ? cm / 100 : 0;
         }
 
+        // Piso OPACO del cajón: plano slate un pelín bajo la cuadrícula para que no se vea "a través".
+        function addFloor(l, w) {
+            var floorGeo = new THREE.PlaneGeometry(l, w);
+            var floor = new THREE.Mesh(
+                floorGeo,
+                new THREE.MeshStandardMaterial({ color: COLOR.floor, roughness: 1, metalness: 0 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set(l / 2, -0.01, w / 2);
+            worldGroup.add(floor);
+        }
+
         function frameCamera(bounds) {
             var l = bounds.l > 0 ? bounds.l : 4;
             var w = bounds.w > 0 ? bounds.w : 4;
@@ -201,6 +223,8 @@
             var cx = l / 2, cy = h / 2, cz = w / 2;
             var radius = Math.max(l, w, h);
             controls.target.set(cx, cy, cz);
+            controls.minDistance = Math.max(0.3, radius * 0.25);
+            controls.maxDistance = radius * 6;
             camera.position.set(cx + radius * 1.2, cy + radius * 1.1, cz + radius * 1.5);
             camera.near = Math.max(0.01, radius / 1000);
             camera.far = radius * 50;
@@ -256,6 +280,8 @@
         function animate() {
             if (disposed) { return; }
             raf = window.requestAnimationFrame(animate);
+            // El paneo nunca baja del piso (refuerza el límite de "no mirar por debajo").
+            if (controls.target.y < 0) { controls.target.y = 0; }
             controls.update();
             renderer.render(scene, camera);
         }
