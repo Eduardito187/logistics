@@ -13,6 +13,21 @@
  * Unidades y ejes: el plan trae las cajas en METROS (x,y,z esquina mínima; l,w,h medidas) y el cajón en
  * CENTÍMETROS (vehicle.cargo_*_cm → se divide por 100). Mapeo a Three.js: X = largo (x, l), Y = alto
  * (z, h, vertical), Z = ancho (y, w). Las coordenadas de una caja son su esquina mínima; se centra sobre ella.
+ *
+ * Capacidades extra (frente A3 — herramienta de carga real), TODAS client-side sobre el plan ya recibido:
+ *   1) SECUENCIA DE CARGA ANIMADA: reproduce la carga caja por caja en orden `order` (1→N). Cada caja
+ *      "entra" desde la PUERTA del cajón (extremo +X) deslizándose a su posición mientras crece de escala
+ *      0→1. API: `playLoadSequence()`, `pauseLoadSequence()`, `setLoadStep(k)`, `setPlaybackSpeed(x)`.
+ *   2) AVISOS DE ESTIBA: el visor NO calcula la heurística (la hace la vista con los mismos datos), pero
+ *      resalta en 3D las cajas problemáticas con un contorno rojo vía `setStowWarnings(indices)`.
+ *   3) COLOR POR ORDEN DE DESCARGA: `setStopColors(on)` recolorea las cajas por su orden de descarga. El
+ *      backend NO expone todavía la parada/secuencia de entrega por caja, así que se usa el ORDEN DE CARGA
+ *      INVERTIDO como proxy LIFO (lo último que entra es lo primero que se baja). PENDIENTE BACKEND:
+ *      exponer la parada real por caja para colorear por parada de la ruta del día.
+ *
+ * Índice de cajas: `setStowWarnings` y el color por descarga usan el MISMO orden que `drawnBoxes`: las
+ * cajas dibujables (isDrawable) ORDENADAS por `order` ascendente. La vista replica ese filtro+orden para
+ * que los índices que pasa coincidan con los de aquí.
  */
 (function () {
     'use strict';
@@ -21,6 +36,7 @@
         cargo: 0x94a3b8, // gris azulado: líneas del cajón
         grid: 0x334155, // gris oscuro: cuadrícula del piso
         highlight: 0x38bdf8, // celeste: caja seleccionada
+        warning: 0xef4444, // rojo: contorno de caja con aviso de estiba
         floor: 0x0f172a, // slate oscuro: piso OPACO del cajón (tapa la vista por debajo)
     };
 
@@ -42,6 +58,12 @@
             && box.l > 0 && box.w > 0 && box.h > 0;
     }
 
+    // Suaviza la entrada de una caja (empieza y termina lento): 1-(1-t)^2.
+    function easeOut(t) {
+        var c = t < 0 ? 0 : (t > 1 ? 1 : t);
+        return 1 - (1 - c) * (1 - c);
+    }
+
     function mount(opts) {
         opts = opts || {};
         var THREE = opts.THREE;
@@ -51,6 +73,8 @@
             return null;
         }
         var onBoxClick = typeof opts.onBoxClick === 'function' ? opts.onBoxClick : function () {};
+        // La vista escucha el avance de la secuencia para refrescar el slider y el botón Play/Pausa.
+        var onSequence = typeof opts.onSequence === 'function' ? opts.onSequence : function () {};
 
         var scene = new THREE.Scene();
         scene.background = new THREE.Color(0x0b1220); // fondo "noche" para contraste de las cajas.
@@ -92,9 +116,20 @@
         scene.add(worldGroup);
 
         var instanced = null; // InstancedMesh de los bultos.
-        var drawnBoxes = []; // lista de cajas dibujadas, en el MISMO orden que las instancias.
+        var drawnBoxes = []; // lista de cajas dibujadas, ORDENADAS por `order`, en el MISMO orden que las instancias.
+        var finalMatrices = []; // Matrix4 final (posición+escala) por caja, índice = drawnBoxes.
+        var finalScale = []; // {x,y,z} escala final por caja (para interpolar la entrada).
+        var finalPos = []; // {x,y,z} centro final por caja (para interpolar la entrada).
+        var sceneBounds = { l: 0, w: 0, h: 0 }; // dimensiones de encuadre (para ubicar la "puerta" de entrada).
         var highlightMesh = null; // wireframe sobre la caja seleccionada.
-        var highlightEdges = null; // EdgesGeometry reutilizada para el resaltado.
+        var highlightEdges = null; // EdgesGeometry reutilizada para el resaltado y los avisos.
+        var warnMeshes = []; // contornos rojos de las cajas con aviso de estiba.
+        var stopColorsOn = false; // ¿colorear por orden de descarga (proxy LIFO) en vez de por SKU?
+
+        // Estado de la secuencia de carga animada. step = cuántas cajas ya están 100% colocadas; si
+        // `playing`, la caja `step` está ENTRANDO con progreso `t` (0..1). speed multiplica la velocidad.
+        var seq = { playing: false, step: 0, t: 0, speed: 1, stepMs: 650 };
+        var lastTs = 0;
 
         var raycaster = new THREE.Raycaster();
         var pointer = new THREE.Vector2();
@@ -103,6 +138,7 @@
 
         function clearWorld() {
             clearHighlight();
+            clearWarnings();
             if (instanced) {
                 worldGroup.remove(instanced);
                 instanced.dispose();
@@ -114,6 +150,9 @@
                 disposeObject(child);
             }
             drawnBoxes = [];
+            finalMatrices = [];
+            finalScale = [];
+            finalPos = [];
         }
 
         function disposeObject(obj) {
@@ -126,6 +165,13 @@
                     mats.forEach(function (m) { if (m && typeof m.dispose === 'function') { m.dispose(); } });
                 }
             });
+        }
+
+        // Escala + posición → matriz (reutiliza `out`).
+        function compose(sx, sy, sz, px, py, pz, out) {
+            out.makeScale(sx, sy, sz);
+            out.setPosition(px, py, pz);
+            return out;
         }
 
         // Construye la escena a partir de un plan { vehicle, boxes }.
@@ -161,7 +207,11 @@
                 worldGroup.add(grid);
             }
 
-            var drawable = boxes.filter(isDrawable);
+            // Cajas dibujables ORDENADAS por orden de carga (1→N). El índice resultante es el contrato que
+            // comparten setStowWarnings y el color por descarga con la vista.
+            var drawable = boxes.filter(isDrawable).slice().sort(function (a, b) {
+                return (a.order || 0) - (b.order || 0);
+            });
             drawnBoxes = drawable;
             if (drawable.length > 0) {
                 instanced = new THREE.InstancedMesh(unitBox, boxMaterial, drawable.length);
@@ -170,11 +220,14 @@
                     var b = drawable[i];
                     // Esquina mínima (x largo, y ancho, z alto) → centro; escala (l, h, w). Un pelín menos
                     // (0.98) para dejar una fina separación visual entre cajas contiguas.
-                    tmpMatrix.makeScale(b.l * 0.98, b.h * 0.98, b.w * 0.98);
-                    tmpMatrix.setPosition(b.x + b.l / 2, b.z + b.h / 2, b.y + b.w / 2);
-                    instanced.setMatrixAt(i, tmpMatrix);
-                    tmpColor.setHSL(hueForSku(b.sku) / 360, 0.62, 0.55);
-                    instanced.setColorAt(i, tmpColor);
+                    var sl = b.l * 0.98, sh = b.h * 0.98, sw = b.w * 0.98;
+                    var px = b.x + b.l / 2, py = b.z + b.h / 2, pz = b.y + b.w / 2;
+                    finalScale[i] = { x: sl, y: sh, z: sw };
+                    finalPos[i] = { x: px, y: py, z: pz };
+                    var m = new THREE.Matrix4();
+                    compose(sl, sh, sw, px, py, pz, m);
+                    finalMatrices[i] = m;
+                    instanced.setMatrixAt(i, m);
 
                     if (!(cargoL > 0)) {
                         bounds.l = Math.max(bounds.l, b.x + b.l);
@@ -183,8 +236,8 @@
                     }
                 }
                 instanced.instanceMatrix.needsUpdate = true;
-                if (instanced.instanceColor) { instanced.instanceColor.needsUpdate = true; }
                 worldGroup.add(instanced);
+                applyColors(); // pinta por SKU o por descarga según el estado actual.
             }
 
             // Ni cajón ni cajas: cuadrícula base para que no sea un vacío negro que parece un error.
@@ -196,6 +249,16 @@
                 worldGroup.add(baseGrid);
                 bounds = { l: baseSize, w: baseSize, h: 2 };
             }
+
+            sceneBounds = bounds;
+
+            // Nuevo plan → la secuencia arranca "todo cargado" (comportamiento histórico: se ven todas las
+            // cajas). La vista puede luego animar con play/slider.
+            seq.playing = false;
+            seq.step = drawnBoxes.length;
+            seq.t = 0;
+            applyStep();
+            notifySequence();
 
             frameCamera(bounds);
         }
@@ -231,6 +294,150 @@
             camera.updateProjectionMatrix();
             controls.update();
         }
+
+        // ------------------------------------------------------------------ colores (SKU | descarga)
+
+        // Recolorea todas las instancias: por SKU (default) o por ORDEN DE DESCARGA (proxy LIFO del orden
+        // de carga invertido). Primera en bajar = extremo verde del degradado; última = extremo violeta.
+        function applyColors() {
+            if (!instanced || !instanced.instanceColor) { return; }
+            var total = drawnBoxes.length;
+            for (var i = 0; i < total; i++) {
+                if (stopColorsOn) {
+                    // drawnBoxes está en orden de CARGA (i=0 primero en cargar). LIFO: lo último en cargar
+                    // (i mayor) es lo PRIMERO en descargar. frac 0 = primera parada de descarga.
+                    var unloadRank = total > 1 ? (total - 1 - i) / (total - 1) : 0;
+                    var hue = 135 + unloadRank * 155; // 135° (verde) → 290° (violeta).
+                    tmpColor.setHSL(hue / 360, 0.6, 0.55);
+                } else {
+                    tmpColor.setHSL(hueForSku(drawnBoxes[i].sku) / 360, 0.62, 0.55);
+                }
+                instanced.setColorAt(i, tmpColor);
+            }
+            instanced.instanceColor.needsUpdate = true;
+        }
+
+        // API pública: alterna el coloreado por orden de descarga (proxy) vs por producto.
+        function setStopColors(on) {
+            stopColorsOn = !!on;
+            applyColors();
+        }
+
+        // ------------------------------------------------------------------ secuencia de carga animada
+
+        // Pinta el estado actual de la secuencia en el InstancedMesh: las primeras `step` cajas 100%
+        // colocadas y, si está reproduciéndose, la caja `step` entrando desde la puerta con progreso `t`.
+        function applyStep() {
+            if (!instanced) { return; }
+            var total = drawnBoxes.length;
+            var entering = seq.playing && seq.step < total;
+            var count = seq.step + (entering ? 1 : 0);
+            if (count > total) { count = total; }
+            if (count < 0) { count = 0; }
+            instanced.count = count;
+
+            for (var i = 0; i < seq.step && i < total; i++) {
+                instanced.setMatrixAt(i, finalMatrices[i]);
+            }
+            if (entering) {
+                var j = seq.step;
+                var b = drawnBoxes[j];
+                var fs = finalScale[j];
+                var fp = finalPos[j];
+                var e = easeOut(seq.t);
+                // Entra desde la PUERTA (extremo +X del cajón), deslizándose a su X final y creciendo 0→1.
+                var startX = sceneBounds.l + b.l * 0.5 + 0.3;
+                var px = startX + (fp.x - startX) * e;
+                compose(fs.x * e, fs.y * e, fs.z * e, px, fp.y, fp.z, tmpMatrix);
+                instanced.setMatrixAt(j, tmpMatrix);
+            }
+            instanced.instanceMatrix.needsUpdate = true;
+        }
+
+        // Avisa a la vista del estado de la secuencia (para el slider y el botón Play/Pausa).
+        function notifySequence() {
+            onSequence({ step: seq.step, total: drawnBoxes.length, playing: seq.playing });
+        }
+
+        // API pública: reproduce la carga desde donde esté; si ya terminó, reinicia desde la primera caja.
+        function playLoadSequence() {
+            if (drawnBoxes.length === 0) { return; }
+            if (seq.step >= drawnBoxes.length) { seq.step = 0; seq.t = 0; }
+            seq.playing = true;
+            lastTs = now();
+            notifySequence();
+        }
+
+        // API pública: pausa la reproducción conservando el avance actual.
+        function pauseLoadSequence() {
+            seq.playing = false;
+            applyStep();
+            notifySequence();
+        }
+
+        // API pública: muestra la carga HASTA la caja k (0..N) sin animar (para el slider de pasos).
+        function setLoadStep(k) {
+            var total = drawnBoxes.length;
+            var step = Math.round(Number(k) || 0);
+            if (step < 0) { step = 0; }
+            if (step > total) { step = total; }
+            seq.playing = false;
+            seq.step = step;
+            seq.t = 0;
+            applyStep();
+            notifySequence();
+        }
+
+        // API pública: velocidad de reproducción (1 = normal). Acotada a un rango sensato.
+        function setPlaybackSpeed(x) {
+            var s = Number(x);
+            if (!isFinite(s) || s <= 0) { s = 1; }
+            seq.speed = Math.max(0.1, Math.min(8, s));
+        }
+
+        function getBoxCount() {
+            return drawnBoxes.length;
+        }
+
+        function now() {
+            return (window.performance && typeof window.performance.now === 'function')
+                ? window.performance.now() : Date.now();
+        }
+
+        // ------------------------------------------------------------------ avisos de estiba (resaltado 3D)
+
+        // API pública: contornea en rojo las cajas señaladas por la vista (índices sobre drawnBoxes). La
+        // heurística la calcula la vista con los mismos datos; aquí solo se resalta en 3D.
+        function setStowWarnings(indices) {
+            clearWarnings();
+            if (!instanced) { return; }
+            var list = Array.isArray(indices) ? indices : [];
+            if (list.length === 0) { return; }
+            if (!highlightEdges) { highlightEdges = new THREE.EdgesGeometry(unitBox); }
+            for (var n = 0; n < list.length; n++) {
+                var idx = list[n];
+                if (typeof idx !== 'number' || idx < 0 || idx >= drawnBoxes.length || !finalMatrices[idx]) { continue; }
+                var mesh = new THREE.LineSegments(
+                    highlightEdges,
+                    new THREE.LineBasicMaterial({ color: COLOR.warning })
+                );
+                mesh.applyMatrix4(finalMatrices[idx].clone());
+                mesh.scale.multiplyScalar(1.03);
+                worldGroup.add(mesh);
+                warnMeshes.push(mesh);
+            }
+        }
+
+        function clearWarnings() {
+            for (var i = 0; i < warnMeshes.length; i++) {
+                var mesh = warnMeshes[i];
+                worldGroup.remove(mesh);
+                if (mesh.material && typeof mesh.material.dispose === 'function') { mesh.material.dispose(); }
+            }
+            warnMeshes = [];
+        }
+
+        // ------------------------------------------------------------------ clic / resaltado de selección
 
         // Clic → raycast contra el InstancedMesh → caja dibujada → resalta y avisa su detalle.
         function onClick(event) {
@@ -280,6 +487,24 @@
         function animate() {
             if (disposed) { return; }
             raf = window.requestAnimationFrame(animate);
+
+            // Avance de la secuencia de carga (si se está reproduciendo).
+            if (seq.playing) {
+                var total = drawnBoxes.length;
+                var t = now();
+                var dt = lastTs ? (t - lastTs) : 16;
+                lastTs = t;
+                seq.t += dt / (seq.stepMs / seq.speed);
+                while (seq.t >= 1 && seq.step < total) { seq.step++; seq.t -= 1; }
+                if (seq.step >= total) {
+                    seq.step = total;
+                    seq.t = 0;
+                    seq.playing = false;
+                    notifySequence();
+                }
+                applyStep();
+            }
+
             // El paneo nunca baja del piso (refuerza el límite de "no mirar por debajo").
             if (controls.target.y < 0) { controls.target.y = 0; }
             controls.update();
@@ -300,6 +525,7 @@
         function dispose() {
             if (disposed) { return; }
             disposed = true;
+            seq.playing = false;
             if (raf) { window.cancelAnimationFrame(raf); }
             renderer.domElement.removeEventListener('click', onClick);
             if (ro) { ro.disconnect(); } else { window.removeEventListener('resize', resize); }
@@ -321,6 +547,15 @@
         return {
             setPlan: setPlan,
             dispose: dispose,
+            // Secuencia de carga animada.
+            playLoadSequence: playLoadSequence,
+            pauseLoadSequence: pauseLoadSequence,
+            setLoadStep: setLoadStep,
+            setPlaybackSpeed: setPlaybackSpeed,
+            getBoxCount: getBoxCount,
+            // Color por orden de descarga (proxy LIFO) y avisos de estiba.
+            setStopColors: setStopColors,
+            setStowWarnings: setStowWarnings,
         };
     }
 

@@ -47,6 +47,57 @@
                     {{ __('Exit') }}
                 </span>
             </div>
+
+            {{-- Controles de visualización (A1/A2): etiquetas flotantes, minimapa y modo de color (heatmap). --}}
+            <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" id="wh3d-toggle-labels" checked class="rounded border-gray-300 text-primary-600 dark:border-white/20 dark:bg-gray-800" />
+                    {{ __('Labels') }}
+                </label>
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" id="wh3d-toggle-minimap" checked class="rounded border-gray-300 text-primary-600 dark:border-white/20 dark:bg-gray-800" />
+                    {{ __('Minimap') }}
+                </label>
+                <label class="inline-flex items-center gap-2">
+                    <span class="font-medium text-gray-600 dark:text-gray-300">{{ __('Color mode') }}:</span>
+                    <select id="wh3d-color-mode" aria-label="{{ __('Color mode') }}" class="rounded-lg border-gray-300 bg-white py-1 text-xs shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100">
+                        <option value="occupancy">{{ __('By occupancy') }}</option>
+                        <option value="skus">{{ __('By distinct SKUs') }}</option>
+                        <option value="rotation">{{ __('By rotation (ABC)') }}</option>
+                        <option value="aging">{{ __('By stock age') }}</option>
+                        <option value="none">{{ __('Base (by type)') }}</option>
+                    </select>
+                </label>
+            </div>
+            {{-- Leyenda simple del modo de color activo (texto, la rellena el JS). --}}
+            <p id="wh3d-mode-legend" class="mt-2 text-xs text-gray-400"></p>
+
+            {{-- Time-travel (A2): reconstruye la ocupación del almacén a una fecha/hora pasada; "Now" vuelve al --}}
+            {{-- layout vivo. La marca de tiempo activa se muestra a la derecha. --}}
+            <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-500 dark:text-gray-400">
+                <label for="wh3d-time-at" class="font-medium text-gray-600 dark:text-gray-300">{{ __('Time travel') }}:</label>
+                <input
+                    type="datetime-local"
+                    id="wh3d-time-at"
+                    aria-label="{{ __('Time travel') }}"
+                    class="rounded-lg border-gray-300 bg-white py-1 text-xs shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100"
+                />
+                <button type="button" id="wh3d-time-now" class="rounded-lg bg-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                    {{ __('Now') }}
+                </button>
+                <span id="wh3d-time-label" class="italic"></span>
+            </div>
+
+            {{-- Ruta de picking animada (A2) + exportar snapshot (A4). --}}
+            <div class="mt-3 flex flex-wrap items-center gap-4 text-xs text-gray-500 dark:text-gray-400">
+                <label class="inline-flex items-center gap-2">
+                    <input type="checkbox" id="wh3d-toggle-route" class="rounded border-gray-300 text-primary-600 dark:border-white/20 dark:bg-gray-800" />
+                    {{ __('Picking route') }}
+                </label>
+                <button type="button" id="wh3d-snapshot" class="rounded-lg bg-gray-200 px-3 py-1 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                    {{ __('Download snapshot (PNG)') }}
+                </button>
+            </div>
         </div>
 
         {{-- Panel lateral (ocupa 1/3): nodo, búsqueda de SKU, detalle del bin y bins sin coordenadas. --}}
@@ -361,6 +412,19 @@
         const importBtn = document.getElementById('wh3d-import-map');
         const importHint = document.getElementById('wh3d-import-hint');
 
+        // Controles de visualización (A1/A2): etiquetas, minimapa, modo de color y su leyenda.
+        const toggleLabels = document.getElementById('wh3d-toggle-labels');
+        const toggleMinimap = document.getElementById('wh3d-toggle-minimap');
+        const colorModeSel = document.getElementById('wh3d-color-mode');
+        const modeLegend = document.getElementById('wh3d-mode-legend');
+
+        // Time-travel (A2), ruta de picking (A2) y snapshot (A4).
+        const timeAt = document.getElementById('wh3d-time-at');
+        const timeNowBtn = document.getElementById('wh3d-time-now');
+        const timeLabel = document.getElementById('wh3d-time-label');
+        const toggleRoute = document.getElementById('wh3d-toggle-route');
+        const snapshotBtn = document.getElementById('wh3d-snapshot');
+
         // Plantillas de envolvente (metros); la salida se pone al centro del frente (x = ancho/2, y = 0).
         const ENV_TEMPLATES = {
             store: { width: 8, depth: 6, height: 4 },
@@ -439,6 +503,15 @@
             kindRack: @js(__('Rack (open shelving)')),
             kindShelf: @js(__('Shelf (low open)')),
             kindCabinet: @js(__('Cabinet (closed)')),
+            contents: @js(__('Contents')),
+            noContents: @js(__('No stock in this bin.')),
+            legendOccupancy: @js(__('Color shows occupancy: green empty, amber partial, red full.')),
+            legendSkus: @js(__('Color shows variety: lighter few SKUs, darker many SKUs.')),
+            legendBase: @js(__('Neutral color by location type.')),
+            legendRotation: @js(__('Color shows picking rotation: red A (high), amber B, green C (low), grey none.')),
+            legendAging: @js(__('Color shows stock age: lighter recent, darker red older.')),
+            liveNow: @js(__('Live (now)')),
+            atLabel: @js(__('As of :when')),
         };
 
         // Etiqueta legible del tipo de bin (estantería/estante/armario).
@@ -453,18 +526,38 @@
 
         let viewer = null;
 
-        // Rellena el panel de detalle a partir de un bin del layout.
+        // Rellena el panel de detalle a partir de un bin del layout: ocupación (unidades, SKUs distintos,
+        // volumen usado/máximo, peso máximo), código/ruta y la LISTA de contenido (nombre · SKU · cantidad;
+        // REGLA DURA: nunca "bulto", siempre nombre + SKU).
         const showBin = (bin) => {
-            binDetail.innerHTML =
+            let html =
                 '<dl class="space-y-1">'
                 + row(L.code, esc(bin.code) + (bin.path_label ? ' <span class="text-gray-400">· ' + esc(bin.path_label) + '</span>' : ''))
                 + row(L.type, esc(kindLabel(bin.kind)))
                 + row(L.occupiedUnits, esc(num(bin.occupied_qty, L.units)))
                 + row(L.distinctSkus, esc(num(bin.distinct_skus)))
+                + row(L.usedVolume, esc(num(bin.used_volume_m3, L.m3)) + ' / ' + esc(num(bin.max_volume_m3, L.m3)))
                 + row(L.maxWeight, esc(num(bin.max_weight_kg, L.kg)))
-                + row(L.maxVolume, esc(num(bin.max_volume_m3, L.m3)))
-                + row(L.usedVolume, esc(num(bin.used_volume_m3, L.m3)))
                 + '</dl>';
+            const contents = Array.isArray(bin.contents) ? bin.contents : [];
+            if (contents.length) {
+                html += '<h4 class="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">'
+                    + esc(L.contents) + '</h4>'
+                    + '<ul class="max-h-40 space-y-1 overflow-y-auto text-sm">';
+                contents.forEach((c) => {
+                    const name = esc(c.name || c.sku || '—');
+                    const sku = esc(c.sku || '—');
+                    const qty = (typeof c.qty === 'number')
+                        ? ' <span class="text-gray-400">· ' + c.qty + ' ' + esc(L.units) + '</span>'
+                        : '';
+                    html += '<li class="text-gray-700 dark:text-gray-200">' + name
+                        + ' <span class="text-gray-400">· ' + sku + '</span>' + qty + '</li>';
+                });
+                html += '</ul>';
+            } else {
+                html += '<p class="mt-2 text-xs text-gray-400">' + esc(L.noContents) + '</p>';
+            }
+            binDetail.innerHTML = html;
         };
         const row = (k, v) =>
             '<div class="flex justify-between gap-3"><dt class="text-gray-500 dark:text-gray-400">' + esc(k)
@@ -563,7 +656,12 @@
         const onNodeChange = () => {
             currentNodeId = nodeSelect.value;
             if (viewer) { viewer.clearHighlight(); }
-            live.call(() => $wire.layout(currentNodeId), (layout) => applyLayout(layout));
+            // Cambiar de nodo vuelve al estado VIVO (descarta cualquier time-travel del nodo anterior).
+            if (timeAt) { timeAt.value = ''; }
+            live.call(() => $wire.layout(currentNodeId), (layout) => {
+                applyLayout(layout);
+                if (typeof setTimeLabel === 'function') { setTimeLabel(''); }
+            });
         };
 
         // Busca el SKU y resalta sus bins con stock en el nodo actual.
@@ -706,6 +804,66 @@
         };
         importBtn && importBtn.addEventListener('click', onImportMap);
 
+        // --- Controles de visualización (A1/A2/A4) ---
+        // Actualiza la leyenda de color según el modo elegido.
+        const MODE_LEGEND = {
+            occupancy: L.legendOccupancy, skus: L.legendSkus, none: L.legendBase,
+            rotation: L.legendRotation, aging: L.legendAging,
+        };
+        const updateModeLegend = () => {
+            if (modeLegend) { modeLegend.textContent = MODE_LEGEND[colorModeSel ? colorModeSel.value : 'occupancy'] || ''; }
+        };
+        updateModeLegend();
+        toggleLabels && toggleLabels.addEventListener('change', () => { if (viewer) { viewer.setLabels(toggleLabels.checked); } });
+        toggleMinimap && toggleMinimap.addEventListener('change', () => { if (viewer) { viewer.setMinimap(toggleMinimap.checked); } });
+        colorModeSel && colorModeSel.addEventListener('change', () => {
+            if (viewer) { viewer.setColorMode(colorModeSel.value); }
+            updateModeLegend();
+        });
+
+        // --- Time-travel (A2) ---
+        // Marca de tiempo visible del estado mostrado (vivo o una fecha pasada).
+        const setTimeLabel = (iso) => {
+            if (!timeLabel) { return; }
+            if (!iso) { timeLabel.textContent = L.liveNow; return; }
+            // Formato legible en la zona horaria local del navegador.
+            const d = new Date(iso);
+            const when = isNaN(d.getTime()) ? iso : d.toLocaleString();
+            timeLabel.textContent = L.atLabel.replace(':when', when);
+        };
+        setTimeLabel('');
+
+        // Debounce para no spamear al servidor mientras se arrastra el selector de fecha/hora.
+        let timeTimer = null;
+        const onTimeTravel = () => {
+            const v = timeAt ? timeAt.value : '';
+            if (!v) { return; }
+            // datetime-local es hora LOCAL; se envía como ISO8601 (UTC) al backend.
+            const iso = new Date(v).toISOString();
+            if (timeTimer) { clearTimeout(timeTimer); }
+            timeTimer = setTimeout(() => {
+                live.call(() => $wire.layoutAt(currentNodeId, iso), (layout) => {
+                    applyLayout(layout);
+                    setTimeLabel(iso);
+                });
+            }, 400);
+        };
+        // Vuelve al layout VIVO (ahora): limpia el selector y repide el layout actual.
+        const onNow = () => {
+            if (timeTimer) { clearTimeout(timeTimer); }
+            if (timeAt) { timeAt.value = ''; }
+            live.call(() => $wire.layout(currentNodeId), (layout) => {
+                applyLayout(layout);
+                setTimeLabel('');
+            });
+        };
+        timeAt && timeAt.addEventListener('input', onTimeTravel);
+        timeNowBtn && timeNowBtn.addEventListener('click', onNow);
+
+        // --- Ruta de picking (A2) + snapshot (A4) ---
+        toggleRoute && toggleRoute.addEventListener('change', () => { if (viewer) { viewer.setPickingRoute(toggleRoute.checked); } });
+        snapshotBtn && snapshotBtn.addEventListener('click', () => { if (viewer) { viewer.snapshot(); } });
+
         // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta la
         // escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.
         (async () => {
@@ -723,6 +881,10 @@
                     onBinClick: (bin) => { showBin(bin); fillBinForm(bin); },
                 });
                 live.onDispose(() => { if (viewer) { viewer.dispose(); viewer = null; } });
+                // Sincroniza el visor con los controles de la vista (etiquetas/minimapa/modo de color).
+                if (toggleLabels) { viewer.setLabels(toggleLabels.checked); }
+                if (toggleMinimap) { viewer.setMinimap(toggleMinimap.checked); }
+                if (colorModeSel) { viewer.setColorMode(colorModeSel.value); }
                 renderUnplaced(initialLayout);
                 updateEmptyState(initialLayout);
                 refreshEditPanel(initialLayout);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Outbox\DailyKpisCacheInvalidator;
 use App\Outbox\DashboardRealtimeObserver;
 use App\Outbox\InboxRealtimeObserver;
 use App\Outbox\PickingRealtimeObserver;
@@ -41,6 +42,17 @@ class AppServiceProvider extends ServiceProvider
         $this->observeLoadingRealtime();
         $this->observeTelemetryAlertsRealtime();
         $this->observeOperationsRealtime();
+        $this->invalidateKpisCacheOnOutbox();
+    }
+
+    /**
+     * Invalidación de la caché de KPIs del día (frente B2 de concurrencia): cada hecho que mueve un KPI
+     * (entregas, fallos, reprogramaciones, armado/cierre de ruta) sube la generación del día y deja frías
+     * las entradas de esa fecha, de cualquier alcance. Observador del outbox: nunca altera el despacho.
+     */
+    private function invalidateKpisCacheOnOutbox(): void
+    {
+        $this->addOutboxObserver(DailyKpisCacheInvalidator::class);
     }
 
     /**

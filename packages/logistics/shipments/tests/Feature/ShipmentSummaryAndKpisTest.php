@@ -28,8 +28,10 @@ const SHIPMENT_SUMMARY_KPIS_WINDOW_END = '13:00';
 beforeEach(function (): void {
     $this->withoutMiddleware([EnsureDeviceToken::class, IdempotentRequests::class]);
 
-    // Sin caché corta en los tests: cada request ve la base tal como la dejó el test.
+    // Sin caché en los tests: cada request ve la base tal como la dejó el test (caché corta de resumen
+    // y caché de KPIs del día apagadas).
     config(['logistics-shipments.read_cache.ttl' => 0]);
+    config(['logistics-shipments.kpis_cache.enabled' => false]);
 
     $user = User::factory()->create();
     $user->assignRole(Role::Supervisor);

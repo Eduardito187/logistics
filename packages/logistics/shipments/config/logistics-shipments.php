@@ -186,6 +186,22 @@ return [
         'store' => env('SHIPMENTS_READ_CACHE_STORE'),
     ],
 
+    // Caché de los KPIs operativos del día (GET /app/kpis/daily): lectura CALIENTE del tablero de chofer
+    // y supervisor. A diferencia de `read_cache` (TTL corto best-effort), esta capa tiene anti-stampede
+    // (`Cache::flexible`: fresco + ventana stale) e invalidación POR EVENTO del outbox (sube la
+    // "generación" del día cuando un hecho mueve un KPI), para que el refresco sea inmediato y no por
+    // vencimiento. Se cachea la forma PRIMITIVA (array), nunca el objeto. Degradable: si Valkey cae, se
+    // lee en vivo. `enabled=false` apaga la capa (lectura siempre en vivo). Store vacío = store por
+    // defecto de la app (funciona en cualquier entorno, sin depender del .env local).
+    'kpis_cache' => [
+        'enabled' => (bool) env('SHIPMENTS_KPIS_CACHE_ENABLED', true),
+        'store' => env('SHIPMENTS_KPIS_CACHE_STORE'),
+        // Segundos de ventana fresca (sirve sin recalcular) y de ventana stale (sirve el valor viejo
+        // mientras UN request lo recalcula en segundo plano). stale debe ser > fresh.
+        'ttl_fresh' => (int) env('SHIPMENTS_KPIS_CACHE_TTL_FRESH', 15),
+        'ttl_stale' => (int) env('SHIPMENTS_KPIS_CACHE_TTL_STALE', 90),
+    ],
+
     // Alcance por rol (ciudad / tienda / asignación) de los envíos en la puerta app.
     'scope' => [
         // INTERRUPTORES DE MODO ESTRICTO. Los dos nacen apagados (abierto por defecto) para no dejar a nadie
