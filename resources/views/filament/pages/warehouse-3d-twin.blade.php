@@ -237,11 +237,46 @@
                                 <input id="wh3d-bin-h" type="number" step="0.1" min="0.1" value="1.0" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100" />
                             </label>
                         </div>
+                        {{-- Tipo físico del bin: cómo se dibuja en 3D (estantería abierta, estante bajo o armario cerrado). --}}
+                        <label class="mt-2 block text-xs text-gray-500 dark:text-gray-400">{{ __('Type') }}
+                            <select id="wh3d-bin-kind" aria-label="{{ __('Type') }}" class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100">
+                                <option value="rack">{{ __('Rack (open shelving)') }}</option>
+                                <option value="shelf">{{ __('Shelf (low open)') }}</option>
+                                <option value="cabinet">{{ __('Cabinet (closed)') }}</option>
+                            </select>
+                        </label>
                         <button type="button" id="wh3d-save-bin" class="mt-2 w-full rounded-lg bg-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
                             {{ __('Save bin') }}
                         </button>
                     </div>
                 </details>
+            </div>
+
+            {{-- Importar el mapa del almacén desde Excel/CSV: cada fila es una ubicación (bin). Da de alta las --}}
+            {{-- nuevas y las posiciona si traen pos_x/pos_y/pos_z. La forma más rápida de armar todo el layout --}}
+            {{-- (pasillos + racks + bins) sin teclear número por número. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-3">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Import warehouse map') }}</h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">{{ __('Upload a .csv or .xlsx with your locations. Each row is one bin; positions are in meters.') }}</p>
+                <label for="wh3d-map-file" class="sr-only">{{ __('Import warehouse map') }}</label>
+                <input
+                    id="wh3d-map-file"
+                    type="file"
+                    wire:model="mapFile"
+                    accept=".csv,.xlsx"
+                    aria-label="{{ __('Import warehouse map') }}"
+                    class="block w-full text-xs text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-200 file:px-3 file:py-2 file:text-xs file:font-medium file:text-gray-700 hover:file:bg-gray-300 dark:text-gray-300 dark:file:bg-white/10 dark:file:text-gray-200"
+                />
+                <div class="flex gap-2">
+                    <button type="button" id="wh3d-import-map" class="flex-1 rounded-lg bg-primary-600 px-3 py-2 text-xs font-semibold text-white hover:bg-primary-700">
+                        {{ __('Import map') }}
+                    </button>
+                    <button type="button" wire:click="downloadTemplate" class="shrink-0 rounded-lg bg-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-300 dark:bg-white/10 dark:text-gray-200">
+                        {{ __('Download template') }}
+                    </button>
+                </div>
+                <p id="wh3d-import-hint" class="text-xs text-gray-400"></p>
+                <p class="text-xs text-gray-400">{{ __('Columns: code, zone, aisle, rack, bin, kind (rack/shelf/cabinet), pos_x, pos_y, pos_z, dim_w, dim_d, dim_h, max_weight_kg, max_volume_m3.') }}</p>
             </div>
 
             {{-- Detalle del bin clickeado. Lo rellena el JS. --}}
@@ -312,6 +347,7 @@
         const binW = document.getElementById('wh3d-bin-w');
         const binD = document.getElementById('wh3d-bin-d');
         const binH = document.getElementById('wh3d-bin-h');
+        const binKind = document.getElementById('wh3d-bin-kind');
         const saveBinBtn = document.getElementById('wh3d-save-bin');
 
         // Asistente de diseño: plantilla de tamaño + presets de estante/pasillo + botón de un clic.
@@ -320,6 +356,10 @@
         const quickHint = document.getElementById('wh3d-quick-hint');
         const binSizeChips = Array.from(document.querySelectorAll('[data-binsize]'));
         const aisleChips = Array.from(document.querySelectorAll('[data-aisle]'));
+
+        // Importación de mapa (Excel/CSV): el archivo sube por wire:model; este botón dispara la importación.
+        const importBtn = document.getElementById('wh3d-import-map');
+        const importHint = document.getElementById('wh3d-import-hint');
 
         // Plantillas de envolvente (metros); la salida se pone al centro del frente (x = ancho/2, y = 0).
         const ENV_TEMPLATES = {
@@ -394,7 +434,15 @@
             allPlaced: @js(__('All bins have coordinates.')),
             building: @js(__('Building…')),
             quickHint: @js(__('Sets the warehouse size and arranges the existing locations into a grid.')),
+            importing: @js(__('Importing…')),
+            type: @js(__('Type')),
+            kindRack: @js(__('Rack (open shelving)')),
+            kindShelf: @js(__('Shelf (low open)')),
+            kindCabinet: @js(__('Cabinet (closed)')),
         };
+
+        // Etiqueta legible del tipo de bin (estantería/estante/armario).
+        const kindLabel = (kind) => ({ rack: L.kindRack, shelf: L.kindShelf, cabinet: L.kindCabinet }[kind] || L.kindRack);
 
         // Escapa texto para el HTML inyectado (los datos vienen del servidor, pero evitamos romper el markup).
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
@@ -410,6 +458,7 @@
             binDetail.innerHTML =
                 '<dl class="space-y-1">'
                 + row(L.code, esc(bin.code) + (bin.path_label ? ' <span class="text-gray-400">· ' + esc(bin.path_label) + '</span>' : ''))
+                + row(L.type, esc(kindLabel(bin.kind)))
                 + row(L.occupiedUnits, esc(num(bin.occupied_qty, L.units)))
                 + row(L.distinctSkus, esc(num(bin.distinct_skus)))
                 + row(L.maxWeight, esc(num(bin.max_weight_kg, L.kg)))
@@ -481,6 +530,7 @@
             binW.value = typeof bin.dim_w === 'number' ? bin.dim_w : (binW.value || 1.0);
             binD.value = typeof bin.dim_d === 'number' ? bin.dim_d : (binD.value || 1.0);
             binH.value = typeof bin.dim_h === 'number' ? bin.dim_h : (binH.value || 1.0);
+            if (binKind) { binKind.value = bin.kind || 'rack'; }
         };
 
         // Si el nodo YA tiene envolvente, la plantilla pasa a "Custom" para no pisar sus medidas reales.
@@ -569,6 +619,7 @@
                 location_id: bin.location_id,
                 pos_x: val(binX), pos_y: val(binY), pos_z: val(binZ),
                 dim_w: val(binW), dim_d: val(binD), dim_h: val(binH),
+                kind: binKind ? binKind.value : null,
             }), (layout) => applyLayout(layout));
         };
 
@@ -641,6 +692,19 @@
             });
         };
         quickBuildBtn && quickBuildBtn.addEventListener('click', onQuickBuild);
+
+        // Importar el mapa: el archivo ya subió por wire:model al elegirlo; aquí se procesa en el servidor y
+        // se repinta con el layout resultante. Deshabilita el botón mientras corre.
+        const onImportMap = () => {
+            if (importBtn) { importBtn.disabled = true; }
+            if (importHint) { importHint.textContent = L.importing; }
+            live.call(() => $wire.importMap(), (layout) => {
+                applyLayout(layout);
+                if (importBtn) { importBtn.disabled = false; }
+                if (importHint) { importHint.textContent = ''; }
+            });
+        };
+        importBtn && importBtn.addEventListener('click', onImportMap);
 
         // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta la
         // escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.

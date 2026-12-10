@@ -58,6 +58,10 @@ final readonly class RouteStopView
         public string $stopType = 'delivery',
         public ?string $pickupNodeId = null,
         public ?string $consolidationNodeId = null,
+        // Cobro contra entrega (COD) adeudado por el envío: monto en centavos y moneda (p. ej. "BOB"), tomados
+        // cross-context de shipments, para que el POD de la app autocomplete el cobro. Null = sin COD / se ignora.
+        public ?int $codAmountCents = null,
+        public ?string $codCurrency = null,
     ) {}
 
     /**
@@ -79,6 +83,8 @@ final readonly class RouteStopView
         ?float $fallbackLat = null,
         ?float $fallbackLng = null,
         ?string $liveEtaAt = null,
+        ?int $codAmountCents = null,
+        ?string $codCurrency = null,
     ): self {
         // Coordenadas: las de la parada; si quedó sin ellas (paradas sumadas antes de que se copiaran del
         // envío), las del destino del envío. Solo se usa el respaldo si la parada no tiene NINGUNA de las dos.
@@ -112,6 +118,8 @@ final readonly class RouteStopView
             $stop->stopType()->value,
             $stop->pickupNodeId(),
             $stop->consolidationNodeId(),
+            $codAmountCents,
+            $codCurrency,
         );
     }
 
@@ -159,6 +167,9 @@ final readonly class RouteStopView
             'stop_type' => $this->stopType,
             'pickup_node_id' => $this->pickupNodeId,
             'consolidation_node_id' => $this->consolidationNodeId,
+            // Cobro contra entrega (COD) adeudado: monto en centavos y moneda; null cuando el envío no es COD.
+            'cod_amount_cents' => $this->codAmountCents,
+            'cod_currency' => $this->codCurrency,
         ];
     }
 }

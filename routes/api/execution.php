@@ -19,6 +19,7 @@ use Logistics\Execution\Presentation\Http\GetDriverRouteController;
 use Logistics\Execution\Presentation\Http\GetNodeReceptionController;
 use Logistics\Execution\Presentation\Http\GetPickWorklistController;
 use Logistics\Execution\Presentation\Http\ListActiveFailureReasonsController;
+use Logistics\Execution\Presentation\Http\ListCarrierHandoffHubsController;
 use Logistics\Execution\Presentation\Http\ListFailureReasonsController;
 use Logistics\Execution\Presentation\Http\ListNodeReceptionsController;
 use Logistics\Execution\Presentation\Http\ListVehicleDeliveriesController;
@@ -199,6 +200,12 @@ return [
                 ->whereUuid('shipmentId')
                 ->middleware('order.scope')
                 ->name('carrier-handoff');
+            // Hubs de transferencia válidos para el handoff: la app muestra un SELECT en vez de que el chofer
+            // tipee/escanee el carrier_hub_node_id. Lectura; mismo alcance por envío que el resto.
+            Route::get('deliveries/{shipmentId}/carrier-hubs', ListCarrierHandoffHubsController::class)
+                ->whereUuid('shipmentId')
+                ->middleware('order.scope')
+                ->name('carrier-hubs.index');
             // Cierre manual de OFICINA de un traspaso que quedó en curso con faltantes (la tienda nunca
             // concilió): queda entregado con `with_shortage`. Solo admin y supervisor; motivo obligatorio.
             Route::post('deliveries/{shipmentId}/close-transfer', CloseTransferWithShortageController::class)

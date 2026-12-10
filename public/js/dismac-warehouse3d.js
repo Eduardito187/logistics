@@ -29,6 +29,7 @@
         envelope: 0x94a3b8, // gris azulado: líneas de la envolvente
         exit: 0x2563eb, // azul: punto de salida
         rack: 0x5b6472, // gris acero: estructura del rack (parantes + vigas)
+        floor: 0x0f172a, // slate oscuro: piso OPACO (tapa la vista por debajo, como la base de una casa)
     };
 
     // Tonos "cartón" para las cajas de producto: se elige uno por SKU (hash) para que distintos productos
@@ -105,6 +106,13 @@
         var controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
+        // Límites de cámara: como la base de una casa, NO se puede mirar por debajo del piso (solo de frente
+        // y desde arriba). El ángulo polar se topa justo antes de la horizontal (0.495π) y nunca llega al
+        // cenital exacto; el giro horizontal (azimut) queda libre para rodear el almacén. minDistance/
+        // maxDistance se fijan al encuadrar según el tamaño del nodo.
+        controls.maxPolarAngle = Math.PI * 0.495;
+        controls.minPolarAngle = 0.08;
+        controls.screenSpacePanning = false; // el paneo sigue el plano del piso, no la vertical.
 
         // Luces: ambiente suave + direccional para dar volumen a las cajas.
         scene.add(new THREE.AmbientLight(0xffffff, 0.75));
@@ -128,6 +136,8 @@
         var rackMaterial = new THREE.MeshStandardMaterial({ color: COLOR.rack, roughness: 0.5, metalness: 0.6 });
         // Cajas de producto: material compartido; el tono (cartón) va por instancia (instanceColor).
         var productMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.0 });
+        // Armarios (kind=cabinet): caja OPACA cerrada (no se ve el contenido). Color de ocupación por instancia.
+        var cabinetMaterial = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1 });
 
         // Grupos que se reemplazan al recargar layout (para liberar sin tocar luces/cámara).
         var worldGroup = new THREE.Group();
@@ -136,6 +146,7 @@
         var instanced = null; // InstancedMesh de las carcasas de los bins colocados.
         var rackMesh = null; // InstancedMesh de la estructura del rack (parantes + vigas).
         var productMesh = null; // InstancedMesh ÚNICO de todas las cajas de producto de todos los bins.
+        var cabinetMesh = null; // InstancedMesh ÚNICO de los armarios (cajas opacas cerradas).
         var placedBins = []; // lista de bins dibujados, en el MISMO orden que las instancias.
         var indexByLocation = {}; // location_id -> índice de instancia.
         var highlightGroup = new THREE.Group(); // wireframes de pulso sobre los bins resaltados.
@@ -163,6 +174,8 @@
             rackMesh = null;
             disposeInstanced(productMesh);
             productMesh = null;
+            disposeInstanced(cabinetMesh);
+            cabinetMesh = null;
             clearHighlight();
             // Quita y libera todo salvo el grupo de resaltado (que se reusa vacío).
             for (var i = worldGroup.children.length - 1; i >= 0; i--) {
@@ -209,6 +222,14 @@
             out.push([w, t, t, x0 + w / 2, yb, zk]);
             out.push([w, t, t, x0 + w / 2, yt, zf]);
             out.push([w, t, t, x0 + w / 2, yt, zk]);
+            // Baldas intermedias: una repisa fina (todo el ancho × fondo) cada ~0,45 m de alto, para que el
+            // rack se lea como una ESTANTERÍA real (niveles donde apoyar producto) y no una jaula vacía. Se
+            // topa a 5 niveles por rendimiento.
+            var levels = Math.max(0, Math.min(5, Math.round(h / 0.45) - 1));
+            for (var lv = 1; lv <= levels; lv++) {
+                var ly = y0 + (h * lv) / (levels + 1);
+                out.push([Math.max(t, w - t), t, Math.max(t, d - t), x0 + w / 2, ly, z0 + d / 2]);
+            }
         }
 
         // Empaqueta las cajas de producto de un bin a partir de su `contents` (cada item: {sku, name, qty,
@@ -294,6 +315,20 @@
             return mesh;
         }
 
+        // Piso OPACO (como la base de una casa): tapa la vista por debajo para que no se vea "a través" del
+        // suelo. Va un pelín por debajo de la cuadrícula (y=-0.01) para evitar z-fighting. Centrado en el
+        // octante positivo (igual que la envolvente). Se libera en clearWorld (geometría/material propios).
+        function addFloor(w, d) {
+            var floorGeo = new THREE.PlaneGeometry(w, d);
+            var floor = new THREE.Mesh(
+                floorGeo,
+                new THREE.MeshStandardMaterial({ color: COLOR.floor, roughness: 1, metalness: 0 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.set(w / 2, -0.01, d / 2);
+            worldGroup.add(floor);
+        }
+
         // Construye la escena a partir de un layout { envelope, bins }.
         function setLayout(layout) {
             clearWorld();
@@ -314,7 +349,8 @@
                 worldGroup.add(edges);
                 envBox.dispose();
 
-                // Piso cuadriculado al nivel Y=0.
+                // Piso OPACO + cuadrícula encima al nivel Y=0 (el piso tapa la vista por debajo).
+                addFloor(env.width, env.depth);
                 var grid = new THREE.GridHelper(Math.max(env.width, env.depth), Math.max(2, Math.round(Math.max(env.width, env.depth))), COLOR.envelope, 0x334155);
                 grid.position.set(env.width / 2, 0, env.depth / 2);
                 worldGroup.add(grid);
@@ -343,6 +379,9 @@
                 var rackParts = [];
                 var boxParts = [];
                 var boxColors = [];
+                // Armarios (kind=cabinet): caja opaca por instancia, con su color de ocupación.
+                var cabinetParts = [];
+                var cabinetColors = [];
 
                 for (var i = 0; i < placed.length; i++) {
                     var b = placed[i];
@@ -357,11 +396,22 @@
                     instanced.setColorAt(i, tmpColor);
                     indexByLocation[b.location_id] = i;
 
-                    // Estructura del rack (parantes + vigas) alrededor del bin y, si hay contenido con
-                    // dimensiones reales, las cajas de producto apiladas dentro.
-                    pushRackParts(rackParts, b.pos_x, b.pos_z, b.pos_y, dw, dh, dd);
-                    if (Array.isArray(b.contents) && b.contents.length > 0) {
-                        packContents(boxParts, boxColors, b.contents, b.pos_x, b.pos_z, b.pos_y, dw, dh, dd);
+                    // Representación según el TIPO de ubicación:
+                    //  - cabinet (armario): una caja OPACA cerrada (sin estructura ni cajas visibles).
+                    //  - rack/shelf (estantería/estante abierto): estructura de rack con baldas y, si hay
+                    //    contenido con dimensiones reales, las cajas de producto apiladas dentro.
+                    // En todos los casos la carcasa translúcida de arriba sigue siendo el blanco del clic.
+                    if ((b.kind || 'rack') === 'cabinet') {
+                        cabinetParts.push([
+                            dw * 0.98, dh * 0.98, dd * 0.98,
+                            b.pos_x + dw / 2, b.pos_z + dh / 2, b.pos_y + dd / 2,
+                        ]);
+                        cabinetColors.push(colorForRatio(occupancyRatio(b)));
+                    } else {
+                        pushRackParts(rackParts, b.pos_x, b.pos_z, b.pos_y, dw, dh, dd);
+                        if (Array.isArray(b.contents) && b.contents.length > 0) {
+                            packContents(boxParts, boxColors, b.contents, b.pos_x, b.pos_z, b.pos_y, dw, dh, dd);
+                        }
                     }
 
                     // Si no hubo envolvente, acumulamos límites para encuadrar la cámara.
@@ -379,6 +429,8 @@
                 if (rackMesh) { worldGroup.add(rackMesh); }
                 productMesh = buildInstancedFromParts(productMaterial, boxParts, boxColors);
                 if (productMesh) { worldGroup.add(productMesh); }
+                cabinetMesh = buildInstancedFromParts(cabinetMaterial, cabinetParts, cabinetColors);
+                if (cabinetMesh) { worldGroup.add(cabinetMesh); }
             }
 
             // Nodo SIN layout (sin envolvente y sin bins con coordenadas): en vez de un vacío negro que
@@ -386,6 +438,7 @@
             // La vista muestra además el aviso "este nodo aún no tiene layout" (overlay).
             if (!env && placed.length === 0) {
                 var baseSize = 20;
+                addFloor(baseSize, baseSize);
                 var baseGrid = new THREE.GridHelper(baseSize, baseSize, COLOR.envelope, 0x334155);
                 baseGrid.position.set(baseSize / 2, 0, baseSize / 2);
                 worldGroup.add(baseGrid);
@@ -403,6 +456,9 @@
             var cx = w / 2, cy = h / 2, cz = d / 2;
             var radius = Math.max(w, d, h);
             controls.target.set(cx, cy, cz);
+            // Topes de zoom relativos al tamaño del nodo: ni meterse dentro de una caja ni alejarse al vacío.
+            controls.minDistance = Math.max(0.5, radius * 0.25);
+            controls.maxDistance = radius * 6;
             camera.position.set(cx + radius * 1.1, cy + radius * 1.2, cz + radius * 1.4);
             camera.near = Math.max(0.1, radius / 1000);
             camera.far = radius * 50;
@@ -470,6 +526,8 @@
                 var mat = highlightGroup.children[i].material;
                 if (mat) { mat.opacity = pulse; }
             }
+            // El paneo nunca baja del piso (refuerza el límite de "no mirar por debajo").
+            if (controls.target.y < 0) { controls.target.y = 0; }
             controls.update();
             renderer.render(scene, camera);
         }
@@ -498,6 +556,7 @@
             binMaterial.dispose();
             rackMaterial.dispose();
             productMaterial.dispose();
+            cabinetMaterial.dispose();
             controls.dispose();
             renderer.dispose();
             if (renderer.domElement && renderer.domElement.parentNode === container) {

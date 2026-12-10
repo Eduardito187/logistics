@@ -52,7 +52,7 @@ it('PickLocationView hace round-trip fila → toArray', function (): void {
 it('BinCellView hace round-trip fila → toArray con el contenido del bin (cajas del 3D, OLA VI)', function (): void {
     $row = [
         'location_id' => 'loc-1', 'code' => 'A-01-01-A', 'path_label' => 'A · 01 · 01 · A',
-        'zone' => 'A', 'aisle' => '01', 'rack' => '01', 'bin' => 'A',
+        'zone' => 'A', 'aisle' => '01', 'rack' => '01', 'bin' => 'A', 'kind' => 'rack',
         'pos_x' => 1.5, 'pos_y' => 2.0, 'pos_z' => 0.0, 'dim_w' => 1.0, 'dim_d' => 1.2, 'dim_h' => 1.5,
         'max_weight_kg' => 500.0, 'max_volume_m3' => 1.8, 'occupied_qty' => 24, 'distinct_skus' => 2, 'used_volume_m3' => null,
         'contents' => [
@@ -67,7 +67,7 @@ it('BinCellView hace round-trip fila → toArray con el contenido del bin (cajas
 it('BinCellView usa contenido vacío cuando la fila no trae `contents` (bin sin colocar)', function (): void {
     $row = [
         'location_id' => 'loc-2', 'code' => 'B-02-01-A', 'path_label' => 'B · 02 · 01 · A',
-        'zone' => 'B', 'aisle' => '02', 'rack' => '01', 'bin' => 'A',
+        'zone' => 'B', 'aisle' => '02', 'rack' => '01', 'bin' => 'A', 'kind' => 'cabinet',
         'pos_x' => null, 'pos_y' => null, 'pos_z' => null, 'dim_w' => null, 'dim_d' => null, 'dim_h' => null,
         'max_weight_kg' => null, 'max_volume_m3' => null, 'occupied_qty' => 0, 'distinct_skus' => 0, 'used_volume_m3' => null,
     ];
