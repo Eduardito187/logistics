@@ -35,6 +35,8 @@ function seedShipmentForStop(string $shipmentId, string $phone, string $referenc
         'customer_phone' => $phone,
         'address_text' => 'Calle Falsa 123',
         'address_reference' => $reference,
+        'cod_amount_cents' => 15000,
+        'cod_currency' => 'BOB',
         'lat' => -16.5,
         'lng' => -68.15,
         'address_confidence' => 90,
@@ -107,6 +109,10 @@ it('sirve la ruta del chofer con telefono, referencia, items y geometria', funct
     $response->assertJsonPath('data.stops.0.items.0.quantity', 2);
     $response->assertJsonPath('data.stops.0.items.0.image_url', 'https://cdn.example/fridge.jpg');
 
+    // COD adeudado del envío: el POD de la app lo usa para autocompletar el cobro.
+    $response->assertJsonPath('data.stops.0.cod_amount_cents', 15000);
+    $response->assertJsonPath('data.stops.0.cod_currency', 'BOB');
+
     // Destino: sin nodo → domicilio (home), con el nombre del cliente. La app muestra "Entregar" (POD).
     $response->assertJsonPath('data.stops.0.destination.type', 'home');
     $response->assertJsonPath('data.stops.0.destination.name', 'Cliente Enriquecido');
@@ -137,6 +143,8 @@ it('sirve la ruta con valores nulos cuando no hay datos cross-context', function
         ->assertOk()
         ->assertJsonPath('data.stops.0.customer_phone', null)
         ->assertJsonPath('data.stops.0.address_reference', null)
+        ->assertJsonPath('data.stops.0.cod_amount_cents', null)
+        ->assertJsonPath('data.stops.0.cod_currency', null)
         ->assertJsonPath('data.stops.0.items', [])
         ->assertJsonPath('data.stops.0.destination', null)
         ->assertJsonPath('data.route_geometry', null);

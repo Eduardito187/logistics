@@ -1435,6 +1435,54 @@ paths:
           $ref: '#/components/responses/OrderScopeForbidden'
       security:
       - appBearer: []
+  /app/deliveries/{shipmentId}/carrier-hubs:
+    get:
+      tags:
+      - execution
+      operationId: listCarrierHandoffHubs
+      summary: List valid carrier-handoff hubs for a shipment
+      description: |
+        Hubs (nodos carrier_hub/agency activos) válidos para dejar la carga al tercerizar un envío. La app
+        muestra un SELECT con estos nodos en vez de que el chofer tipee/escanee el carrier_hub_node_id del
+        POST /carrier-handoff. Orden: primero los del departamento de origen del envío, luego el resto.
+        carrier_id/carrier_name hoy siempre nulos (no hay vínculo nodo->transportadora). Alcance por envío
+        igual que el resto. Paginación opt-in (sin meta si no se pasa page/cursor/per_page).
+      parameters:
+      - name: shipmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - $ref: '#/components/parameters/PageNumber'
+      - $ref: '#/components/parameters/PerPage'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Lista de hubs válidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CarrierHandoffHub'
+                  meta:
+                    $ref: '#/components/schemas/ListMeta'
+        '404':
+          description: El envío no existe (code shipment_not_found)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          $ref: '#/components/responses/OrderScopeForbidden'
+      security:
+      - appBearer: []
   /app/deliveries/{shipmentId}/close-transfer:
     post:
       tags:
@@ -15505,9 +15553,13 @@ components:
       type: object
       required:
       - geofence_radius_m
+      - signature_required
       properties:
         geofence_radius_m:
           type: integer
+        signature_required:
+          type: boolean
+          description: Si la captura de firma es obligatoria en el POD a domicilio (field.signature_required de app-config).
     ProofOfDeliveryMultipartRequest:
       type: object
       description: Prueba de entrega enviada como multipart/form-data (foto en el campo `photo`). La clave de idempotencia va SOLO en el header Idempotency-Key.
@@ -16110,6 +16162,36 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VehicleClass'
+    CarrierHandoffHub:
+      type: object
+      description: Nodo válido para dejar la carga al tercerizar un envío (carrier_hub/agency activo).
+      required:
+      - node_id
+      - name
+      - node_code
+      - city
+      - carrier_id
+      - carrier_name
+      properties:
+        node_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        node_code:
+          type: string
+        city:
+          type: string
+          nullable: true
+        carrier_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Transportadora asociada al hub. Hoy siempre null (sin vínculo nodo->transportadora).
+        carrier_name:
+          type: string
+          nullable: true
+          description: Nombre de la transportadora. Hoy siempre null.
     ProductPhysicalSpecInput:
       type: object
       description: At least one field is required; values must be positive (weight in kg, dimensions in cm).
@@ -19509,6 +19591,7 @@ components:
       - COMPLETED
       - FAILED
       - RESCHEDULED
+      - SKIPPED
     DriverRouteStatus:
       type: string
       description: Driver route state across the day
@@ -19655,6 +19738,34 @@ components:
           description: >-
             URL de la foto del POD si el disco de evidencia la expone (puede ser null en disco privado aunque
             exista la foto; la referencia durable vive en la entrega).
+        stop_type:
+          type: string
+          enum:
+          - delivery
+          - pickup
+          description: Tipo de parada. delivery = se entrega/deja en el destino; pickup = se RECOGE del nodo (logistica inversa / consolidacion).
+        pickup_node_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Nodo de origen cuando la parada es de recojo (stop_type=pickup). Null en entregas.
+        consolidation_node_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Nodo de consolidacion destino del recojo, si aplica. Null en entregas.
+        cod_amount_cents:
+          type: integer
+          format: int64
+          nullable: true
+          description: Monto COD adeudado por el envio, en centavos. Null si el envio no es contra-entrega. El POD de la app lo usa para autocompletar el cobro.
+        cod_currency:
+          type: string
+          nullable: true
+          minLength: 3
+          maxLength: 3
+          example: BOB
+          description: Moneda ISO 4217 del COD. Null si no hay COD.
     DriverRoute:
       type: object
       description: The driver route sheet of a vehicle for a day, with its ordered stops
@@ -20660,6 +20771,18 @@ components:
           format: date
           nullable: true
           description: Fecha objetivo de la re-entrega (solo si resolution=RESCHEDULED).
+        cod_amount_cents:
+          type: integer
+          format: int64
+          nullable: true
+          description: Monto COD adeudado por el envio, en centavos. Null si el envio no es contra-entrega. El POD de la app lo usa para autocompletar el cobro.
+        cod_currency:
+          type: string
+          nullable: true
+          minLength: 3
+          maxLength: 3
+          example: BOB
+          description: Moneda ISO 4217 del COD. Null si no hay COD.
         scans:
           type: array
           items:
@@ -20690,6 +20813,7 @@ components:
       - PREPARED
       - LOADED
       - IN_TRANSIT
+      - PARTIALLY_DELIVERED
       - DELIVERED
       - FAILED
     DiscardOutboxMessageRequest:

@@ -24,6 +24,7 @@ final readonly class BinCellView
         public ?string $aisle,
         public ?string $rack,
         public ?string $bin,
+        public string $kind,
         public ?float $posX,
         public ?float $posY,
         public ?float $posZ,
@@ -39,7 +40,7 @@ final readonly class BinCellView
     ) {}
 
     /**
-     * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents?: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>} $row
+     * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents?: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>} $row
      */
     public static function fromRow(array $row): self
     {
@@ -51,6 +52,7 @@ final readonly class BinCellView
             $row['aisle'],
             $row['rack'],
             $row['bin'],
+            $row['kind'],
             $row['pos_x'],
             $row['pos_y'],
             $row['pos_z'],
@@ -67,7 +69,7 @@ final readonly class BinCellView
     }
 
     /**
-     * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}
+     * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}
      */
     public function toArray(): array
     {
@@ -79,6 +81,7 @@ final readonly class BinCellView
             'aisle' => $this->aisle,
             'rack' => $this->rack,
             'bin' => $this->bin,
+            'kind' => $this->kind,
             'pos_x' => $this->posX,
             'pos_y' => $this->posY,
             'pos_z' => $this->posZ,

@@ -16,6 +16,7 @@ use Logistics\Network\Application\Command\RegisterReceivingDock\RegisterReceivin
 use Logistics\Network\Application\Command\RegisterReceivingDock\RegisterReceivingDockHandler;
 use Logistics\Network\Application\Command\RemoveLeg\RemoveLegCommand;
 use Logistics\Network\Application\Command\RemoveLeg\RemoveLegHandler;
+use Logistics\Network\Application\Contract\CarrierHandoffHubReader;
 use Logistics\Network\Application\Contract\CityCatalogReader;
 use Logistics\Network\Application\Contract\ItineraryPlanner;
 use Logistics\Network\Application\Contract\NetworkNodeDirectory;
@@ -23,6 +24,8 @@ use Logistics\Network\Application\Query\FindLeg\FindLegHandler;
 use Logistics\Network\Application\Query\FindLeg\FindLegQuery;
 use Logistics\Network\Application\Query\FindNode\FindNodeHandler;
 use Logistics\Network\Application\Query\FindNode\FindNodeQuery;
+use Logistics\Network\Application\Query\ListCarrierHandoffHubs\ListCarrierHandoffHubs;
+use Logistics\Network\Application\Query\ListCarrierHandoffHubs\ListCarrierHandoffHubsHandler;
 use Logistics\Network\Application\Query\ListCities\ListCitiesHandler;
 use Logistics\Network\Application\Query\ListCities\ListCitiesQuery;
 use Logistics\Network\Application\Query\ListLegs\ListLegsHandler;
@@ -42,6 +45,7 @@ use Logistics\Network\Infrastructure\Cache\CachingNodeRepository;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\EloquentLegRepository;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\EloquentNodeRepository;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\EloquentReceivingDockRepository;
+use Logistics\Network\Infrastructure\ReadModel\DbCarrierHandoffHubReader;
 use Logistics\Network\Infrastructure\ReadModel\DbCityCatalogReader;
 use Logistics\Network\Infrastructure\ReadModel\DbNetworkNodeDirectory;
 use Logistics\Shared\Application\HandlerRegistry;
@@ -76,6 +80,9 @@ final class NetworkServiceProvider extends ServiceProvider
 
         // Catálogo de ciudades (departamentos + almacén central): lectura directa por query builder.
         $this->app->bind(CityCatalogReader::class, DbCityCatalogReader::class);
+
+        // Hubs de transferencia (handoff a la transportadora) para un envío: lectura directa por query builder.
+        $this->app->bind(CarrierHandoffHubReader::class, DbCarrierHandoffHubReader::class);
 
         // Ruteo de tramos (insumo de planning): directorio de nodos sobre network_nodes y el planificador
         // que aplica el modelo Dismac (propia/interdepartamental/tercerizado).
@@ -113,5 +120,8 @@ final class NetworkServiceProvider extends ServiceProvider
 
         // Catálogo de ciudades para la app (elegir la ciudad de una persona, saber cuáles tienen almacén central).
         $registry->register(ListCitiesQuery::class, ListCitiesHandler::class);
+
+        // Hubs de transferencia válidos para el handoff de un envío (SELECT de la app en vez de tipear el nodo).
+        $registry->register(ListCarrierHandoffHubs::class, ListCarrierHandoffHubsHandler::class);
     }
 }
