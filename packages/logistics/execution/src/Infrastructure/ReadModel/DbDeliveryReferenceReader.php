@@ -33,7 +33,7 @@ final readonly class DbDeliveryReferenceReader implements DeliveryReferenceReade
         try {
             $rows = $this->connection->table('shipments')
                 ->whereIn('id', $ids)
-                ->get(['id', 'order_reference', 'external_id', 'customer_name', 'address_text']);
+                ->get(['id', 'order_reference', 'external_id', 'customer_name', 'address_text', 'cod_amount_cents', 'cod_currency']);
         } catch (Throwable) {
             return [];
         }
@@ -47,6 +47,10 @@ final readonly class DbDeliveryReferenceReader implements DeliveryReferenceReade
                 'order_reference' => self::str($row->order_reference ?? null) ?? self::str($row->external_id ?? null),
                 'customer_name' => self::str($row->customer_name ?? null),
                 'address' => self::str($row->address_text ?? null),
+                // Cobro contra entrega (COD) adeudado por el envío: monto en centavos y moneda, para que el POD
+                // de la app autocomplete el cobro. Null = sin COD.
+                'cod_amount_cents' => is_numeric($row->cod_amount_cents ?? null) ? (int) $row->cod_amount_cents : null,
+                'cod_currency' => self::str($row->cod_currency ?? null) !== null ? strtoupper((string) self::str($row->cod_currency ?? null)) : null,
             ];
         }
 

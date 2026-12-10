@@ -143,6 +143,8 @@ final readonly class DriverRouteView
             $data['lat'] ?? null,
             $data['lng'] ?? null,
             $liveEtas[$stop->shipmentId()] ?? null,
+            $data['cod_amount_cents'] ?? null,
+            $data['cod_currency'] ?? null,
         );
     }
 

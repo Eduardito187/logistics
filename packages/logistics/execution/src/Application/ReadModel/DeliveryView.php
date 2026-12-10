@@ -56,11 +56,15 @@ final readonly class DeliveryView
         public ?string $failureResolution = null,
         public ?string $failureResolvedBy = null,
         public ?string $failureResolutionTargetDate = null,
+        // Cobro contra entrega (COD) adeudado por el envío: monto en centavos y moneda (p. ej. "BOB"), tomados
+        // cross-context de shipments, para que el POD de la app autocomplete el cobro. Null = sin COD.
+        public ?int $codAmountCents = null,
+        public ?string $codCurrency = null,
     ) {}
 
     /**
-     * @param array{order_reference: string|null, customer_name: string|null, address: string|null}|null $reference
-     * @param list<string>                                                                               $unitIds   bultos del envío (orden estable)
+     * @param array{order_reference: string|null, customer_name: string|null, address: string|null, cod_amount_cents?: int|null, cod_currency?: string|null}|null $reference
+     * @param list<string>                                                                                                                                        $unitIds   bultos del envío (orden estable)
      */
     public static function fromDelivery(Delivery $delivery, ?array $reference = null, array $unitIds = []): self
     {
@@ -101,6 +105,8 @@ final readonly class DeliveryView
             $delivery->failureResolution()?->value,
             $delivery->failureResolvedBy(),
             $delivery->failureResolutionTargetDate(),
+            $reference['cod_amount_cents'] ?? null,
+            $reference['cod_currency'] ?? null,
         );
     }
 
@@ -192,6 +198,9 @@ final readonly class DeliveryView
             'failure_resolution' => $this->failureResolution,
             'failure_resolved_by' => $this->failureResolvedBy,
             'failure_resolution_target_date' => $this->failureResolutionTargetDate,
+            // Cobro contra entrega (COD) adeudado: monto en centavos y moneda; null cuando el envío no es COD.
+            'cod_amount_cents' => $this->codAmountCents,
+            'cod_currency' => $this->codCurrency,
             'scans' => array_map(static fn (ScanEventView $scan): array => $scan->toArray(), $this->scans),
         ];
     }

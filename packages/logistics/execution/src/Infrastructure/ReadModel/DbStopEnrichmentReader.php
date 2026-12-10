@@ -46,7 +46,7 @@ final readonly class DbStopEnrichmentReader implements StopEnrichmentReader
 
         $headers = $this->connection->table('shipments')
             ->whereIn('id', $ids)
-            ->get(['id', 'customer_phone', 'address_reference', 'customer_name', 'destination_node_id', 'source', 'lat', 'lng']);
+            ->get(['id', 'customer_phone', 'address_reference', 'customer_name', 'destination_node_id', 'source', 'lat', 'lng', 'cod_amount_cents', 'cod_currency']);
 
         $lines = $this->connection->table('shipment_lines')
             ->whereIn('shipment_id', $ids)
@@ -71,6 +71,10 @@ final readonly class DbStopEnrichmentReader implements StopEnrichmentReader
                 // Coordenadas del destino del envío: respaldo de la parada cuando la suya quedó vacía.
                 'lat' => is_numeric($header->lat ?? null) ? (float) $header->lat : null,
                 'lng' => is_numeric($header->lng ?? null) ? (float) $header->lng : null,
+                // Cobro contra entrega (COD) adeudado por el envío: monto en centavos y moneda, para que el POD
+                // de la app autocomplete el cobro. Null = sin COD (la fuente de verdad vive en shipments).
+                'cod_amount_cents' => is_numeric($header->cod_amount_cents ?? null) ? (int) $header->cod_amount_cents : null,
+                'cod_currency' => $header->cod_currency !== null && trim((string) $header->cod_currency) !== '' ? strtoupper(trim((string) $header->cod_currency)) : null,
             ];
         }
 

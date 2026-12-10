@@ -6,6 +6,7 @@ namespace Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Mapper;
 
 use Logistics\Warehouse\Domain\Model\WarehouseLocation;
 use Logistics\Warehouse\Domain\ValueObject\BinGeometry;
+use Logistics\Warehouse\Domain\ValueObject\LocationKind;
 use Logistics\Warehouse\Domain\ValueObject\LocationPath;
 use Logistics\Warehouse\Domain\ValueObject\LocationStatus;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
@@ -25,13 +26,14 @@ final class WarehouseLocationMapper
             LocationPath::of($record->zone, $record->aisle, $record->rack, $record->bin),
             $record->active ? LocationStatus::Active : LocationStatus::Inactive,
             $this->geometryOf($record),
+            LocationKind::fromLoose($record->kind),
         );
     }
 
     /**
      * Fila de la tabla `warehouse_locations`.
      *
-     * @return array{id: string, node_id: string, code: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, active: bool, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float}
+     * @return array{id: string, node_id: string, code: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, active: bool, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float}
      */
     public function toRow(WarehouseLocation $location): array
     {
@@ -47,6 +49,8 @@ final class WarehouseLocationMapper
             'rack' => $path->rack,
             'bin' => $path->bin,
             'active' => $location->isActive(),
+            // Tipo físico (OLA VI): estantería/estante/armario; presentacional para el gemelo 3D.
+            'kind' => $location->kind()->value,
             // Geometría espacial (OLA VI, F11.1): null si la ubicación todavía no fue mapeada.
             'pos_x' => $geometry?->x,
             'pos_y' => $geometry?->y,

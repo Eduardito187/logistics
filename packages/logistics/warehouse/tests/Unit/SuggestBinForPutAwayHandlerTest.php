@@ -109,6 +109,11 @@ function suggestStore(array $layout, array $bins, array $activeIds, array $stock
         {
             return ['layout' => $this->layout === [] ? null : $this->layout, 'bins' => $this->bins];
         }
+
+        public function warehouseLayoutAt(string $nodeId, string $at): array
+        {
+            return ['layout' => $this->layout === [] ? null : $this->layout, 'bins' => $this->bins];
+        }
     };
 }
 

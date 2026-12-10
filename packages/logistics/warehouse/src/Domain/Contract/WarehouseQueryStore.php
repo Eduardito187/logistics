@@ -40,10 +40,25 @@ interface WarehouseQueryStore
     /**
      * Layout espacial completo de un nodo para el gemelo 3D del admin (OLA VI, F11.2): la envolvente del
      * nodo (o null si no fue definida) y TODOS sus bins con coordenadas, capacidad y ocupación agregada.
+     * Para los heatmaps (frente A2) cada bin trae además `rotation_class` (clase de rotación A/B/C por
+     * velocidad de salida en los últimos 30 días; null sin salidas) y `oldest_stock_at` (fecha ISO8601 de la
+     * entrada más antigua con stock vigente, para la antigüedad; null sin stock).
      *
-     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float}>}
+     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class: ?string, oldest_stock_at: ?string, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}>}
      */
     public function warehouseLayout(string $nodeId): array;
+
+    /**
+     * Layout espacial de un nodo con la ocupación RECONSTRUIDA a un instante pasado (time-travel del gemelo
+     * 3D, frente A2). La geometría (envolvente, pos/dim/kind de cada bin) es la VIGENTE (no está versionada);
+     * solo la ocupación se reconstruye desde el ledger `warehouse_stock_movements`: por ubicación, el saldo
+     * es la suma de deltas con `occurred_at` <= `$at`, y `distinct_skus` cuenta las SKUs con saldo > 0 a esa
+     * fecha. En modo histórico `contents`, `rotation_class` y `oldest_stock_at` quedan vacíos/null (ver el
+     * lector para el detalle de la decisión). `$at` es una marca de tiempo ISO8601.
+     *
+     * @return array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class: ?string, oldest_stock_at: ?string, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}>}
+     */
+    public function warehouseLayoutAt(string $nodeId, string $at): array;
 
     /**
      * Inventario de una ubicación: los SKUs ubicados ahí con su cantidad.

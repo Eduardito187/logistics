@@ -39,6 +39,8 @@ use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
 use Logistics\Warehouse\Application\Command\ReservePick\ReservePickHandler;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometryHandler;
+use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
+use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKindHandler;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayoutHandler;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
@@ -49,6 +51,8 @@ use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSku;
 use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSkuHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayoutHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAt;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAtHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidation;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidationHandler;
 use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCounts;
@@ -115,10 +119,14 @@ final class WarehouseServiceProvider extends ServiceProvider
         ReleasePickReservation::class => ReleasePickReservationHandler::class,
         // Gemelo 3D del almacén (OLA VI / F11.1-F11.3): geometría de bins, layout del nodo y slotting.
         SetLocationGeometry::class => SetLocationGeometryHandler::class,
+        // Tipo físico del bin (estantería/estante/armario) para el gemelo 3D.
+        SetLocationKind::class => SetLocationKindHandler::class,
         SetNodeLayout::class => SetNodeLayoutHandler::class,
         // Generador automático de grilla de bins (F11.1): coloca los bins sin coordenadas en una grilla.
         AutoLayoutNodeBins::class => AutoLayoutNodeBinsHandler::class,
         GetWarehouseLayout::class => GetWarehouseLayoutHandler::class,
+        // Time-travel del gemelo 3D (frente A2): ocupación reconstruida a una fecha pasada desde el ledger.
+        GetWarehouseLayoutAt::class => GetWarehouseLayoutAtHandler::class,
         SuggestBinForPutAway::class => SuggestBinForPutAwayHandler::class,
         // Valorización fraccional y liquidación de bodega (OLA 5.2).
         RecordValuedReentry::class => RecordValuedReentryHandler::class,

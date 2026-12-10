@@ -26,7 +26,11 @@ use Throwable;
  *
  * Costo fijo: TRES consultas agregadas (KPIs, motivos de falla, km), acotadas a las rutas de UN día. La
  * columna `arrived_at` de las paradas se lee de forma DEFENSIVA (Schema::hasColumn): mientras no exista,
- * `avg_stop_minutes` queda null. El resultado se cachea unos segundos en su forma primitiva.
+ * `avg_stop_minutes` queda null.
+ *
+ * Es el lector EN VIVO (siempre pega a la base). El cacheo —anti-stampede + invalidación por evento del
+ * outbox— vive en el decorador {@see CachedDailyKpisReader}, para que una sola capa sea dueña de las
+ * claves y la invalidación no quede derrotada por un segundo caché sin invalidar.
  */
 final readonly class DbDailyKpisReader implements DailyKpisReader
 {
@@ -55,7 +59,6 @@ final readonly class DbDailyKpisReader implements DailyKpisReader
 
     public function __construct(
         private ConnectionInterface $connection,
-        private ShortReadCache $cache,
     ) {}
 
     public function daily(
@@ -65,11 +68,7 @@ final readonly class DbDailyKpisReader implements DailyKpisReader
         ?string $vehicleId = null,
         ?string $driverId = null,
     ): DailyKpisView {
-        $key = compact('date', 'scope', 'nodeId', 'vehicleId', 'driverId');
-
-        $data = $this->cache->remember('kpis-daily', $key, fn (): array => $this->compute($date, $scope, $nodeId, $vehicleId, $driverId)->toArray());
-
-        return DailyKpisView::fromArray($data);
+        return $this->compute($date, $scope, $nodeId, $vehicleId, $driverId);
     }
 
     private function compute(string $date, string $scope, ?string $nodeId, ?string $vehicleId, ?string $driverId): DailyKpisView
