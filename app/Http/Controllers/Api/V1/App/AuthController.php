@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\App;
 
 use App\Http\Controllers\Api\V1\App\Concerns\IssuesDeviceTokens;
+use App\Http\Support\AppClientConfig;
+use App\Http\Support\RoleCapabilities;
 use App\Models\Device;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
@@ -138,10 +140,20 @@ final class AuthController
             $device = $loaded instanceof Device ? $loaded : Device::find($token->device_id);
         }
 
+        // Capacidades derivadas SERVER-SIDE del/los rol(es) del usuario autenticado (del token) más las
+        // banderas de feature. Es el contrato "server-driven UI" con que la app Flutter arma su menú sin
+        // cablear por rol (sobre todo el del chofer: pocas opciones). Nunca sale de nada que mande el cliente;
+        // una cuenta sin rol válido recibe una lista vacía.
+        $capabilities = RoleCapabilities::forRoles(
+            $user->roles(),
+            (new AppClientConfig)->featureFlags(),
+        );
+
         return new JsonResponse([
             'user' => $this->profile($user),
             'device' => $device !== null ? $this->devicePayload($device) : null,
             'abilities' => $user->abilities(),
+            'capabilities' => $capabilities,
         ]);
     }
 

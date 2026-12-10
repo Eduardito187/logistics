@@ -51,6 +51,8 @@ use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSku;
 use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSkuHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayoutHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAt;
+use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAtHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidation;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidationHandler;
 use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCounts;
@@ -123,6 +125,8 @@ final class WarehouseServiceProvider extends ServiceProvider
         // Generador automático de grilla de bins (F11.1): coloca los bins sin coordenadas en una grilla.
         AutoLayoutNodeBins::class => AutoLayoutNodeBinsHandler::class,
         GetWarehouseLayout::class => GetWarehouseLayoutHandler::class,
+        // Time-travel del gemelo 3D (frente A2): ocupación reconstruida a una fecha pasada desde el ledger.
+        GetWarehouseLayoutAt::class => GetWarehouseLayoutAtHandler::class,
         SuggestBinForPutAway::class => SuggestBinForPutAwayHandler::class,
         // Valorización fraccional y liquidación de bodega (OLA 5.2).
         RecordValuedReentry::class => RecordValuedReentryHandler::class,

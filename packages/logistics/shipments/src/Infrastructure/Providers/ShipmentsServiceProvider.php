@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Shipments\Infrastructure\Providers;
 
+use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Database\ConnectionInterface;
@@ -103,7 +104,9 @@ use Logistics\Shipments\Infrastructure\Magento\HttpMagentoOrderReader;
 use Logistics\Shipments\Infrastructure\Magento\NullMagentoOrderReader;
 use Logistics\Shipments\Infrastructure\Persistence\Eloquent\EloquentShipmentLegRepository;
 use Logistics\Shipments\Infrastructure\Persistence\Eloquent\EloquentShipmentRepository;
+use Logistics\Shipments\Infrastructure\ReadModel\CachedDailyKpisReader;
 use Logistics\Shipments\Infrastructure\ReadModel\CatalogTablesMeasurementsReader;
+use Logistics\Shipments\Infrastructure\ReadModel\DailyKpisCache;
 use Logistics\Shipments\Infrastructure\ReadModel\DbDailyKpisReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbDeliveryModeReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbItineraryNameResolver;
@@ -278,8 +281,35 @@ final class ShipmentsServiceProvider extends ServiceProvider
         $this->app->bind(ShipmentSummaryReader::class, function ($app): ShipmentSummaryReader {
             return new DbShipmentSummaryReader($app->make(ConnectionInterface::class), $app->make(ShortReadCache::class));
         });
+        // KPIs del día (lectura caliente del tablero): caché dedicada con anti-stampede
+        // (`Cache::flexible`) e invalidación POR EVENTO del outbox (generación por día). El decorador
+        // {@see CachedDailyKpisReader} envuelve al lector EN VIVO {@see DbDailyKpisReader} y es la ÚNICA
+        // capa de caché de los KPIs, para que la invalidación no quede derrotada por un segundo caché.
+        // La misma instancia singleton de {@see DailyKpisCache} la usa el observador del outbox
+        // (DailyKpisCacheInvalidator) para invalidar: así el lector lee la generación y el observador la
+        // sube contra el MISMO store. Degradable: si Valkey cae, se lee en vivo.
+        $this->app->singleton(DailyKpisCache::class, function ($app): DailyKpisCache {
+            /** @var Config $config */
+            $config = $app->make(Config::class);
+            $store = $config->get('logistics-shipments.kpis_cache.store');
+
+            /** @var CacheFactory $cacheFactory */
+            $cacheFactory = $app->make(CacheFactory::class);
+            $repository = $cacheFactory->store(is_string($store) && $store !== '' ? $store : null);
+            assert($repository instanceof CacheRepository);
+
+            return new DailyKpisCache(
+                $repository,
+                (bool) $config->get('logistics-shipments.kpis_cache.enabled', true),
+                (int) $config->get('logistics-shipments.kpis_cache.ttl_fresh', 15),
+                (int) $config->get('logistics-shipments.kpis_cache.ttl_stale', 90),
+            );
+        });
         $this->app->bind(DailyKpisReader::class, function ($app): DailyKpisReader {
-            return new DbDailyKpisReader($app->make(ConnectionInterface::class), $app->make(ShortReadCache::class));
+            return new CachedDailyKpisReader(
+                new DbDailyKpisReader($app->make(ConnectionInterface::class)),
+                $app->make(DailyKpisCache::class),
+            );
         });
 
         // Código de tienda/CD → id de nodo (regla del nodo destino del ingreso): lectura de la red.

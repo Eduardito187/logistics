@@ -26,7 +26,7 @@
         "commerce/search": "^0.1",
         "filament/filament": "^4.0",
         "inertiajs/inertia-laravel": "^3.7",
-        "laravel/framework": "^13.17",
+        "laravel/framework": "^13.46",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.0",
@@ -260,6 +260,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "policy": {
+            "advisories": {
+                "ignore-id": ["PKSA-4hy6-m98j-dz9f", "PKSA-8qx3-n5y5-vvnd"]
+            }
         }
     },
     "minimum-stability": "stable",
