@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Telemetry\Infrastructure\CrossContext;
 
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -36,7 +37,15 @@ final class SafeRead
             }
 
             return $read();
-        } catch (Throwable) {
+        } catch (Throwable $e) {
+            // La lectura cross-context es best-effort, pero NO debe fallar en silencio: si otro contexto
+            // renombra una tabla/columna que telemetry lee, se apagarían ETA/off-route/reruteo sin aviso.
+            // Dejamos rastro (warning) para detectar el drift de esquema ajeno sin romper la ingesta.
+            Log::warning('telemetry.cross_context_read_failed', [
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+
             return $fallback;
         }
     }

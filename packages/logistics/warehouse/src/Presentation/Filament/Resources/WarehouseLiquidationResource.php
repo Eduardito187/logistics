@@ -57,7 +57,7 @@ final class WarehouseLiquidationResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -107,7 +107,10 @@ final class WarehouseLiquidationResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 self::confirmAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No liquidations yet'))
+            ->emptyStateDescription(__('A liquidation sums up the valued items returned to a warehouse over a period. Create one to start a new count.'))
+            ->emptyStateIcon('heroicon-o-calculator');
     }
 
     public static function infolist(Schema $schema): Schema

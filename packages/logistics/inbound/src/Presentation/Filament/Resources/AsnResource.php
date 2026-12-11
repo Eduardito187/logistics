@@ -60,7 +60,7 @@ final class AsnResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -155,7 +155,10 @@ final class AsnResource extends Resource
                 self::labelAction(),
                 self::closeAction(),
                 self::cancelAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No advance notices yet'))
+            ->emptyStateDescription(__('An advance notice tells you what a seller is about to send to the warehouse. They appear as sellers announce incoming goods.'))
+            ->emptyStateIcon('heroicon-o-inbox-arrow-down');
     }
 
     /**

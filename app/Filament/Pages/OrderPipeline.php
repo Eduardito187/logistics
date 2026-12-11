@@ -31,7 +31,7 @@ final class OrderPipeline extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationLabel(): string

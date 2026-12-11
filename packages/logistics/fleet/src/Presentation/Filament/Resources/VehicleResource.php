@@ -76,7 +76,7 @@ final class VehicleResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -370,6 +370,9 @@ final class VehicleResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ])
+            ->emptyStateHeading(__('No vehicles yet'))
+            ->emptyStateDescription(__('Vehicles you add will show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-truck')
             ->defaultSort('plate');
     }
 

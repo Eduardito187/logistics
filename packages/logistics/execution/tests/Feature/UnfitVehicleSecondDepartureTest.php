@@ -7,7 +7,6 @@ use App\Http\Middleware\EnsureVehicleCrew;
 use App\Http\Middleware\IdempotentRequests;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Logistics\Execution\Application\Command\AssembleDailyRoute\AssembleDailyRoute;
 use Logistics\Execution\Application\Command\AssembleDailyRoute\RouteStopInput;
 use Logistics\Shared\Application\Command\CommandBus;
@@ -20,10 +19,6 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  * del inicio de una ruta que ya salió sigue siendo idempotente. Corre contra PostgreSQL (logistics_test).
  */
 beforeEach(function (): void {
-    if (!Schema::hasColumn('fleet_vehicles', 'unfit_since')) {
-        test()->markTestSkipped('fleet_vehicles.unfit_since todavía no existe (migración de Flota).');
-    }
-
     $this->withoutMiddleware([EnsureDeviceToken::class, IdempotentRequests::class, EnsureVehicleCrew::class]);
     $this->actingAs(User::factory()->create(), 'sanctum');
 })->skip(

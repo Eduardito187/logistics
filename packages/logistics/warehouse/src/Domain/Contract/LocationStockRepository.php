@@ -25,10 +25,23 @@ interface LocationStockRepository
     public function findById(LocationStockId $id): ?LocationStock;
 
     /**
-     * Inventario vigente de un SKU en una ubicación (clave natural), o null si el producto no está ubicado
-     * ahí todavía.
+     * Inventario vigente de un SKU SIN seguimiento de lote en una ubicación (la fila con lote/serie nulos), o
+     * null si el producto no está ubicado ahí todavía. Es el camino retrocompatible de las operaciones que no
+     * manejan lote (ajuste, put-away simple).
      */
     public function findByLocationAndSku(WarehouseLocationId $locationId, string $sku): ?LocationStock;
+
+    /**
+     * Inventario vigente de un SKU en una ubicación para un LOTE/SERIE concretos (W-003/W-087), o null si esa
+     * combinación no está ubicada todavía. Con lote y serie nulos equivale a `findByLocationAndSku` (la fila
+     * sin seguimiento de lote). Dentro de una transacción toma el lock pesimista de la fila.
+     */
+    public function findByLocationSkuLotSerial(
+        WarehouseLocationId $locationId,
+        string $sku,
+        ?string $lot,
+        ?string $serial,
+    ): ?LocationStock;
 
     /**
      * Registra un asiento en el ledger de movimientos (append-only).

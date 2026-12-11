@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Logistics\Procurement\Domain\Event\ImportGoodsReceived;
 use Logistics\Procurement\Domain\Event\PurchaseOrderApproved;
 use Logistics\Procurement\Domain\Event\PurchaseOrderCancelled;
 use Logistics\Procurement\Domain\Event\PurchaseOrderClosed;
@@ -79,6 +80,45 @@ it('recibe parcialmente y marca partially_received', function (): void {
     expect($po->status())->toBe(PurchaseOrderStatus::PartiallyReceived)
         ->and($po->lines()[0]->receivedQuantity)->toBe(6)
         ->and($po->lines()[0]->outstanding())->toBe(4);
+});
+
+it('una OC de IMPORTACIÓN emite ImportGoodsReceived (NO crea stock) en vez de PurchaseOrderReceived', function (): void {
+    $po = PurchaseOrder::create(
+        PurchaseOrderId::generate(),
+        SupplierId::generate(),
+        'PO-IMP-001',
+        'USD',
+        'FOB',
+        [PoLine::of('DIS-TV-55', 10, 123450)],
+        true, // isImport
+    );
+    $po->approve();
+    $po->releaseEvents();
+
+    $po->receive(POTEST_SUPPLIER_ID, [['sku' => 'DIS-TV-55', 'accepted' => 10]]);
+
+    $events = $po->releaseEvents();
+    expect($events)->toHaveCount(1)
+        ->and($events[0])->toBeInstanceOf(ImportGoodsReceived::class)
+        ->and($events[0])->not->toBeInstanceOf(PurchaseOrderReceived::class);
+
+    /** @var ImportGoodsReceived $event */
+    $event = $events[0];
+    expect($event->eventName())->toBe('procurement.import_goods_received')
+        ->and($event->payload()['purchase_order_id'])->toBe($po->id()->toString())
+        ->and($event->payload()['number'])->toBe('PO-IMP-001')
+        ->and($event->payload()['lines'][0]['accepted'])->toBe(10);
+});
+
+it('una OC NACIONAL sigue emitiendo PurchaseOrderReceived (stock directo)', function (): void {
+    $po = procurementPurchaseOrder([PoLine::of('SKU-1', 10, 100)]);
+    $po->approve();
+    $po->releaseEvents();
+
+    $po->receive(POTEST_SUPPLIER_ID, [['sku' => 'SKU-1', 'accepted' => 10]]);
+
+    expect($po->isImport())->toBeFalse()
+        ->and($po->releaseEvents()[0])->toBeInstanceOf(PurchaseOrderReceived::class);
 });
 
 it('recibe todo y marca received', function (): void {

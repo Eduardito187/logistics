@@ -56,7 +56,7 @@ final class SupplyOrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -181,6 +181,9 @@ final class SupplyOrderResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No supply orders yet'))
+            ->emptyStateDescription(__('Supply orders move stock between warehouses and stores to restock them. Create the first one to plan a transfer.'))
+            ->emptyStateIcon('heroicon-o-arrow-path-rounded-square')
             ->recordActions([
                 self::approveAction(),
                 self::markInTransitAction(),

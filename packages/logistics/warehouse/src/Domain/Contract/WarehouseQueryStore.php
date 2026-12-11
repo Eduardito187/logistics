@@ -68,10 +68,12 @@ interface WarehouseQueryStore
     public function inventoryByLocation(string $locationId): array;
 
     /**
-     * Plan de picking de un SKU: ubicaciones con disponible (`quantity - reserved`) > 0, ordenadas por
-     * disponible descendente. Acota a un nodo si se indica. Base de 3.2 para reservar/confirmar.
+     * Plan de picking de un SKU: ubicaciones con disponible (`quantity - reserved`) > 0. Orden FEFO
+     * (W-003/W-087): el lote que vence antes primero (`expires_at` ascendente, los sin vencimiento al final);
+     * a igualdad, de donde más disponible hay. Acota a un nodo si se indica. Base de 3.2 para reservar/confirmar.
+     * `lot`/`serial`/`expires_at` son null para el stock sin seguimiento de lote.
      *
-     * @return list<array{location_id: string, node_id: string, code: string, sku: string, quantity: int, reserved: int, available: int}>
+     * @return list<array{location_id: string, node_id: string, code: string, sku: string, lot: ?string, serial: ?string, expires_at: ?string, quantity: int, reserved: int, available: int}>
      */
     public function pickPlanForSku(
         string $sku,
@@ -103,7 +105,11 @@ interface WarehouseQueryStore
      * Existencia FÍSICA por SKU de un nodo (F10.2): suma de la cantidad y de lo reservado sobre todas sus
      * ubicaciones, ordenada por SKU. El coordinador la cruza con el on-hand lógico de inventory.
      *
+     * Paginación por KEYSET (W-026/W-027): se recorre en páginas de `$limit` pasando en `$afterSku` el último
+     * SKU de la página previa; así se evita el OFFSET profundo (caro a escala) y la truncación silenciosa del
+     * tope. `$afterSku` null trae la primera página.
+     *
      * @return list<array{sku: string, physical_qty: int, reserved: int}>
      */
-    public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array;
+    public function physicalOnHandByNode(string $nodeId, int $limit = 1000, ?string $afterSku = null): array;
 }

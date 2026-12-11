@@ -32,7 +32,7 @@ final readonly class CancelBondedEntryHandler implements CommandHandler
             throw CustomsException::because('La entrada en depósito no existe.');
         }
 
-        $entry->cancel($command->reason);
+        $entry->cancel($command->reason, $command->actorUserId, $command->actorDeviceId);
 
         $this->entries->save($entry);
 

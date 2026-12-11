@@ -54,7 +54,7 @@ final class PlannedStopResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -163,7 +163,10 @@ final class PlannedStopResource extends Resource
                     ->label(__('With load lane'))
                     ->query(static fn (Builder $query): Builder => $query->whereNotNull('lane')),
             ])
-            ->defaultSort('sequence');
+            ->defaultSort('sequence')
+            ->emptyStateHeading(__('No planned stops yet'))
+            ->emptyStateDescription(__('Planned stops are the deliveries on a truck route, in the order it will visit them. They appear once a plan has orders assigned.'))
+            ->emptyStateIcon('heroicon-o-flag');
     }
 
     public static function infolist(Schema $schema): Schema

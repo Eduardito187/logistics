@@ -55,7 +55,7 @@ final class VoucherResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationIcon(): string
@@ -196,6 +196,9 @@ final class VoucherResource extends Resource
                         Notification::make()->title(__('Voucher email queued'))->success()->send();
                     }),
             ])
+            ->emptyStateHeading(__('No vouchers yet'))
+            ->emptyStateDescription(__('Vouchers are credits issued to customers when a compensation case is approved. The first one appears once a case is approved.'))
+            ->emptyStateIcon('heroicon-o-ticket')
             ->defaultSort('expires_at', 'asc');
     }
 

@@ -57,6 +57,11 @@ function warehouseLocationRepoReturning(?WarehouseLocation $location): Warehouse
             return false;
         }
 
+        public function idsByCode(string $nodeId, array $codes): array
+        {
+            return [];
+        }
+
         public function unplacedBinIds(string $nodeId): array
         {
             return [];
@@ -99,6 +104,11 @@ function warehouseStockRepo(?LocationStock $existing = null): LocationStockRepos
             return $this->existing;
         }
 
+        public function findByLocationSkuLotSerial(WarehouseLocationId $locationId, string $sku, ?string $lot, ?string $serial): ?LocationStock
+        {
+            return $this->existing;
+        }
+
         public function appendMovement(StockMovement $movement): void
         {
             $this->movements++;
@@ -113,6 +123,7 @@ it('ubica un producto en una ubicación activa, guarda y registra el movimiento 
     $handler = new LocateProductHandler(
         $locations,
         $stock,
+        warehouseCapacityChecker(),
         new RecordDomainEvents($outbox, warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -130,6 +141,7 @@ it('no registra movimiento cuando la cantidad inicial es 0', function (): void {
     $handler = new LocateProductHandler(
         warehouseLocationRepoReturning(warehouseActiveLocation()),
         $stock,
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -144,6 +156,7 @@ it('rechaza ubicar en una ubicación inexistente', function (): void {
     $handler = new LocateProductHandler(
         warehouseLocationRepoReturning(null),
         warehouseStockRepo(),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -156,6 +169,7 @@ it('rechaza ubicar en una ubicación inactiva', function (): void {
     $handler = new LocateProductHandler(
         warehouseLocationRepoReturning(warehouseActiveLocation(active: false)),
         warehouseStockRepo(),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -175,6 +189,7 @@ it('rechaza ubicar un SKU ya ubicado en esa ubicación', function (): void {
     $handler = new LocateProductHandler(
         warehouseLocationRepoReturning(warehouseActiveLocation()),
         warehouseStockRepo($existing),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );

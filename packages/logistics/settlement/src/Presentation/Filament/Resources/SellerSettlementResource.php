@@ -74,7 +74,7 @@ final class SellerSettlementResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     // Fuera del menú: la liquidación DEPENDE del vendedor; su hogar es la ficha 360 del seller
@@ -278,6 +278,9 @@ final class SellerSettlementResource extends Resource
                         return null;
                     }),
             ])
+            ->emptyStateHeading(__('No settlements yet'))
+            ->emptyStateDescription(__('Settlements show what each seller is owed for a period. Draft the first settlement to calculate a payout.'))
+            ->emptyStateIcon('heroicon-o-banknotes')
             ->recordActions([
                 ViewAction::make(),
                 // Confirmar: despacha ConfirmSettlement. Visible solo si está en borrador.

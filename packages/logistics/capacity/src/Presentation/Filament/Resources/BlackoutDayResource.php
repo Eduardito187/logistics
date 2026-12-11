@@ -63,7 +63,7 @@ final class BlackoutDayResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -124,7 +124,10 @@ final class BlackoutDayResource extends Resource
             ->recordActions([
                 self::unblockAction(),
             ])
-            ->toolbarActions([]);
+            ->toolbarActions([])
+            ->emptyStateHeading(__('No blocked days yet'))
+            ->emptyStateDescription(__('Blocked days are dates when deliveries are paused, such as holidays. Add one with the Block a day button.'))
+            ->emptyStateIcon('heroicon-o-no-symbol');
     }
 
     /**

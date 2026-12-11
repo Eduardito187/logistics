@@ -11,6 +11,8 @@ use Logistics\Carriers\Infrastructure\Dispatch\CarrierCodSettlementDispatcher;
 use Logistics\Compensation\Infrastructure\Outbox\DamageEvidenceCompensationReactor;
 use Logistics\Compensation\Infrastructure\Outbox\DeliveryFailedCompensationReactor;
 use Logistics\Compensation\Infrastructure\Outbox\LowRatingCompensationReactor;
+use Logistics\Customs\Infrastructure\Outbox\OpenBondedEntryOnImportReceived;
+use Logistics\Customs\Infrastructure\Outbox\PostImportCostingToSapDispatcher;
 use Logistics\Execution\Infrastructure\Outbox\AssembleRouteOnPlanPublished;
 use Logistics\Execution\Infrastructure\Outbox\BuildCollectionRouteOnCollectionDispatched;
 use Logistics\Execution\Infrastructure\Outbox\StoreDropOnReceptionReconciled;
@@ -169,9 +171,13 @@ return [
         // Un único reactor → ruta directa (el prefijo `procurement.` no tenía ruta; este nombre exacto la define).
         'procurement.purchase_order_received' => PurchaseOrderReceivedStockDispatcher::class,
 
-        // OLA III (customs, F2): al NACIONALIZAR una importación del depósito transitorio, su stock PROPIO
-        // entra como disponible a inventory (un lote por línea nacionalizada; ref de la entrada = trazabilidad).
-        'customs.goods_nationalized' => GoodsNationalizedStockDispatcher::class,
+        // OLA III (customs, F2) + Ola 0 importaciones: al NACIONALIZAR una importación, su stock PROPIO entra
+        // a inventory Y el costeo nacionalizado (landed cost + tributos) se envía a SAP. Dos reactores →
+        // abanico (ver 'fanout'). El nombre exacto gana al prefijo 'customs.'.
+        'customs.goods_nationalized' => FanOutMessageDispatcher::class,
+        // Ola 0 importaciones (I-081): al recibir una OC de IMPORTACIÓN, procurement NO crea stock; este
+        // reactor abre/asocia la entrada en depósito transitorio (RegisterBondedEntry), idempotente por PO.
+        'procurement.import_goods_received' => OpenBondedEntryOnImportReceived::class,
 
         // OLA IV (replenishment, F7): la aprobación de una orden de reposición crea su envío de traspaso
         // (origen→destino) reusando el itinerario; el despacho de una orden de recojo arma la ruta de
@@ -300,6 +306,13 @@ return [
             // WMS (warehouse): sincroniza el mapeo código de barras → SKU usado por el escaneo (picking/
             // recepción), despachando RegisterProductBarcode por cada código (upsert idempotente por barcode).
             SyncCatalogBarcodesDispatcher::class,
+        ],
+
+        // Ola 0 importaciones (I-039/I-083): al nacionalizar, inventory crea el stock propio (sin cambios) y
+        // customs envía el costeo nacionalizado (costo + flete + tributos) a SAP por el puerto ErP.
+        'customs.goods_nationalized' => [
+            GoodsNationalizedStockDispatcher::class,
+            PostImportCostingToSapDispatcher::class,
         ],
 
         'execution.vehicle_incident_reported' => [

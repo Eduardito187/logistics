@@ -32,7 +32,7 @@ final class SettlementsCockpit extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Numbers');
     }
 
     public static function getNavigationLabel(): string

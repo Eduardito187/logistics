@@ -53,6 +53,7 @@ final class CreateBondedEntry extends CreateRecord
 
         $purchaseOrderNumber = $data['purchase_order_number'] ?? null;
         $incoterm = $data['incoterm'] ?? null;
+        $supplierId = $data['supplier_id'] ?? null;
 
         app(CommandBus::class)->dispatch(new RegisterBondedEntry(
             bondedNodeId: (string) $data['bonded_node_id'],
@@ -60,7 +61,7 @@ final class CreateBondedEntry extends CreateRecord
             currency: (string) $data['currency'],
             deadline: (string) $data['deadline'],
             lines: $lines,
-            supplierId: null,
+            supplierId: is_string($supplierId) && $supplierId !== '' ? $supplierId : null,
             purchaseOrderNumber: is_string($purchaseOrderNumber) && $purchaseOrderNumber !== '' ? $purchaseOrderNumber : null,
             incoterm: is_string($incoterm) && $incoterm !== '' ? $incoterm : null,
             documents: $documents,

@@ -58,7 +58,7 @@ final class VehicleRestrictionResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -181,7 +181,10 @@ final class VehicleRestrictionResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 self::removeAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No truck restrictions yet'))
+            ->emptyStateDescription(__('Restrictions limit which loads and zones a truck can take. Add one when a truck cannot carry certain orders.'))
+            ->emptyStateIcon('heroicon-o-no-symbol');
     }
 
     /**

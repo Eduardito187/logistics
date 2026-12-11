@@ -66,7 +66,7 @@ final class ZoneResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -255,6 +255,9 @@ final class ZoneResource extends Resource
                     ->searchable()
                     ->preload(),
             ])
+            ->emptyStateHeading(__('No coverage zones yet'))
+            ->emptyStateDescription(__('Zones are the delivery areas you draw on the map, each with its own rules. Draw the first zone from the coverage map.'))
+            ->emptyStateIcon('heroicon-o-globe-americas')
             ->defaultSort('name')
             ->recordActions([
                 ViewAction::make(),

@@ -51,7 +51,7 @@ final class SapNotificationResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Integrations');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -133,7 +133,10 @@ final class SapNotificationResource extends Resource
             ])
             ->recordActions([
                 self::retryAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No updates sent yet'))
+            ->emptyStateDescription(__('This is the record of updates the platform sends to the company accounting system. Entries show up here on their own as those updates are sent.'))
+            ->emptyStateIcon('heroicon-o-megaphone');
     }
 
     /**

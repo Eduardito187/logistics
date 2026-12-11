@@ -35,7 +35,7 @@ final class TransportManagement extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationLabel(): string

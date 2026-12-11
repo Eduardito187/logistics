@@ -40,7 +40,7 @@ final class VehicleFitnessLogResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -108,6 +108,9 @@ final class VehicleFitnessLogResource extends Resource
                         VehicleFitnessLog::ACTION_CLEARED => __('Cleared for dispatch'),
                     ]),
             ])
+            ->emptyStateHeading(__('No fitness entries yet'))
+            ->emptyStateDescription(__('This log fills in on its own when a vehicle is marked unfit or cleared for dispatch. An empty list means nothing has happened yet.'))
+            ->emptyStateIcon('heroicon-o-shield-exclamation')
             ->defaultSort('occurred_at', 'desc');
     }
 

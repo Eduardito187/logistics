@@ -54,7 +54,7 @@ final class VehicleProfileResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationIcon(): string
@@ -225,7 +225,10 @@ final class VehicleProfileResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No vehicle profiles yet'))
+            ->emptyStateDescription(__('Technical profiles for your vehicles show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-identification');
     }
 
     /**

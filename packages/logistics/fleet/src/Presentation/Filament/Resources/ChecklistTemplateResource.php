@@ -48,7 +48,7 @@ final class ChecklistTemplateResource extends Resource
     // impresoras de red: las plantillas del checklist son configuración del sistema, no un ítem de flota.
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     // Anidada BAJO el ítem «Configuration» de la navegación (igual que las impresoras de red y el outbox).
@@ -173,6 +173,9 @@ final class ChecklistTemplateResource extends Resource
             ->recordActions([
                 EditAction::make(),
             ])
+            ->emptyStateHeading(__('No checklist templates yet'))
+            ->emptyStateDescription(__('Checklist templates you create show up here. Use the "New" button to create your first one.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->defaultSort('updated_at', 'desc');
     }
 

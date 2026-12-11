@@ -110,7 +110,7 @@ final class TariffResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -235,7 +235,10 @@ final class TariffResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No rates yet'))
+            ->emptyStateDescription(__('Rates set what a carrier charges to carry goods along a given route. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-banknotes');
     }
 
     /**

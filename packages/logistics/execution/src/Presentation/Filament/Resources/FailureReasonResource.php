@@ -44,7 +44,7 @@ final class FailureReasonResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationParentItem(): string
@@ -166,7 +166,10 @@ final class FailureReasonResource extends Resource
             ->filters([
                 TernaryFilter::make('active')
                     ->label(__('Active')),
-            ]);
+            ])
+            ->emptyStateHeading(__('No failure reasons yet'))
+            ->emptyStateDescription(__('Failure reasons explain why a delivery could not be completed. Add the reasons your drivers can choose from.'))
+            ->emptyStateIcon('heroicon-o-exclamation-triangle');
     }
 
     /**

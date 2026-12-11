@@ -19,5 +19,7 @@ final readonly class CreatePurchaseOrder implements Command
         public string $currency,
         public string $incoterm,
         public array $lines,
+        // OC de importación: su recepción no crea stock directo (pasa por bonded/customs). Default false.
+        public bool $isImport = false,
     ) {}
 }

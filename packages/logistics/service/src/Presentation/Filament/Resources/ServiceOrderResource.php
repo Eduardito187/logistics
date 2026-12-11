@@ -61,7 +61,7 @@ final class ServiceOrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -165,6 +165,9 @@ final class ServiceOrderResource extends Resource
             ->headerActions([
                 self::scheduleAction(),
             ])
+            ->emptyStateHeading(__('No service orders yet'))
+            ->emptyStateDescription(__('Service orders schedule technician visits such as installations and repairs. Schedule the first one to get started.'))
+            ->emptyStateIcon('heroicon-o-wrench-screwdriver')
             ->recordActions([
                 ViewAction::make(),
                 self::assignTechnicianAction(),

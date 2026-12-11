@@ -15,8 +15,10 @@ beforeEach(function (): void {
     Filament::setCurrentPanel('admin');
 });
 
-it('expone etiquetas en inglés y agrupa bajo Integrations', function (): void {
-    expect(IntegrationResource::getNavigationGroup())->toBe(__('Integrations'))
+it('expone etiquetas en inglés y agrupa bajo Settings', function (): void {
+    // La gestión de integraciones vive bajo el grupo «Settings» (Configuración); su etiqueta sigue siendo
+    // «Integrations». La edición real ocurre en la pantalla de Configuration (ver IntegrationResource).
+    expect(IntegrationResource::getNavigationGroup())->toBe(__('Settings'))
         ->and(IntegrationResource::getNavigationLabel())->toBe(__('Integrations'))
         ->and(IntegrationResource::getModelLabel())->toBe(__('Integration'))
         ->and(IntegrationResource::getPluralModelLabel())->toBe(__('Integrations'));

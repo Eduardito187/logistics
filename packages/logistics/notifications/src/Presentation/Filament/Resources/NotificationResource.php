@@ -54,7 +54,7 @@ final class NotificationResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Messaging');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -281,7 +281,10 @@ final class NotificationResource extends Resource
                 self::advanceCascadeAction(),
                 self::markSentAction(),
                 self::suppressAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No messages sent yet'))
+            ->emptyStateDescription(__('This is the history of messages sent to customers about their orders. Entries show up here on their own as orders move along.'))
+            ->emptyStateIcon('heroicon-o-bell-alert');
     }
 
     public static function infolist(Schema $schema): Schema

@@ -223,10 +223,6 @@ it('un traspaso con foto la conserva y queda entregado igual', function (): void
 });
 
 it('un traspaso con faltantes sigue en curso', function (): void {
-    if (!Schema::hasColumn('execution_deliveries', 'store_drop_missing_units')) {
-        test()->markTestSkipped('execution_deliveries.store_drop_missing_units todavía no existe (migración pendiente).');
-    }
-
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
 
     app(CommandBus::class)->dispatch(new RecordStoreDrop(
@@ -277,10 +273,6 @@ it('un retiro en tienda de cliente no se cierra con la entrega en tienda', funct
 });
 
 it('la recepción completa conciliada en su destino cierra el traspaso que quedó con faltantes', function (): void {
-    if (!Schema::hasColumn('execution_deliveries', 'store_drop_missing_units')) {
-        test()->markTestSkipped('execution_deliveries.store_drop_missing_units todavía no existe (migración pendiente).');
-    }
-
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
     $reactor = app(StoreDropOnReceptionReconciled::class);
 
@@ -307,10 +299,6 @@ it('la recepción completa conciliada en su destino cierra el traspaso que qued�
 });
 
 it('la conciliación con diferencias cierra el traspaso con faltantes', function (): void {
-    if (!tsdHasShortageColumns()) {
-        test()->markTestSkipped('Faltan las columnas del cierre con faltantes en execution_deliveries (migración pendiente).');
-    }
-
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
     $reactor = app(StoreDropOnReceptionReconciled::class);
 
@@ -346,10 +334,6 @@ it('la conciliación con diferencias cierra el traspaso con faltantes', function
 });
 
 it('la conciliación con diferencias usa los faltantes que informó la tienda', function (): void {
-    if (!tsdHasShortageColumns()) {
-        test()->markTestSkipped('Faltan las columnas del cierre con faltantes en execution_deliveries (migración pendiente).');
-    }
-
     // El chofer nunca registró su entrega en tienda: la registra el sistema al conciliar.
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
 
@@ -367,10 +351,6 @@ it('la conciliación con diferencias usa los faltantes que informó la tienda', 
 });
 
 it('la oficina cierra a mano un traspaso con faltantes que la tienda nunca concilió', function (): void {
-    if (!tsdHasShortageColumns()) {
-        test()->markTestSkipped('Faltan las columnas del cierre con faltantes en execution_deliveries (migración pendiente).');
-    }
-
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
     $bus = app(CommandBus::class);
 
@@ -422,10 +402,6 @@ it('el cierre de oficina solo aplica a traspasos con entrega en tienda y faltant
 });
 
 it('POST close-transfer: el supervisor cierra el traspaso con faltantes y repetirlo no cambia nada', function (): void {
-    if (!tsdHasShortageColumns()) {
-        test()->markTestSkipped('Faltan las columnas del cierre con faltantes en execution_deliveries (migración pendiente).');
-    }
-
     [$shipmentId, $storeId, $unitIds] = tsdShipmentOnTruck(transfer: true, units: 3);
     app(CommandBus::class)->dispatch(new RecordStoreDrop(
         $shipmentId,

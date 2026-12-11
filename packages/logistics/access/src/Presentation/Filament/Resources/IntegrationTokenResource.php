@@ -53,7 +53,7 @@ final class IntegrationTokenResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Integrations');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -316,7 +316,10 @@ final class IntegrationTokenResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No access keys yet'))
+            ->emptyStateDescription(__('Access keys let other systems connect to this platform on their own. Use the create button to issue the first one.'))
+            ->emptyStateIcon('heroicon-o-command-line');
     }
 
     /**

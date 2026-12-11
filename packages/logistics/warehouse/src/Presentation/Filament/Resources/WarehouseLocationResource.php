@@ -6,6 +6,8 @@ namespace Logistics\Warehouse\Presentation\Filament\Resources;
 
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -20,12 +22,13 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Logistics\Shared\Application\Command\CommandBus;
-use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocation;
 use Logistics\Warehouse\Application\Command\DeactivateLocation\DeactivateLocation;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseLocationRecord;
+use Logistics\Warehouse\Presentation\Filament\Concerns\WarehouseKeeperOnly;
 use Logistics\Warehouse\Presentation\Filament\Resources\WarehouseLocationResource\Pages\CreateWarehouseLocation;
 use Logistics\Warehouse\Presentation\Filament\Resources\WarehouseLocationResource\Pages\ListWarehouseLocations;
 use Logistics\Warehouse\Presentation\Filament\Resources\WarehouseLocationResource\Pages\ViewWarehouseLocation;
@@ -35,11 +38,16 @@ use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
  * Maestro de ubicaciones de almacén del WMS propio (OLA 3.1).
  *
  * Filament se apoya en WarehouseLocationRecord como proyección de lectura. El ALTA y los cambios de estado
- * (activar/desactivar) NO escriben el record directo: despachan comandos al CommandBus CQRS (respetan el
- * invariante de código único por nodo y el outbox). No hay edición genérica.
+ * (activar/desactivar, individual o en lote) NO escriben el record directo: despachan comandos al CommandBus
+ * CQRS (respetan el invariante de código único por nodo y el outbox). No hay edición genérica del record.
  *
- * Grupo de navegación: **Network** (es infraestructura de la red de almacenes), respetando la regla de los
- * 5 grupos fijos (Operations, Fleet, Network, Commerce, Administration): NO se crea un grupo "Warehouse".
+ * Grupo de navegación: **Move goods** (el trabajo diario de mover mercadería), uno de los 5 grupos vigentes
+ * del panel (Move goods, Orders & customers, Fleet & people, Numbers, Settings): NO se crea un grupo
+ * "Warehouse" ni "Network".
+ *
+ * Alcance: {@see WarehouseKeeperOnly} (W-053). La sección la ven oficina + almacenero; activar/desactivar
+ * (cambia la disponibilidad operativa de la ubicación) lo hace solo quien puede ajustar inventario
+ * (administrador + almacenero).
  *
  * Texto visible en inglés (regla 5); comentarios en español (regla 6). Sin UUID visible: el nodo se muestra
  * y se elige por su nombre (Select buscable con datos reales de network_nodes).
@@ -48,8 +56,8 @@ use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
  */
 final class WarehouseLocationResource extends Resource
 {
-    use OfficeOnly;
     use PlainNavigationLabel;
+    use WarehouseKeeperOnly;
 
     protected static ?string $model = WarehouseLocationRecord::class;
 
@@ -59,7 +67,7 @@ final class WarehouseLocationResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -198,7 +206,7 @@ final class WarehouseLocationResource extends Resource
                     ->requiresConfirmation()
                     ->modalHeading(__('Deactivate location'))
                     ->modalDescription(__('The location will be taken out of use until reactivated.'))
-                    ->visible(static fn (WarehouseLocationRecord $record): bool => $record->active)
+                    ->visible(static fn (WarehouseLocationRecord $record): bool => $record->active && self::canAdjustInventory())
                     ->action(static function (WarehouseLocationRecord $record): void {
                         app(CommandBus::class)->dispatch(new DeactivateLocation((string) $record->getKey()));
 
@@ -215,7 +223,7 @@ final class WarehouseLocationResource extends Resource
                     ->requiresConfirmation()
                     ->modalHeading(__('Activate location'))
                     ->modalDescription(__('The location will be available for receiving and picking again.'))
-                    ->visible(static fn (WarehouseLocationRecord $record): bool => !$record->active)
+                    ->visible(static fn (WarehouseLocationRecord $record): bool => !$record->active && self::canAdjustInventory())
                     ->action(static function (WarehouseLocationRecord $record): void {
                         app(CommandBus::class)->dispatch(new ActivateLocation((string) $record->getKey()));
 
@@ -224,7 +232,58 @@ final class WarehouseLocationResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            // Activar/desactivar EN LOTE (W-048/W-049): cada fila despacha su comando al bus CQRS (nunca
+            // escribe el record directo). Solo visible para quien puede ajustar inventario.
+            ->toolbarActions([
+                BulkActionGroup::make([
+                    self::bulkStateAction('activateLocations', true),
+                    self::bulkStateAction('deactivateLocations', false),
+                ])->visible(static fn (): bool => self::canAdjustInventory()),
+            ])
+            ->emptyStateHeading(__('No locations yet'))
+            ->emptyStateDescription(__('Locations are the storage spots in a warehouse, such as an aisle, rack, or bin. Add them to organize where products are kept.'))
+            ->emptyStateIcon('heroicon-o-map-pin');
+    }
+
+    /**
+     * Acción masiva de cambio de estado: activa (`$activate = true`) o desactiva cada ubicación seleccionada
+     * despachando su comando al bus CQRS. Omite las filas que ya están en el estado destino (idempotente) y
+     * cuenta cuántas cambiaron para el aviso final.
+     */
+    private static function bulkStateAction(string $name, bool $activate): BulkAction
+    {
+        return BulkAction::make($name)
+            ->label($activate ? __('Activate') : __('Deactivate'))
+            ->icon($activate ? 'heroicon-o-check-circle' : 'heroicon-o-no-symbol')
+            ->color($activate ? 'success' : 'danger')
+            ->requiresConfirmation()
+            ->deselectRecordsAfterCompletion()
+            ->accessSelectedRecords()
+            ->action(static function (Collection $records) use ($activate): void {
+                if (!self::canAdjustInventory()) {
+                    Notification::make()->title(__('You are not allowed to adjust inventory.'))->danger()->send();
+
+                    return;
+                }
+
+                $bus = app(CommandBus::class);
+                $changed = 0;
+                foreach ($records as $record) {
+                    if (!$record instanceof WarehouseLocationRecord || $record->active === $activate) {
+                        continue;
+                    }
+                    $id = (string) $record->getKey();
+                    $bus->dispatch($activate ? new ActivateLocation($id) : new DeactivateLocation($id));
+                    $changed++;
+                }
+
+                Notification::make()
+                    ->title($activate ? __('Locations activated') : __('Locations deactivated'))
+                    ->body(__(':count location(s) updated.', ['count' => $changed]))
+                    ->success()
+                    ->send();
+            });
     }
 
     /**

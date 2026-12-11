@@ -46,6 +46,7 @@ use Logistics\Tracking\Application\Contract\ReturnCoverageReader;
 use Logistics\Tracking\Application\Contract\RouteStopsReader;
 use Logistics\Tracking\Application\Contract\ShipmentOrderReferenceReader;
 use Logistics\Tracking\Application\Contract\TrackingDatesReconciler;
+use Logistics\Tracking\Application\Contract\TrackingStateCountsReader;
 use Logistics\Tracking\Application\Query\GetPublicLinkState\GetPublicLinkState;
 use Logistics\Tracking\Application\Query\GetPublicLinkState\GetPublicLinkStateHandler;
 use Logistics\Tracking\Application\Query\GetPublicSurveyState\GetPublicSurveyState;
@@ -64,6 +65,8 @@ use Logistics\Tracking\Application\Query\GetShipmentTracking\GetShipmentTracking
 use Logistics\Tracking\Application\Query\GetShipmentTracking\GetShipmentTrackingHandler;
 use Logistics\Tracking\Application\Query\GetShipmentUnits\GetShipmentUnits;
 use Logistics\Tracking\Application\Query\GetShipmentUnits\GetShipmentUnitsHandler;
+use Logistics\Tracking\Application\Query\GetTrackingStateFlow\GetTrackingStateFlow;
+use Logistics\Tracking\Application\Query\GetTrackingStateFlow\GetTrackingStateFlowHandler;
 use Logistics\Tracking\Application\Query\ListDeliveredAwaitingRating\ListDeliveredAwaitingRating;
 use Logistics\Tracking\Application\Query\ListDeliveredAwaitingRating\ListDeliveredAwaitingRatingHandler;
 use Logistics\Tracking\Application\Service\LivePublicTrackingReader;
@@ -85,6 +88,7 @@ use Logistics\Tracking\Infrastructure\ReadSide\DbPublicTrackingLocator;
 use Logistics\Tracking\Infrastructure\ReadSide\DbReturnCoverageReader;
 use Logistics\Tracking\Infrastructure\ReadSide\DbRouteStopsReader;
 use Logistics\Tracking\Infrastructure\ReadSide\DbShipmentOrderReferenceReader;
+use Logistics\Tracking\Infrastructure\ReadSide\DbTrackingStateCountsReader;
 use Logistics\Tracking\Infrastructure\ReadSide\PublicTrackingCache;
 use Logistics\Tracking\Infrastructure\Settings\SettingsPublicLinkTtl;
 use Logistics\Tracking\Presentation\Console\BackfillCustomerEmailCommand;
@@ -182,6 +186,14 @@ final class TrackingServiceProvider extends ServiceProvider
             assert($connections instanceof ConnectionResolverInterface);
 
             return new SqlCustomerEmailBackfill($connections);
+        });
+
+        // Conteos vivos por estado visible para el diagrama de flujo de estados del admin (NET-003).
+        $this->app->bind(TrackingStateCountsReader::class, static function ($app): DbTrackingStateCountsReader {
+            $connections = $app['db'];
+            assert($connections instanceof ConnectionResolverInterface);
+
+            return new DbTrackingStateCountsReader($connections);
         });
     }
 
@@ -299,6 +311,7 @@ final class TrackingServiceProvider extends ServiceProvider
         $registry->register(GetPublicLinkState::class, GetPublicLinkStateHandler::class);
         $registry->register(GetSatisfactionSummary::class, GetSatisfactionSummaryHandler::class);
         $registry->register(ListDeliveredAwaitingRating::class, ListDeliveredAwaitingRatingHandler::class);
+        $registry->register(GetTrackingStateFlow::class, GetTrackingStateFlowHandler::class);
     }
 
     /**

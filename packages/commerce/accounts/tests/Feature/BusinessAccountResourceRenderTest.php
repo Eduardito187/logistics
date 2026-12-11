@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use App\Models\User;
-use Commerce\Accounts\Infrastructure\Persistence\Eloquent\Factory\AccountFactory;
+use Commerce\Accounts\Database\Factories\AccountFactory;
 use Commerce\Accounts\Presentation\Filament\Resources\BusinessAccountResource\Pages\ListBusinessAccounts;
 use Filament\Facades\Filament;
 use Livewire\Livewire;

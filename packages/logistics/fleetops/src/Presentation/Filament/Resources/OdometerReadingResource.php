@@ -56,7 +56,7 @@ final class OdometerReadingResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationIcon(): string
@@ -195,7 +195,10 @@ final class OdometerReadingResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No odometer readings yet'))
+            ->emptyStateDescription(__('Odometer readings for your vehicles show up here. Use the "New" button to record your first one.'))
+            ->emptyStateIcon('heroicon-o-arrow-trending-up');
     }
 
     /**

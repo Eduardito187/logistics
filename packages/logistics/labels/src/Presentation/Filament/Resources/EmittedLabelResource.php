@@ -72,7 +72,7 @@ final class EmittedLabelResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -277,7 +277,10 @@ final class EmittedLabelResource extends Resource
             ])
             ->deferLoading()
             ->paginationPageOptions([25, 50, 100])
-            ->defaultSort('created_at', 'desc');
+            ->defaultSort('created_at', 'desc')
+            ->emptyStateHeading(__('No labels yet'))
+            ->emptyStateDescription(__('Labels are created when an order is prepared for shipping. Each label carries its QR code for scanning along the way.'))
+            ->emptyStateIcon('heroicon-o-qr-code');
     }
 
     /**

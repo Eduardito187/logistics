@@ -69,7 +69,7 @@ final class DocumentResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -271,6 +271,9 @@ final class DocumentResource extends Resource
             ->recordActions([
                 ViewAction::make(),
             ])
+            ->emptyStateHeading(__('No documents yet'))
+            ->emptyStateDescription(__('Documents you register for vehicles and people show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-document-text')
             ->defaultSort('expires_on');
     }
 

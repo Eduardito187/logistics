@@ -57,7 +57,7 @@
                 </span>
             </div>
             <p id="truck-3d-stop-note" class="mt-1 hidden text-xs text-amber-600 dark:text-amber-400">
-                {{ __('Proxy: delivery stop per package is not provided by the backend yet; using reverse load order (LIFO).') }}
+                {{ __('No delivery stops in this plan; coloring by reverse load order (LIFO) instead.') }}
             </p>
         </div>
 
@@ -98,6 +98,33 @@
                 >
                     {{ __('Load / suggest') }}
                 </button>
+
+                {{-- Catálogo de clases de vehículo (TR-005): medidas de referencia en cm por tipo estándar. --}}
+                {{-- Informativo: el visor usa el cajón real del vehículo; esto muestra la clase a la que se --}}
+                {{-- parece y las medidas típicas de la clase elegida (para vehículos sin cajón cargado). --}}
+                <label for="truck-3d-class" class="mt-4 block text-xs font-medium uppercase tracking-wide text-gray-400">
+                    {{ __('Reference vehicle class') }}
+                </label>
+                <select
+                    id="truck-3d-class"
+                    aria-label="{{ __('Reference vehicle class') }}"
+                    class="mt-1 block w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-gray-100"
+                ></select>
+                <p id="truck-3d-class-note" class="mt-1 text-xs text-gray-400"></p>
+
+                {{-- Hoja de estiba imprimible (TR-010): orden de carga por pieza + instantánea del 3D. --}}
+                <button
+                    type="button"
+                    id="truck-3d-sheet"
+                    class="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-200 dark:hover:bg-white/5"
+                >
+                    {{ __('Export stowage sheet') }}
+                </button>
+            </div>
+
+            {{-- Indicadores de la estiba (TR-008): tira de KPIs (volumen, peso, ocupación, piezas fuera). --}}
+            <div id="truck-3d-indicators" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                {{-- Contenido inyectado por JS. --}}
             </div>
 
             {{-- Reproducción de la secuencia de carga: Play/Pausa, velocidad y slider de paso (ver carga --}}
@@ -144,6 +171,37 @@
                 </div>
             </div>
 
+            {{-- Guía de carga/descarga paso a paso (TR-006): lista numerada que se tilda al completar cada --}}
+            {{-- pieza; clic en un paso mueve la secuencia del visor. La rellena el JS. --}}
+            <div id="truck-3d-guide" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                {{-- Contenido inyectado por JS. --}}
+            </div>
+
+            {{-- Paletizado (TR-007): agrupa cajas en tarimas; el toggle dibuja las losas de tarima en el 3D. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" id="truck-3d-pallets-toggle" class="rounded border-gray-300 text-primary-600 dark:border-white/10 dark:bg-gray-800" />
+                    <span class="text-sm text-gray-600 dark:text-gray-300">{{ __('Show pallets') }}</span>
+                </label>
+                <div id="truck-3d-pallets-summary" class="mt-2">
+                    {{-- Contenido inyectado por JS. --}}
+                </div>
+            </div>
+
+            {{-- Comparar planes de carga (TR-009): guarda el plan actual como A o B y los enfrenta por métricas. --}}
+            <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-3">
+                <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Compare load plans') }}</h3>
+                <p class="text-xs text-gray-400">{{ __('Load a plan and save it as A or B, then compare the two side by side.') }}</p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" id="truck-3d-save-a" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-200 dark:hover:bg-white/5">{{ __('Save as A') }}</button>
+                    <button type="button" id="truck-3d-save-b" class="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-white/10 dark:text-gray-200 dark:hover:bg-white/5">{{ __('Save as B') }}</button>
+                    <button type="button" id="truck-3d-compare" class="ml-auto rounded-lg bg-primary-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-700 disabled:opacity-50" disabled>{{ __('Compare') }}</button>
+                </div>
+                <div id="truck-3d-compare-out">
+                    {{-- Contenido inyectado por JS. --}}
+                </div>
+            </div>
+
             {{-- Ocupación: barras de volumen y peso sobre la capacidad del camión. Las rellena el JS. --}}
             <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900 space-y-3">
                 <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">{{ __('Load suggestions') }}</h3>
@@ -170,6 +228,17 @@
 
                 {{-- Lista de frases de sugerencia (compuestas server-side con __()). --}}
                 <ul id="truck-3d-suggestions" class="mt-2 space-y-1 text-sm text-gray-600 dark:text-gray-300"></ul>
+            </div>
+
+            {{-- Indicadores de la estiba (TR-008): centro de gravedad (3 ejes) y reparto por eje. Vienen del --}}
+            {{-- servidor con el peso real de cada caja. Los rellena el JS. --}}
+            <div id="truck-3d-metrics" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                {{-- Contenido inyectado por JS. --}}
+            </div>
+
+            {{-- Destinos (TR-004): unidades cargadas por parada y si el destino sale completo. Lo rellena el JS. --}}
+            <div id="truck-3d-destinations" class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-gray-900">
+                {{-- Contenido inyectado por JS. --}}
             </div>
 
             {{-- Avisos de estiba: heurística client-side sobre el plan ya recibido (apilado pesado-sobre- --}}
@@ -201,18 +270,28 @@
     </div>
 
     @assets
-        {{-- CERO CDN: importmap SELF-HOST para resolver el specifier "three" que importa OrbitControls, --}}
-        {{-- apuntando SOLO a asset('vendor/three/...'). Debe ir antes de cualquier import de módulos. --}}
+        {{-- CERO CDN: importmap SELF-HOST para que el núcleo 3D resuelva "three" y el addon OrbitControls --}}
+        {{-- SOLO desde asset('vendor/three/...'). Debe ir antes de cualquier import de módulos. --}}
         <script type="importmap">
             {
                 "imports": {
-                    "three": "{{ asset('vendor/three/three.module.min.js') }}"
+                    "three": "{{ asset('vendor/three/three.module.min.js') }}",
+                    "three/addons/controls/OrbitControls.js": "{{ asset('vendor/three/OrbitControls.js') }}"
                 }
             }
         </script>
         {{-- Ciclo de vida SPA (libera la escena al navegar) y el motor 3D (script clásico global). --}}
         <script src="{{ asset('js/dismac-live.js') }}"></script>
         <script src="{{ asset('js/dismac-truck3d.js') }}"></script>
+        {{-- Submódulos del frente TR (self-host, CERO CDN): catálogo de vehículos (TR-005), guía paso a paso --}}
+        {{-- (TR-006), paletizado (TR-007), indicadores (TR-008), comparar planes (TR-009) y hoja de estiba --}}
+        {{-- (TR-010). Todos scripts clásicos globales que cuelgan de window.DismacTruck3D*. --}}
+        <script src="{{ asset('js/truck3d/vehicle-catalog.js') }}"></script>
+        <script src="{{ asset('js/truck3d/load-guide.js') }}"></script>
+        <script src="{{ asset('js/truck3d/palletizing.js') }}"></script>
+        <script src="{{ asset('js/truck3d/stowage-indicators.js') }}"></script>
+        <script src="{{ asset('js/truck3d/compare-plans.js') }}"></script>
+        <script src="{{ asset('js/truck3d/stowage-sheet.js') }}"></script>
     @endassets
 
     @script
@@ -238,6 +317,19 @@
         const stopColorsChk = document.getElementById('truck-3d-stopcolors');
         const stopLegend = document.getElementById('truck-3d-stop-legend');
         const stopNote = document.getElementById('truck-3d-stop-note');
+        // Frente TR: catálogo (TR-005), guía (TR-006), paletizado (TR-007), indicadores (TR-008),
+        // comparar (TR-009) y hoja (TR-010).
+        const classSelect = document.getElementById('truck-3d-class');
+        const classNote = document.getElementById('truck-3d-class-note');
+        const sheetBtn = document.getElementById('truck-3d-sheet');
+        const indicatorsBox = document.getElementById('truck-3d-indicators');
+        const guideBox = document.getElementById('truck-3d-guide');
+        const palletsToggle = document.getElementById('truck-3d-pallets-toggle');
+        const palletsSummary = document.getElementById('truck-3d-pallets-summary');
+        const saveABtn = document.getElementById('truck-3d-save-a');
+        const saveBBtn = document.getElementById('truck-3d-save-b');
+        const compareBtn = document.getElementById('truck-3d-compare');
+        const compareOut = document.getElementById('truck-3d-compare-out');
 
         // Sesión en vivo: corta el bucle de render y libera Three.js al salir con navegación SPA.
         const live = window.DismacLive.session({ el: container, component: $wire.__instance });
@@ -247,9 +339,8 @@
         let currentPlanDate = @js($planDate);
         let currentPlan = @js($initialPlan);
 
-        // URLs SELF-HOST de los módulos ESM (asset() = mismo origen; NUNCA un CDN).
-        const threeUrl = @js(asset('vendor/three/three.module.min.js'));
-        const orbitUrl = @js(asset('vendor/three/OrbitControls.js'));
+        // URL SELF-HOST del núcleo 3D (ESM). El núcleo resuelve "three" y OrbitControls por el importmap.
+        const coreUrl = @js(asset('js/three-core/dismac-three-core.js'));
 
         // Etiquetas (inglés; traducidas por es.json). Para el HTML inyectado por JS.
         const L = {
@@ -283,6 +374,90 @@
             stowOverweight: @js(__('Overweight: the load exceeds the vehicle weight capacity.')),
             stowOverVolume: @js(__('Over capacity: the load exceeds the vehicle volume capacity.')),
             stowMore: @js(__('+:n more')),
+            // Visor 3D / WebGL.
+            noWebgl: @js(__('Your browser does not support 3D graphics (WebGL). The load plan is still available in the side panels.')),
+            // Indicadores de la estiba (centro de gravedad y ejes).
+            metricsTitle: @js(__('Stowage metrics')),
+            cgLength: @js(__('Center of gravity — front/rear')),
+            cgWidth: @js(__('Center of gravity — left/right')),
+            cgHeight: @js(__('Center of gravity — height')),
+            axleTitle: @js(__('Estimated axle load share')),
+            frontAxle: @js(__('Front axle')),
+            rearAxle: @js(__('Rear axle')),
+            cgCentered: @js(__('centered')),
+            cgTowardFront: @js(__('toward front')),
+            cgTowardRear: @js(__('toward rear')),
+            cgTowardLeft: @js(__('toward left')),
+            cgTowardRight: @js(__('toward right')),
+            cgLow: @js(__('low')),
+            cgHigh: @js(__('high')),
+            cgNa: @js(__('No center of gravity yet.')),
+            // Destinos (paradas) de la carga.
+            destinationsTitle: @js(__('Destinations')),
+            destinationsHint: @js(__('Units loaded per delivery stop. A destination is complete when all its units fit.')),
+            destComplete: @js(__('complete')),
+            destIncomplete: @js(__('incomplete')),
+            destNone: @js(__('No delivery stops in this plan.')),
+            stop: @js(__('Stop')),
+            weight: @js(__('Weight')),
+            destination: @js(__('Destination')),
+            // TR-005 catálogo de clases de vehículo.
+            classReference: @js(__('Reference vehicle class')),
+            classNearest: @js(__('Closest class to this vehicle: :name (:l × :w × :h cm).')),
+            classDims: @js(__(':name reference: :l × :w × :h cm · up to :kg kg.')),
+            classNone: @js(__('No cargo dimensions on this vehicle to match a class.')),
+            // TR-006 guía de carga/descarga.
+            guideLoadTitle: @js(__('Loading guide')),
+            guideUnloadTitle: @js(__('Unloading guide')),
+            guideLoadHint: @js(__('Load in this order; place the first ones at the back.')),
+            guideUnloadHint: @js(__('Unload in this order; the last loaded comes out first (LIFO).')),
+            guideLoad: @js(__('Load')),
+            guideUnload: @js(__('Unload')),
+            guideEmpty: @js(__('No packages to load.')),
+            guideProgress: @js(__(':done of :total done')),
+            guideDepth: @js(__('depth')),
+            guideLeft: @js(__('left')),
+            guideRight: @js(__('right')),
+            guideCenter: @js(__('center')),
+            guideFloor: @js(__('floor')),
+            guideStacked: @js(__('stacked')),
+            // TR-007 paletizado.
+            palletsTitle: @js(__('Palletizing')),
+            palletsEmpty: @js(__('No packages to palletize.')),
+            palletsSummary: @js(__(':pallets pallet(s), :loose loose package(s).')),
+            palletsLine: @js(__(':boxes box(es) · :h m · :kg kg')),
+            palletsOverHeight: @js(__('over height')),
+            // TR-008 indicadores.
+            indTitle: @js(__('Stowage indicators')),
+            indVolume: @js(__('Volume')),
+            indWeight: @js(__('Weight')),
+            indGeometric: @js(__('Box fill')),
+            indPiecesOut: @js(__('Pieces out')),
+            indBalance: @js(__('Balance')),
+            indCentered: @js(__('centered')),
+            indTowardFront: @js(__('toward front')),
+            indTowardRear: @js(__('toward rear')),
+            indTowardLeft: @js(__('toward left')),
+            indTowardRight: @js(__('toward right')),
+            // TR-009 comparar planes.
+            cmpTitle: @js(__('Compare load plans')),
+            cmpVolume: @js(__('Volume used')),
+            cmpGeometric: @js(__('Box fill')),
+            cmpLifo: @js(__('LIFO score')),
+            cmpPiecesOut: @js(__('Pieces out')),
+            cmpDestinations: @js(__('Destinations complete')),
+            cmpNeedTwo: @js(__('Save a plan as A and a plan as B to compare them.')),
+            // TR-010 hoja de estiba.
+            sheetTitle: @js(__('Stowage sheet')),
+            sheetVehicle: @js(__('Vehicle')),
+            sheetCargoBox: @js(__('Cargo box')),
+            sheetDate: @js(__('Date')),
+            sheetPieces: @js(__('Pieces')),
+            sheetLoadingOrder: @js(__('Loading order')),
+            sheetProduct: @js(__('Product')),
+            sheetNotFitting: @js(__('Packages that do not fit')),
+            sheetPrint: @js(__('Print')),
+            sheetBlocked: @js(__('Could not open the print window. Allow pop-ups for this site.')),
         };
 
         // Escapa texto para el HTML inyectado (los datos vienen del servidor, pero evitamos romper el markup).
@@ -339,9 +514,12 @@
                 + '<p class="mt-1 text-xs text-gray-400">' + esc(L.loadingOrderHint) + '</p>'
                 + '<ol class="mt-2 max-h-56 space-y-1 overflow-y-auto text-sm">';
             boxes.forEach((b) => {
+                const dest = b.destination
+                    ? ' <span class="text-gray-400">→ ' + esc(b.destination) + '</span>'
+                    : '';
                 html += '<li class="flex gap-2 text-gray-700 dark:text-gray-200">'
                     + '<span class="font-mono text-gray-400">' + esc(b.order) + '.</span>'
-                    + '<span>' + esc(b.label) + ' <span class="text-gray-400">· ' + esc(b.sku) + '</span></span></li>';
+                    + '<span>' + esc(b.label) + ' <span class="text-gray-400">· ' + esc(b.sku) + '</span>' + dest + '</span></li>';
             });
             html += '</ol>';
             orderBox.innerHTML = html;
@@ -368,16 +546,97 @@
             unplacedBox.innerHTML = html;
         };
 
+        // Indicadores de la estiba (TR-008): centro de gravedad (3 ejes) y reparto estimado por eje. Vienen
+        // ya calculados del servidor con el peso real de cada caja (plan.metrics).
+        const cgTag = (frac, lowTxt, highTxt) => {
+            if (typeof frac !== 'number') { return ''; }
+            if (frac < 0.4) { return lowTxt; }
+            if (frac > 0.6) { return highTxt; }
+            return L.cgCentered;
+        };
+        const cgRow = (label, frac, lowTxt, highTxt) => {
+            const pct = typeof frac === 'number' ? Math.max(0, Math.min(1, frac)) * 100 : 50;
+            const tag = cgTag(frac, lowTxt, highTxt);
+            const off = typeof frac === 'number' && (frac < 0.4 || frac > 0.6);
+            return '<div>'
+                + '<div class="flex justify-between text-xs text-gray-500 dark:text-gray-400">'
+                + '<span>' + esc(label) + '</span><span class="' + (off ? 'text-amber-600 dark:text-amber-400' : '') + '">' + esc(tag) + '</span></div>'
+                + '<div class="mt-1 relative h-2 w-full rounded-full bg-gray-200 dark:bg-white/10">'
+                + '<span style="position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:rgba(148,163,184,.6)"></span>'
+                + '<span style="position:absolute;top:-3px;height:14px;width:3px;border-radius:2px;background:' + (off ? '#f59e0b' : '#38bdf8') + ';left:calc(' + pct.toFixed(1) + '% - 1.5px)"></span>'
+                + '</div></div>';
+        };
+        const renderMetrics = (plan) => {
+            const box = document.getElementById('truck-3d-metrics');
+            if (!box) { return; }
+            const m = (plan && plan.metrics) || {};
+            if (typeof m.cg_length_fraction !== 'number') {
+                box.innerHTML = '<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">' + esc(L.metricsTitle) + '</h3>'
+                    + '<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">' + esc(L.cgNa) + '</p>';
+                return;
+            }
+            const front = typeof m.front_axle_share === 'number' ? m.front_axle_share : 0.5;
+            const rear = typeof m.rear_axle_share === 'number' ? m.rear_axle_share : 0.5;
+            box.innerHTML = '<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">' + esc(L.metricsTitle) + '</h3>'
+                + '<div class="mt-2 space-y-2">'
+                + cgRow(L.cgLength, m.cg_length_fraction, L.cgTowardFront, L.cgTowardRear)
+                + cgRow(L.cgWidth, m.cg_width_fraction, L.cgTowardLeft, L.cgTowardRight)
+                + cgRow(L.cgHeight, m.cg_height_fraction, L.cgLow, L.cgHigh)
+                + '</div>'
+                + '<div class="mt-3 text-xs text-gray-500 dark:text-gray-400">' + esc(L.axleTitle) + '</div>'
+                + '<div class="mt-1 flex h-3 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-white/10">'
+                + '<span style="width:' + (front * 100).toFixed(0) + '%;background:#6366f1"></span>'
+                + '<span style="width:' + (rear * 100).toFixed(0) + '%;background:#0ea5e9"></span>'
+                + '</div>'
+                + '<div class="mt-1 flex justify-between text-xs text-gray-500 dark:text-gray-400">'
+                + '<span>' + esc(L.frontAxle) + ' ' + (front * 100).toFixed(0) + '%</span>'
+                + '<span>' + esc(L.rearAxle) + ' ' + (rear * 100).toFixed(0) + '%</span></div>';
+        };
+
+        // Cobertura por destino (TR-004): unidades cargadas por parada y si el destino sale completo.
+        const renderDestinations = (plan) => {
+            const box = document.getElementById('truck-3d-destinations');
+            if (!box) { return; }
+            const list = (plan && Array.isArray(plan.destinations)) ? plan.destinations : [];
+            let html = '<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">' + esc(L.destinationsTitle) + '</h3>';
+            if (!list.length) {
+                box.innerHTML = html + '<p class="mt-2 text-sm text-gray-500 dark:text-gray-400">' + esc(L.destNone) + '</p>';
+                return;
+            }
+            html += '<p class="mt-1 text-xs text-gray-400">' + esc(L.destinationsHint) + '</p>'
+                + '<ul class="mt-2 max-h-56 space-y-1 overflow-y-auto text-sm">';
+            list.forEach((d) => {
+                const ok = !!d.complete;
+                const badge = ok
+                    ? '<span class="text-green-600 dark:text-green-400">✓ ' + esc(L.destComplete) + '</span>'
+                    : '<span class="text-red-600 dark:text-red-400">✕ ' + esc(L.destIncomplete) + '</span>';
+                const name = d.label ? esc(d.label) : (esc(L.stop) + ' ' + esc(d.sequence));
+                html += '<li class="flex items-center justify-between gap-2 text-gray-700 dark:text-gray-200">'
+                    + '<span><span class="font-mono text-gray-400">' + esc(d.sequence) + '.</span> ' + name
+                    + ' <span class="text-gray-400">(' + esc(d.placed) + '/' + esc(d.total) + ')</span></span>'
+                    + badge + '</li>';
+            });
+            html += '</ul>';
+            box.innerHTML = html;
+        };
+
         // Detalle de una caja clickeada en el 3D.
         const showBox = (box) => {
             if (!box) { return; }
             const dims = fmt(box.l) + ' × ' + fmt(box.w) + ' × ' + fmt(box.h)
                 + (box.rotated ? ' (' + esc(L.rotated) + ')' : '');
-            boxDetail.innerHTML = '<dl class="space-y-1">'
+            let html = '<dl class="space-y-1">'
                 + row(L.order, esc(box.order))
                 + row(box.label ? esc(box.label) : L.sku, esc(box.sku))
-                + row(L.dimensions, esc(dims))
-                + '</dl>';
+                + row(L.dimensions, esc(dims));
+            if (typeof box.weight_kg === 'number' && box.weight_kg > 0) {
+                html += row(L.weight, esc(fmt(box.weight_kg, 2)) + ' ' + esc(L.kg));
+            }
+            if (box.destination) {
+                html += row(L.destination, esc(box.destination)
+                    + (typeof box.stop === 'number' ? ' <span class="text-gray-400">· ' + esc(L.stop) + ' ' + esc(box.stop) + '</span>' : ''));
+            }
+            boxDetail.innerHTML = html + '</dl>';
         };
         const row = (k, v) =>
             '<div class="flex justify-between gap-3"><dt class="text-gray-500 dark:text-gray-400">' + esc(k)
@@ -419,8 +678,9 @@
             const messages = [];
             const flaggedSet = {};
 
-            // (a) Apilado pesado-sobre-liviano (volumen como proxy de peso).
-            const vol = (b) => b.l * b.w * b.h;
+            // (a) Apilado pesado-sobre-liviano. Peso REAL de la caja (plan.metrics usa el mismo); si una caja
+            // no trae peso, cae a su volumen como proxy para no perder el aviso.
+            const vol = (b) => (typeof b.weight_kg === 'number' && b.weight_kg > 0) ? b.weight_kg : (b.l * b.w * b.h);
             const overlapsXY = (a, b) => {
                 const ox = Math.min(a.x + a.l, b.x + b.l) - Math.max(a.x, b.x);
                 const oy = Math.min(a.y + a.w, b.y + b.w) - Math.max(a.y, b.y);
@@ -450,31 +710,17 @@
                 messages.push({ level: 'warn', text: L.stowMore.replace(':n', heavyPairs.length - shownPairs.length) });
             }
 
-            // (b) Centro de gravedad (centroide ponderado por volumen).
-            if (boxes.length > 0) {
-                let totalV = 0, cx = 0, cy = 0;
-                boxes.forEach((b) => {
-                    const v = vol(b);
-                    totalV += v;
-                    cx += v * (b.x + b.l / 2);
-                    cy += v * (b.y + b.w / 2);
-                });
-                if (totalV > 0) {
-                    cx /= totalV; cy /= totalV;
-                    const v = (plan && plan.vehicle) || {};
-                    const toM = (cm) => (typeof cm === 'number' && cm > 0) ? cm / 100 : 0;
-                    let boxL = toM(v.cargo_l_cm), boxW = toM(v.cargo_w_cm);
-                    if (!(boxL > 0)) { boxes.forEach((b) => { boxL = Math.max(boxL, b.x + b.l); }); }
-                    if (!(boxW > 0)) { boxes.forEach((b) => { boxW = Math.max(boxW, b.y + b.w); }); }
-                    if (boxL > 0) {
-                        const fwd = (cx - boxL / 2) / boxL; // >0 = hacia la puerta/atrás.
-                        if (fwd > 0.15) { messages.push({ level: 'warn', text: L.stowCgRear }); }
-                        else if (fwd < -0.15) { messages.push({ level: 'warn', text: L.stowCgFront }); }
-                    }
-                    if (boxW > 0 && Math.abs((cy - boxW / 2) / boxW) > 0.12) {
-                        messages.push({ level: 'warn', text: L.stowCgSide });
-                    }
-                }
+            // (b) Centro de gravedad: lo calcula el servidor con el peso real de cada caja (plan.metrics),
+            // ponderando por peso (o por volumen si el catálogo no trae peso). Fracciones 0..1 respecto al
+            // cajón (0.5 = centro). Avisamos si se desvía demasiado del centro longitudinal o lateral.
+            const m = (plan && plan.metrics) || {};
+            if (typeof m.cg_length_fraction === 'number') {
+                const fwd = m.cg_length_fraction - 0.5; // >0 = hacia la puerta/atrás.
+                if (fwd > 0.15) { messages.push({ level: 'warn', text: L.stowCgRear }); }
+                else if (fwd < -0.15) { messages.push({ level: 'warn', text: L.stowCgFront }); }
+            }
+            if (typeof m.cg_width_fraction === 'number' && Math.abs(m.cg_width_fraction - 0.5) > 0.12) {
+                messages.push({ level: 'warn', text: L.stowCgSide });
             }
 
             // (c) Capacidad (datos del servidor).
@@ -509,12 +755,132 @@
             paintBar(volumeBar, volumeLabel, currentPlan.volume_pct || 0, currentPlan.used_m3 || 0, v.capacity_m3 || 0, L.m3);
             paintBar(weightBar, weightLabel, currentPlan.weight_pct || 0, currentPlan.used_kg || 0, v.capacity_kg || 0, L.kg);
             renderSuggestions(currentPlan);
+            renderMetrics(currentPlan);
+            renderDestinations(currentPlan);
             renderOrder(currentPlan);
             renderUnplaced(currentPlan);
             renderStow(currentPlan);
+            renderTrFeatures(currentPlan);
             updateEmptyState(currentPlan);
             syncPlaybackControls();
         };
+
+        // Labels para los submódulos TR (mapeo de las claves de L a las que esperan los módulos).
+        const guideLabels = {
+            loadTitle: L.guideLoadTitle, unloadTitle: L.guideUnloadTitle,
+            loadHint: L.guideLoadHint, unloadHint: L.guideUnloadHint,
+            load: L.guideLoad, unload: L.guideUnload, empty: L.guideEmpty, progress: L.guideProgress,
+            depth: L.guideDepth, sideLeft: L.guideLeft, sideRight: L.guideRight, sideCenter: L.guideCenter,
+            levelFloor: L.guideFloor, levelStacked: L.guideStacked,
+        };
+        const palletLabels = {
+            title: L.palletsTitle, empty: L.palletsEmpty, summary: L.palletsSummary,
+            palletLine: L.palletsLine, overHeight: L.palletsOverHeight,
+        };
+        const indicatorLabels = {
+            title: L.indTitle, volume: L.indVolume, weight: L.indWeight, geometric: L.indGeometric,
+            piecesOut: L.indPiecesOut, balance: L.indBalance, centered: L.indCentered,
+            towardFront: L.indTowardFront, towardRear: L.indTowardRear,
+            towardLeft: L.indTowardLeft, towardRight: L.indTowardRight,
+        };
+        const compareLabels = {
+            title: L.cmpTitle, volume: L.cmpVolume, geometric: L.cmpGeometric, lifo: L.cmpLifo,
+            piecesOut: L.cmpPiecesOut, destinations: L.cmpDestinations,
+        };
+        const sheetLabels = {
+            title: L.sheetTitle, vehicle: L.sheetVehicle, cargoBox: L.sheetCargoBox, date: L.sheetDate,
+            volume: L.indVolume, weight: L.indWeight, pieces: L.sheetPieces,
+            loadingOrder: L.sheetLoadingOrder, product: L.sheetProduct, dimensions: L.dimensions,
+            destination: L.destination, notFitting: L.sheetNotFitting, print: L.sheetPrint, rotated: L.rotated,
+        };
+
+        // Guía paso a paso (TR-006): instancia única; al clicar un paso mueve la secuencia del visor.
+        const guide = (window.DismacTruck3DGuide && guideBox)
+            ? window.DismacTruck3DGuide.create({
+                container: guideBox,
+                labels: guideLabels,
+                onStep: (order) => { if (viewer) { playing = false; viewer.setLoadStep(order); } },
+            })
+            : null;
+
+        // Refresca los paneles de los submódulos TR para el plan actual.
+        const renderTrFeatures = (plan) => {
+            if (window.DismacTruck3DIndicators && indicatorsBox) {
+                window.DismacTruck3DIndicators.render(indicatorsBox, window.DismacTruck3DIndicators.compute(plan), indicatorLabels);
+            }
+            if (guide) { guide.build(plan); }
+            renderPallets(plan);
+            renderClassNote();
+        };
+
+        // Paletizado (TR-007): calcula tarimas y, si el toggle está activo, dibuja las losas en el 3D.
+        const renderPallets = (plan) => {
+            if (!window.DismacTruck3DPallets) { return; }
+            const result = window.DismacTruck3DPallets.compute(plan);
+            if (palletsSummary) { window.DismacTruck3DPallets.renderSummary(palletsSummary, result, palletLabels); }
+            if (viewer && typeof viewer.setPallets === 'function') {
+                viewer.setPallets((palletsToggle && palletsToggle.checked) ? result.pallets : []);
+            }
+        };
+
+        // Catálogo de clases de vehículo (TR-005): llena el selector y muestra la clase más parecida al
+        // vehículo actual y las medidas de referencia de la clase elegida (todo en cm).
+        const fillClassSelect = () => {
+            if (!classSelect || !window.DismacTruck3DCatalog) { return; }
+            classSelect.innerHTML = window.DismacTruck3DCatalog.all()
+                .map((c) => '<option value="' + c.key + '">' + esc(c.label) + '</option>').join('');
+            renderClassNote();
+        };
+        const renderClassNote = () => {
+            if (!classNote || !window.DismacTruck3DCatalog) { return; }
+            const v = (currentPlan && currentPlan.vehicle) || {};
+            let txt = '';
+            const near = window.DismacTruck3DCatalog.nearest(v.cargo_l_cm, v.cargo_w_cm, v.cargo_h_cm);
+            if (near) {
+                txt = L.classNearest.replace(':name', near.label)
+                    .replace(':l', near.length_cm).replace(':w', near.width_cm).replace(':h', near.height_cm);
+            } else {
+                txt = L.classNone;
+            }
+            const sel = window.DismacTruck3DCatalog.byKey(classSelect.value);
+            if (sel) {
+                txt += ' ' + L.classDims.replace(':name', sel.label)
+                    .replace(':l', sel.length_cm).replace(':w', sel.width_cm).replace(':h', sel.height_cm)
+                    .replace(':kg', sel.payload_kg);
+            }
+            classNote.textContent = txt;
+        };
+        classSelect && classSelect.addEventListener('change', renderClassNote);
+
+        // Comparar planes (TR-009): guarda el plan actual como A o B y los enfrenta por métricas.
+        let planA = null;
+        let planB = null;
+        const planTag = (plan) => {
+            const v = (plan && plan.vehicle) || {};
+            return (v.plate || '—') + ' · ' + ((plan && plan.plan_date) || '—');
+        };
+        const refreshCompareBtn = () => { if (compareBtn) { compareBtn.disabled = !(planA && planB); } };
+        saveABtn && saveABtn.addEventListener('click', () => { planA = currentPlan; refreshCompareBtn(); });
+        saveBBtn && saveBBtn.addEventListener('click', () => { planB = currentPlan; refreshCompareBtn(); });
+        compareBtn && compareBtn.addEventListener('click', () => {
+            if (!window.DismacTruck3DCompare || !compareOut) { return; }
+            if (!planA || !planB) { compareOut.innerHTML = '<p class="text-sm text-gray-500 dark:text-gray-400">' + esc(L.cmpNeedTwo) + '</p>'; return; }
+            window.DismacTruck3DCompare.render(compareOut, planA, planB, { a: planTag(planA), b: planTag(planB) }, compareLabels);
+        });
+
+        // Hoja de estiba (TR-010): abre una ventana imprimible con el orden de carga + instantánea del 3D.
+        sheetBtn && sheetBtn.addEventListener('click', () => {
+            if (!window.DismacTruck3DSheet) { return; }
+            const ok = window.DismacTruck3DSheet.open(currentPlan, container, sheetLabels);
+            if (!ok) { window.alert(L.sheetBlocked); }
+        });
+
+        // Toggle de tarimas (TR-007).
+        palletsToggle && palletsToggle.addEventListener('change', () => renderPallets(currentPlan));
+
+        fillClassSelect();
+        // Primer pintado de los paneles TR (no dependen de WebGL; el 3D se añade cuando el visor monta).
+        renderTrFeatures(currentPlan);
 
         // Sincroniza el slider de paso y el botón Play/Pausa con el estado del visor tras un plan nuevo.
         const syncPlaybackControls = () => {
@@ -578,27 +944,37 @@
         stopColorsChk && stopColorsChk.addEventListener('change', () => {
             if (viewer) { viewer.setStopColors(stopColorsChk.checked); }
             if (stopLegend) { stopLegend.classList.toggle('hidden', !stopColorsChk.checked); stopLegend.classList.toggle('inline-flex', stopColorsChk.checked); }
-            if (stopNote) { stopNote.classList.toggle('hidden', !stopColorsChk.checked); }
+            // El aviso de proxy LIFO solo aplica cuando el plan NO trae paradas reales.
+            const noStops = !(currentPlan && Array.isArray(currentPlan.destinations) && currentPlan.destinations.length);
+            if (stopNote) { stopNote.classList.toggle('hidden', !(stopColorsChk.checked && noStops)); }
         });
 
-        // Carga Three.js SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three") y monta
-        // la escena. Si la página se cerró mientras cargaban los módulos, no se monta nada.
+        // Carga el NÚCLEO 3D SELF-HOST como módulo ESM (import dinámico; el importmap resuelve "three" y
+        // OrbitControls) y monta la escena. Si no hay WebGL o la página se cerró mientras cargaba, cae a un
+        // aviso en el canvas en vez de romperse.
         (async () => {
             try {
-                const THREE = await import(threeUrl);
+                const core = await import(coreUrl);
                 if (!live.alive) { return; }
-                const orbit = await import(orbitUrl);
-                if (!live.alive) { return; }
+                if (typeof core.supportsWebGL === 'function' && !core.supportsWebGL()) {
+                    container.innerHTML = '<div style="color:#e5e7eb;padding:1rem;font-size:0.875rem">'
+                        + esc(L.noWebgl) + '</div>';
+                    return;
+                }
                 viewer = window.DismacTruck3D.mount({
-                    THREE,
-                    OrbitControls: orbit.OrbitControls,
+                    core,
                     container,
                     plan: currentPlan,
                     onBoxClick: (box) => showBox(box),
                     onSequence: (s) => onSequence(s),
                 });
+                if (!viewer) {
+                    container.innerHTML = '<div style="color:#e5e7eb;padding:1rem;font-size:0.875rem">'
+                        + esc(L.noWebgl) + '</div>';
+                    return;
+                }
                 live.onDispose(() => { if (viewer) { viewer.dispose(); viewer = null; } });
-                // Respeta el toggle de color por descarga si ya estaba activo al remontar (SPA).
+                // Respeta el toggle de color por destino si ya estaba activo al remontar (SPA).
                 if (stopColorsChk && stopColorsChk.checked) { viewer.setStopColors(true); }
                 applyPlan(currentPlan);
             } catch (e) {

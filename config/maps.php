@@ -27,4 +27,13 @@ return [
     // Sin segunda fuente: la URL de arriba ya es la que funciona por defecto. Se conserva la clave en null
     // por compatibilidad con vistas que aún la leen.
     'tile_fallback_url' => null,
+
+    // Terreno 3D (CT-003): tileset raster-DEM SELF-HOST (p. ej. terrarium). Vacío = sin relieve, el default
+    // seguro. NUNCA un DEM de CDN (regla CERO CDN): hay que servirlo desde el propio origen. El helper
+    // `enableTerrain` del núcleo de mapas queda INERTE si esta clave está vacía; al setearla, activa el
+    // relieve. Si el DEM vive en otro host, abrir ese origen en SecurityHeaders igual que `tile_url`.
+    'terrain_url' => env('MAP_TERRAIN_URL'),
+
+    // Codificación de altura del DEM (terrarium | mapbox); solo aplica si `terrain_url` está seteada.
+    'terrain_encoding' => env('MAP_TERRAIN_ENCODING', 'terrarium'),
 ];

@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Schema;
 use Logistics\Fleet\Database\Factories\CrewFactory;
 use Logistics\Fleet\Database\Factories\DriverFactory;
 use Logistics\Fleet\Database\Factories\VehicleFactory;
@@ -46,10 +45,6 @@ function auditGapsClock(string $moment): Clock
 // ──────────────────────────── 1. Camión no apto ────────────────────────────
 
 it('el auto-planificador no ofrece camiones no aptos (unfit_since vigente) y sí los aptos', function (): void {
-    if (!Schema::hasColumn('fleet_vehicles', 'unfit_since')) {
-        test()->markTestSkipped('fleet_vehicles.unfit_since todavía no existe (migración de Flota).');
-    }
-
     $today = now('America/La_Paz')->toDateString();
     $planDate = PlanDate::fromString(now('America/La_Paz')->addDay()->toDateString());
     $node = NodeFactory::new()->distributionCenter()->create(['lat' => -16.5, 'lng' => -68.15]);

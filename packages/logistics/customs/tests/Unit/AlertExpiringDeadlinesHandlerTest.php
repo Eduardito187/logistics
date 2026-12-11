@@ -68,6 +68,32 @@ function customsInBondRepo(array $entries): BondedEntryRepository
             return null;
         }
 
+        public function findByReference(string $reference): ?BondedEntry
+        {
+            return null;
+        }
+
+        public function existsForPurchaseOrderId(string $purchaseOrderId): bool
+        {
+            return false;
+        }
+
+        public function existsForIdempotencyKey(string $idempotencyKey): bool
+        {
+            return false;
+        }
+
+        public function paginate(
+            ?string $status,
+            ?string $bondedNodeId,
+            ?string $supplierId,
+            ?string $q,
+            int $page,
+            int $perPage,
+        ): array {
+            return ['items' => $this->entries, 'total' => count($this->entries)];
+        }
+
         public function all(): array
         {
             return $this->entries;

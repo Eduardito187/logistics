@@ -48,7 +48,7 @@ final class CategoryResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -148,6 +148,9 @@ final class CategoryResource extends Resource
                 // Medidas por defecto: despacha SetCategoryPhysicalDefaults al bus (Fase 2.0).
                 PhysicalSpecForm::categoryAction(),
             ])
+            ->emptyStateHeading(__('No categories yet'))
+            ->emptyStateDescription(__('Categories group your products. Add the first one to start organizing the catalog.'))
+            ->emptyStateIcon('heroicon-o-tag')
             ->defaultSort('name');
     }
 

@@ -30,6 +30,35 @@ it('no busca ubicaciones sin SKU o sin nodo', function (): void {
         ->and($page->locateSku('', 'SKU-1'))->toBe([]);
 });
 
+it('no arma la capa de color ni busca sin nodo/consulta (GW-002/012)', function (): void {
+    $page = new Warehouse3DTwin;
+
+    // Salud por bin: mapa vacío sin nodo; array tolerante con un nodo cualquiera.
+    expect($page->binMetrics(''))->toBe([])
+        ->and($page->binMetrics('   '))->toBe([])
+        ->and($page->binMetrics('00000000-0000-0000-0000-000000000000'))->toBeArray();
+
+    // Buscador con posición: lista vacía sin consulta o sin nodo.
+    expect($page->searchLocations('node-1', ''))->toBe([])
+        ->and($page->searchLocations('', 'SKU-1'))->toBe([]);
+});
+
+it('devuelve anotaciones vacías sin nodo (GW-011)', function (): void {
+    $page = new Warehouse3DTwin;
+
+    expect($page->binAnnotations(''))->toBe([])
+        ->and($page->binAnnotations('   '))->toBe([]);
+});
+
+it('no guarda, resuelve ni borra anotaciones sin acceso ni nodo (GW-011)', function (): void {
+    $page = new Warehouse3DTwin;
+
+    // Sin sesión de oficina ni nodo seleccionado: cada acción degrada a la lista (vacía) sin tocar la base.
+    expect($page->saveBinAnnotation(['location_id' => 'loc-1', 'body' => 'check discrepancy']))->toBe([])
+        ->and($page->resolveBinAnnotation('any-id'))->toBe([])
+        ->and($page->deleteBinAnnotation(''))->toBe([]);
+});
+
 it('renderiza la página con un nodo sin layout (tolerante)', function (): void {
     Filament::setCurrentPanel('admin');
     $admin = User::factory()->create();

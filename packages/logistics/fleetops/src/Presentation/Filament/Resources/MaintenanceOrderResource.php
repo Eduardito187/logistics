@@ -57,7 +57,7 @@ final class MaintenanceOrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -314,7 +314,10 @@ final class MaintenanceOrderResource extends Resource
                 BulkActionGroup::make([
                     TableCsvExport::bulkAction(),
                 ]),
-            ]);
+            ])
+            ->emptyStateHeading(__('No maintenance orders yet'))
+            ->emptyStateDescription(__('Workshop orders for your vehicles show up here. Use the "New" button to schedule your first one.'))
+            ->emptyStateIcon('heroicon-o-wrench-screwdriver');
     }
 
     /**
