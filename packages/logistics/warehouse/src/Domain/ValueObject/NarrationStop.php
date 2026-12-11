@@ -19,7 +19,7 @@ final readonly class NarrationStop
 {
     /**
      * @param list<array{key: string, params: array<string, string|int|float>}> $bullets
-     * @param list<string>                                                       $locationIds
+     * @param list<string>                                                      $locationIds
      */
     public function __construct(
         public int $order,

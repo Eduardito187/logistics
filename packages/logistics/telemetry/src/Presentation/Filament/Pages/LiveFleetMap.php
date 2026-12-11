@@ -376,7 +376,7 @@ final class LiveFleetMap extends Page
      * Traza GPS del día por vehículo, muestreada a un tope de puntos para acotar el payload. Un solo
      * recorrido ordenado por tiempo; el cliente interpola entre puntos. Tolerante a tabla ausente.
      *
-     * @param  list<string>  $vehicleIds
+     * @param  list<string>                                                                         $vehicleIds
      * @return list<array{vehicle: string, points: list<array{t: string, lat: float, lng: float}>}>
      */
     private function replayTracks(array $vehicleIds, string $from, string $to): array
@@ -424,7 +424,7 @@ final class LiveFleetMap extends Page
     /**
      * Submuestrea una lista a un máximo de elementos conservando los extremos y el orden (paso uniforme).
      *
-     * @param  list<array{t: string, lat: float, lng: float}>  $points
+     * @param  list<array{t: string, lat: float, lng: float}> $points
      * @return list<array{t: string, lat: float, lng: float}>
      */
     private function sampleEvenly(array $points, int $max): array

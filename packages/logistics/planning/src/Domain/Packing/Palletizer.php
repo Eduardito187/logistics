@@ -36,7 +36,7 @@ final readonly class Palletizer
     /**
      * Agrupa las cajas en tarimas y deja aparte las sueltas.
      *
-     * @param  list<PackedBox>                           $boxes cajas ya ubicadas (del plan de carga)
+     * @param  list<PackedBox>                                      $boxes cajas ya ubicadas (del plan de carga)
      * @return array{pallets: list<Pallet>, loose: list<PackedBox>}
      */
     public function palletize(

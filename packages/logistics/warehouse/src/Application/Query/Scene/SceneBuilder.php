@@ -30,7 +30,7 @@ final readonly class SceneBuilder
 
     /**
      * @param array{layout: ?array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}, bins: list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class: ?string, oldest_stock_at: ?string, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>}>} $data
-     * @param array{col: int, row: int}|null $chunkFilter solo los bins de este chunk (DX-001); null = toda la escena
+     * @param array{col: int, row: int}|null                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       $chunkFilter solo los bins de este chunk (DX-001); null = toda la escena
      */
     public function build(string $nodeId, array $data, DateTimeImmutable $now, ?array $chunkFilter = null): WarehouseSceneView
     {
@@ -108,7 +108,7 @@ final readonly class SceneBuilder
 
     /**
      * @param array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, rack: ?string, bin: ?string, kind: string, pos_x: ?float, pos_y: ?float, pos_z: ?float, dim_w: ?float, dim_d: ?float, dim_h: ?float, max_weight_kg: ?float, max_volume_m3: ?float, occupied_qty: int, distinct_skus: int, used_volume_m3: ?float, rotation_class: ?string, oldest_stock_at: ?string, contents: list<array{sku: string, name: string, qty: int, l_cm: ?float, w_cm: ?float, h_cm: ?float}>} $row
-     * @param array{col: int, row: int} $chunk
+     * @param array{col: int, row: int}                                                                                                                                                                                                                                                                                                                                                                                                                                                                             $chunk
      */
     private function binView(array $row, array $chunk, DateTimeImmutable $now): SceneBinView
     {
@@ -202,9 +202,9 @@ final readonly class SceneBuilder
      * Ancho/profundidad a cubrir por la grilla: de la envolvente si existe; si no, del bounding box de los
      * puntos relativo al origen (al menos la celda, para no degenerar).
      *
-     * @param array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}|null $layout
-     * @param list<array{x: float, y: float}> $points
-     * @param array{x: float, y: float}       $origin
+     * @param  array{node_id: string, width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}|null $layout
+     * @param  list<array{x: float, y: float}>                                                                        $points
+     * @param  array{x: float, y: float}                                                                              $origin
      * @return array{0: float, 1: float}
      */
     private function gridExtent(?array $layout, array $points, array $origin): array

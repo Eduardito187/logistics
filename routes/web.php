@@ -8,11 +8,15 @@ use App\Http\Controllers\App\DriverRouteController;
 use App\Http\Controllers\App\HomeController;
 use App\Http\Controllers\App\TrackController;
 use App\Http\Controllers\Cockpit\LabelPrintController;
-use App\Http\Controllers\Embed\NetworkEmbedController;
 use App\Http\Controllers\Cockpit\LabelScanController;
 use App\Http\Controllers\Cockpit\NotificationsController;
 use App\Http\Controllers\Cockpit\SearchController;
+use App\Http\Controllers\Embed\NetworkEmbedController;
+use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 /*
 |--------------------------------------------------------------------------
@@ -62,10 +66,10 @@ Route::get('/embed/network/{ref}', NetworkEmbedController::class)
     ->where('ref', '[a-z-]+')
     ->middleware('throttle:60,1')
     ->withoutMiddleware([
-        \Illuminate\Session\Middleware\StartSession::class,
-        \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
-        \Illuminate\View\Middleware\ShareErrorsFromSession::class,
-        \App\Http\Middleware\HandleInertiaRequests::class,
+        StartSession::class,
+        AddQueuedCookiesToResponse::class,
+        ShareErrorsFromSession::class,
+        HandleInertiaRequests::class,
     ])
     ->name('embed.network');
 

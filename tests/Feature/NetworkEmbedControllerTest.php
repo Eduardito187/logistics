@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Embed\NetworkEmbedController;
 use Illuminate\Http\Request;
 use Logistics\Shared\Application\Query\QueryBus;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Embed público de la red (EX-003): el controlador sirve vistas AGREGADAS (grafo / flujo de estados) sin
@@ -13,7 +14,7 @@ use Logistics\Shared\Application\Query\QueryBus;
  * Se invoca el controlador directamente (la ruta se registra por snippet en el proyecto); así el test no
  * depende de la definición de ruta.
  */
-function invokeNetworkEmbed(string $ref): Symfony\Component\HttpFoundation\Response
+function invokeNetworkEmbed(string $ref): Response
 {
     $controller = new NetworkEmbedController(app(QueryBus::class));
 

@@ -50,7 +50,7 @@ final readonly class GetTrackingStateFlowHandler implements QueryHandler
         return new TrackingStateFlowView(
             $states,
             $transitions,
-            (new DateTimeImmutable())->format(DateTimeInterface::ATOM),
+            (new DateTimeImmutable)->format(DateTimeInterface::ATOM),
         );
     }
 }

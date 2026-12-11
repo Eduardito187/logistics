@@ -21,7 +21,8 @@ it('returns the graph read model from the reader', function (): void {
         generatedAt: '2026-12-11T00:00:00+00:00',
     );
 
-    $reader = new class($expected) implements NetworkGraphReader {
+    $reader = new class($expected) implements NetworkGraphReader
+    {
         public function __construct(private readonly NetworkGraphView $view) {}
 
         public function graph(): NetworkGraphView
@@ -30,7 +31,7 @@ it('returns the graph read model from the reader', function (): void {
         }
     };
 
-    $result = (new GetNetworkGraphHandler($reader))->handle(new GetNetworkGraph());
+    $result = (new GetNetworkGraphHandler($reader))->handle(new GetNetworkGraph);
 
     expect($result)->toBe($expected)
         ->and($result->toArray()['nodes'][0]['key'])->toBe('CD-SCZ');

@@ -87,9 +87,10 @@ self.addEventListener('fetch', function (event) {
             caches.open(TILE_CACHE).then(function (cache) {
                 return cache.match(req).then(function (cached) {
                     var network = fetch(req).then(function (res) {
-                        // Cachea solo respuestas usables (ok o opacas de otro origen).
+                        // Cachea solo respuestas usables (ok o opacas de otro origen). Escritura
+                        // fire-and-forget (stale-while-revalidate): no se espera a propósito.
                         if (res && (res.ok || res.type === 'opaque')) {
-                            cache.put(req, res.clone());
+                            void cache.put(req, res.clone());
                             trimTiles(cache);
                         }
                         return res;
@@ -108,7 +109,7 @@ self.addEventListener('fetch', function (event) {
                 return cache.match(req).then(function (cached) {
                     if (cached) { return cached; }
                     return fetch(req).then(function (res) {
-                        if (res && res.ok) { cache.put(req, res.clone()); }
+                        if (res && res.ok) { void cache.put(req, res.clone()); }
                         return res;
                     });
                 });
@@ -129,6 +130,12 @@ self.addEventListener('fetch', function (event) {
 //   navigator.serviceWorker.controller.postMessage({ type: 'precache-tiles', urls: [...], tag });
 // El SW responde (si hay puerto) con { type: 'precache-done', tag, cached, failed }.
 self.addEventListener('message', function (event) {
+    // Seguridad (S2819): solo se atienden mensajes del MISMO origen (la propia app). Un postMessage de
+    // otro origen (iframe/ventana ajena) se ignora: nunca dispara descargas ni toca la caché.
+    if (event.origin && event.origin !== self.location.origin) {
+        return;
+    }
+
     var data = event.data || {};
     if (data.type !== 'precache-tiles' || !Array.isArray(data.urls)) {
         return;

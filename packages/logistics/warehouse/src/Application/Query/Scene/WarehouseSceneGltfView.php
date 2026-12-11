@@ -11,7 +11,7 @@ namespace Logistics\Warehouse\Application\Query\Scene;
 final readonly class WarehouseSceneGltfView
 {
     /**
-     * @param array<string, mixed>                                $gltf
+     * @param array<string, mixed>                               $gltf
      * @param array{nodes: int, materials: int, truncated: bool} $stats
      */
     public function __construct(

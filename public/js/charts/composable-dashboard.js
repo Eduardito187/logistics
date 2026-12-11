@@ -65,8 +65,9 @@ export function createDashboard(el, opts) {
     board.style.cssText = 'display:grid;grid-template-columns:repeat(' + COLUMNS + ', 1fr);gap:.75rem;';
     el.appendChild(board);
 
-    // Carga inicial del layout guardado (async-tolerante); si no hay, usa el default.
-    Promise.resolve(safeLoad(persistence)).then((saved) => {
+    // Carga inicial del layout guardado (async-tolerante); si no hay, usa el default. Fire-and-forget:
+    // la carga del layout no bloquea el montaje (el default ya está pintado).
+    void Promise.resolve(safeLoad(persistence)).then((saved) => {
         layout = sanitize(saved && saved.length ? saved : defaults, byId);
         repaint();
     });

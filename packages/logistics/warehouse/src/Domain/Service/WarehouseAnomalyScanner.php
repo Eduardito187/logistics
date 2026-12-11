@@ -28,8 +28,8 @@ final class WarehouseAnomalyScanner
 
     /**
      * @param  list<array{location_id: string, code: string, zone: string, aisle: ?string, max_volume_m3: ?float, used_volume_m3: ?float, occupied_qty: int, distinct_skus: int, oldest_stock_at: ?string}> $bins
-     * @param  float                $zThreshold desviaciones estándar a partir de las cuales la ocupación es outlier
-     * @param  int                  $staleDays  días a partir de los cuales el stock más viejo se marca envejecido
+     * @param  float                                                                                                                                                                                        $zThreshold desviaciones estándar a partir de las cuales la ocupación es outlier
+     * @param  int                                                                                                                                                                                          $staleDays  días a partir de los cuales el stock más viejo se marca envejecido
      * @return list<WarehouseAnomaly>
      */
     public function scan(array $bins, DateTimeImmutable $now, float $zThreshold = 2.0, int $staleDays = 180): array
@@ -56,7 +56,7 @@ final class WarehouseAnomalyScanner
      * Todas las anomalías que dispara un bin (puede ser más de una: p. ej. sobre-capacidad y envejecido).
      *
      * @param  array{location_id: string, code: string, zone: string, aisle: ?string, max_volume_m3: ?float, used_volume_m3: ?float, occupied_qty: int, distinct_skus: int, oldest_stock_at: ?string} $bin
-     * @param  array<string, float> $occupancies ocupación por location_id (solo los bins medibles)
+     * @param  array<string, float>                                                                                                                                                                   $occupancies ocupación por location_id (solo los bins medibles)
      * @return list<WarehouseAnomaly>
      */
     private function anomaliesFor(
@@ -135,7 +135,7 @@ final class WarehouseAnomalyScanner
     /**
      * Media y desviación estándar POBLACIONAL de una muestra; [0.0, 0.0] si está vacía.
      *
-     * @param  list<float>      $values
+     * @param  list<float>               $values
      * @return array{0: float, 1: float}
      */
     private function meanAndStdDev(array $values): array

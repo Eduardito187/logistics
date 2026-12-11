@@ -20,8 +20,6 @@ import { createServiceAreas } from './service-areas.js';
 import { createShipmentArcs } from '../deckgl/shipment-arcs.js';
 import { registerTileCache } from './tile-cache.js';
 
-'use strict';
-
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

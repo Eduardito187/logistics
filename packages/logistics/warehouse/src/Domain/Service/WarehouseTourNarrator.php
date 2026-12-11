@@ -24,8 +24,8 @@ final class WarehouseTourNarrator
 
     /**
      * @param  array{bins_total: int, bins_placed: int, avg_occupancy_pct: int, anomaly_count: int} $summary
-     * @param  list<WarehouseAnomaly>                                                                $topAnomalies ya ordenadas por severidad
-     * @param  list<AisleCongestionEstimate>                                                         $topCongestion ya ordenadas por índice
+     * @param  list<WarehouseAnomaly>                                                               $topAnomalies  ya ordenadas por severidad
+     * @param  list<AisleCongestionEstimate>                                                        $topCongestion ya ordenadas por índice
      * @return list<NarrationStop>
      */
     public function narrate(array $summary, array $topAnomalies, array $topCongestion): array

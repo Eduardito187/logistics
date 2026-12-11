@@ -21,8 +21,8 @@ final readonly class WarehouseSceneView
      * @param array{width: float, depth: float, height: float, exit_x: ?float, exit_y: ?float}|null $envelope
      * @param array{cell: float, cols: int, rows: int, origin_x: float, origin_y: float}            $tiling
      * @param array{col: int, row: int}|null                                                        $chunk
-     * @param list<SceneBinView>                                                                     $bins
-     * @param list<array{col: int, row: int, count: int}>                                            $chunks
+     * @param list<SceneBinView>                                                                    $bins
+     * @param list<array{col: int, row: int, count: int}>                                           $chunks
      */
     public function __construct(
         public string $nodeId,

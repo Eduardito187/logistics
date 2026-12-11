@@ -67,7 +67,7 @@ final class NetworkEmbedController
      */
     private function graphPayload(): array
     {
-        $view = $this->queryBus->ask(new GetNetworkGraph());
+        $view = $this->queryBus->ask(new GetNetworkGraph);
         if (!$view instanceof NetworkGraphView) {
             return ['nodes' => [], 'edges' => []];
         }
@@ -94,7 +94,7 @@ final class NetworkEmbedController
      */
     private function flowPayload(): array
     {
-        $view = $this->queryBus->ask(new GetTrackingStateFlow());
+        $view = $this->queryBus->ask(new GetTrackingStateFlow);
         if (!$view instanceof TrackingStateFlowView) {
             return ['states' => [], 'transitions' => [], 'labels' => []];
         }

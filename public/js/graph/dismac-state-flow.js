@@ -69,7 +69,8 @@ export function createStateFlow(canvasOrContainer, opts) {
 
     // ─── Layout en capas (longest-path relajado y acotado) ───────────────────────────────────────────
     const layer = {};
-    states.forEach(function (s) { layer[s.code] = s.initial ? 0 : 0; });
+    // Todos arrancan en la capa 0; la relajación de abajo empuja cada estado a su capa por longest-path.
+    states.forEach(function (s) { layer[s.code] = 0; });
     const passes = Math.max(1, states.length);
     for (let p = 0; p < passes; p++) {
         transitions.forEach(function (t) {

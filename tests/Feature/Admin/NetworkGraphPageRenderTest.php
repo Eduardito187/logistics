@@ -7,6 +7,7 @@ use App\Filament\Pages\NetworkGraph;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Logistics\Tracking\Domain\ValueObject\VisibleStatus;
 
 // NET-001 + NET-003: la página "Network graph" monta (mount + getViewData, que consultan el QueryBus por el
 // grafo de la red y el flujo de estados) y renderiza para un rol de oficina. Es solo oficina: un chofer no
@@ -27,7 +28,7 @@ it('maps every visible status code to an English label', function (): void {
     $labels = NetworkGraph::stateLabels();
 
     // Debe cubrir todos los casos del enum para que el diagrama no caiga al humanizado por defecto.
-    foreach (Logistics\Tracking\Domain\ValueObject\VisibleStatus::cases() as $status) {
+    foreach (VisibleStatus::cases() as $status) {
         expect($labels)->toHaveKey($status->value);
     }
 });

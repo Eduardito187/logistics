@@ -22,7 +22,7 @@ final readonly class NetworkGraphView
 {
     /**
      * @param list<array{key: string, label: string, name: string, type: string, status: string, volume: int, sla: string, lat: float|null, lng: float|null}> $nodes
-     * @param list<array{from: string, to: string, corridor: string, volume: int, sla: string}>                                                                 $edges
+     * @param list<array{from: string, to: string, corridor: string, volume: int, sla: string}>                                                               $edges
      */
     public function __construct(
         public array $nodes,

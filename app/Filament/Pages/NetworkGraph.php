@@ -68,7 +68,7 @@ final class NetworkGraph extends Page
      */
     private function graph(): array
     {
-        $view = app(QueryBus::class)->ask(new GetNetworkGraph());
+        $view = app(QueryBus::class)->ask(new GetNetworkGraph);
 
         return $view instanceof NetworkGraphView
             ? $view->toArray()
@@ -82,7 +82,7 @@ final class NetworkGraph extends Page
      */
     private function flow(): array
     {
-        $view = app(QueryBus::class)->ask(new GetTrackingStateFlow());
+        $view = app(QueryBus::class)->ask(new GetTrackingStateFlow);
 
         return $view instanceof TrackingStateFlowView
             ? $view->toArray()

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * Snapshots DIARIOS de saldo por `(node_id, location_id, sku)` para el time-travel del gemelo 3D (W-030).
  * Aditiva e idempotente (hasTable).
  *
- * Reconstruir la ocupación a una fecha sumando TODO el ledger `warehouse_stock_movements` <= fecha no escala
+ * Reconstruir la ocupación a una fecha sumando el ledger completo `warehouse_stock_movements` <= fecha no escala
  * (lee millones de asientos). En su lugar, un barrido diario materializa, por cada ubicación/SKU con
  * movimientos hasta el cierre del día, el saldo acumulado EXACTO (suma de deltas con `occurred_at` dentro de
  * ese día o anteriores). El lado de lectura reconstruye entonces el saldo a un instante T como:

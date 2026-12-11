@@ -52,7 +52,11 @@ final readonly class SceneColorizer
         private string $mode,
     ) {}
 
-    /** Paleta completa del modo vigente (índice = bucket). Base de los materiales del glTF. */
+    /**
+     * Paleta completa del modo vigente (índice = bucket). Base de los materiales del glTF.
+     *
+     * @return list<string>
+     */
     public function palette(): array
     {
         return match ($this->mode) {
@@ -71,7 +75,7 @@ final readonly class SceneColorizer
      * Bucket del bin para el modo vigente. `occupancy` null cuando no hay dato (sin volúmenes conocidos):
      * cae al bucket 0 salvo que haya unidades, donde se marca como «lleno sin medir» (último paso).
      *
-     * @param  array{occupancy: ?float, occupied_qty: int, rotation_class: ?string, age_days: ?int} $metric
+     * @param array{occupancy: ?float, occupied_qty: int, rotation_class: ?string, age_days: ?int} $metric
      */
     public function bucketFor(array $metric): int
     {

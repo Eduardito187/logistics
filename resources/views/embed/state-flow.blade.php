@@ -1,5 +1,5 @@
 {{-- EMBED público del FLUJO DE ESTADOS del pedido (EX-003): diagrama agregado con conteos vivos, para --}}
-{{-- insertar como <iframe>. Autónomo y liviano. SIN PII: solo estados, transiciones y conteos agregados. --}}
+{{-- insertar como iframe. Autónomo y liviano. SIN PII: solo estados, transiciones y conteos agregados. --}}
 {{-- Dibujo self-host en canvas (CERO CDN). Copy en español (cliente). --}}
 @php
     /** @var array{states: array<int, array<string, mixed>>, transitions: array<int, array<string, mixed>>, labels: array<string, string>} $payload */

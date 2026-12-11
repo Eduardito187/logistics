@@ -30,7 +30,7 @@ it('builds the network graph referencing nodes by code (never uuid)', function (
     // CD → tienda: corredor válido entre un centro de distribución y una tienda.
     $commands->dispatch(new DefineLegCommand($fromId, $toId, 'cd_to_store'));
 
-    $view = $queries->ask(new GetNetworkGraph());
+    $view = $queries->ask(new GetNetworkGraph);
     expect($view)->toBeInstanceOf(NetworkGraphView::class);
 
     $graph = $view->toArray();

@@ -1,4 +1,4 @@
-{{-- EMBED público del GRAFO de la red (EX-003): vista agregada para insertar como <iframe> en la web de un --}}
+{{-- EMBED público del GRAFO de la red (EX-003): vista agregada para insertar como iframe en la web de un --}}
 {{-- cliente/seller. Autónomo y liviano (sin SPA). SIN PII: solo códigos de nodo, tipos y métricas agregadas. --}}
 {{-- Dibujo self-host en canvas (CERO CDN). Copy en español (cliente boliviano). --}}
 @php

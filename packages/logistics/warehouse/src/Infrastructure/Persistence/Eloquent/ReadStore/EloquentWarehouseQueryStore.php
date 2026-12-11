@@ -431,7 +431,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
     }
 
     /**
-     * Saldo por ubicación a una fecha sumando TODO el ledger <= `$at` (ruta directa sin snapshot). Agregado
+     * Saldo por ubicación a una fecha sumando el ledger completo <= `$at` (ruta directa sin snapshot). Agregado
      * fijo en SQL.
      *
      * @return array<string, int>

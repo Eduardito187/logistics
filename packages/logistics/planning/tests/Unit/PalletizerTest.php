@@ -24,7 +24,7 @@ it('groups boxes sharing a pallet cell into one pallet and stacks their height',
         packedBox(0.0, 0.0, 50.0, 40.0, 40.0, 30.0, 2, 8.0),
     ];
 
-    $result = (new Palletizer())->palletize($boxes);
+    $result = (new Palletizer)->palletize($boxes);
 
     expect($result['pallets'])->toHaveCount(1)
         ->and($result['loose'])->toHaveCount(0);
@@ -43,7 +43,7 @@ it('splits boxes in different floor cells into separate pallets', function (): v
         packedBox(130.0, 0.0, 0.0, 100.0, 80.0, 60.0, 2),
     ];
 
-    $result = (new Palletizer())->palletize($boxes);
+    $result = (new Palletizer)->palletize($boxes);
 
     expect($result['pallets'])->toHaveCount(2)
         ->and($result['loose'])->toHaveCount(0);
@@ -53,7 +53,7 @@ it('leaves boxes larger than the pallet footprint loose', function (): void {
     // 200×100 no entra en 120×100 ni girada.
     $boxes = [packedBox(0.0, 0.0, 0.0, 200.0, 100.0, 50.0, 1)];
 
-    $result = (new Palletizer())->palletize($boxes);
+    $result = (new Palletizer)->palletize($boxes);
 
     expect($result['pallets'])->toHaveCount(0)
         ->and($result['loose'])->toHaveCount(1);
@@ -62,7 +62,7 @@ it('leaves boxes larger than the pallet footprint loose', function (): void {
 it('flags a pallet whose stack exceeds the maximum height', function (): void {
     $boxes = [packedBox(0.0, 0.0, 0.0, 100.0, 80.0, 200.0, 1)];
 
-    $result = (new Palletizer())->palletize($boxes);
+    $result = (new Palletizer)->palletize($boxes);
 
     expect($result['pallets'])->toHaveCount(1)
         ->and($result['pallets'][0]->overHeight)->toBeTrue();
@@ -71,7 +71,7 @@ it('flags a pallet whose stack exceeds the maximum height', function (): void {
 it('returns all boxes loose when the footprint is non positive', function (): void {
     $boxes = [packedBox(0.0, 0.0, 0.0, 40.0, 40.0, 40.0, 1)];
 
-    $result = (new Palletizer())->palletize($boxes, 0.0, 100.0);
+    $result = (new Palletizer)->palletize($boxes, 0.0, 100.0);
 
     expect($result['pallets'])->toHaveCount(0)
         ->and($result['loose'])->toHaveCount(1);

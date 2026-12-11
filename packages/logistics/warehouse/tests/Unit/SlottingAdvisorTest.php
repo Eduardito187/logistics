@@ -8,7 +8,7 @@ use Logistics\Warehouse\Domain\ValueObject\SlottingMove;
 /**
  * Bin de prueba para el slotting (AI-001): shape mínimo del layout, con overrides por nombre.
  *
- * @param  list<array{sku: string, name: string, qty: int}> $contents
+ * @param  list<array{sku: string, name: string, qty: int}>                                                                                                                                                                                 $contents
  * @return array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, pos_x: ?float, pos_y: ?float, occupied_qty: int, rotation_class: ?string, contents: list<array{sku: string, name: string, qty: int}>}
  */
 function slottingBin(

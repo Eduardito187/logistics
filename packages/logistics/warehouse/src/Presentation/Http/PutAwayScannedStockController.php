@@ -19,7 +19,7 @@ use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcode;
  * Alcance por nodo (W-058): el operario solo ubica en su ciudad. Idempotencia: el reenvío del mismo escaneo
  * ya se deduplica a nivel HTTP por la cabecera `Idempotency-Key` (middleware `idempotency` de la puerta app).
  *
- * TODO Ola 1 (W-019/W-020): idempotencia a nivel del comando (clave estable del movimiento) para blindar el
+ * Pendiente Ola 1 (W-019/W-020): idempotencia a nivel del comando (clave estable del movimiento) para blindar el
  * reintento aun sin la cabecera.
  */
 final class PutAwayScannedStockController extends WarehouseAppController

@@ -13,8 +13,6 @@ import { createStateFlow } from '../dismac-state-flow.js';
 import viewstate from '../../viewstate/dismac-viewstate.js';
 import exporter from '../../export/dismac-export.js';
 
-'use strict';
-
 /**
  * Monta la página. Llamado desde el @script del blade (carga directa y tras cada navegación SPA).
  * @param {{graphContainerId: string, flowContainerId: string, data: object, component: object, labels: object}} opts
@@ -89,8 +87,8 @@ export function initNetworkGraph(opts) {
         if (!target) { return; }
         ev.preventDefault();
         const what = target.getAttribute('data-dismac-export');
-        if (what === 'graph' && graph && graph.canvas) { exporter.exportCanvas(graph.canvas, 'dismac-network'); }
-        if (what === 'states' && flow && flow.canvas) { exporter.exportCanvas(flow.canvas, 'dismac-state-flow'); }
+        if (what === 'graph' && graph && graph.canvas) { void exporter.exportCanvas(graph.canvas, 'dismac-network'); }
+        if (what === 'states' && flow && flow.canvas) { void exporter.exportCanvas(flow.canvas, 'dismac-state-flow'); }
     };
     document.addEventListener('click', onExportClick);
     live.onDispose(function () { document.removeEventListener('click', onExportClick); });

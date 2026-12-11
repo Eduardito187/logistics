@@ -20,8 +20,6 @@ import { createMap } from '../dismac-map-core.js';
 import { createTimeLapse } from './time-lapse.js';
 import { registerTileCache } from './tile-cache.js';
 
-'use strict';
-
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];

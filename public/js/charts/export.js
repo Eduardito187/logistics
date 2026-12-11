@@ -122,7 +122,7 @@ export function buildToolbar(bar, args) {
     if (formats.includes('copy')) {
         const copyBtn = button(labels.copy || 'Copy data', null);
         copyBtn.addEventListener('click', () => {
-            copyData(a.spec).then((ok) => flashCopied(copyBtn, labels, ok));
+            void copyData(a.spec).then((ok) => flashCopied(copyBtn, labels, ok));
         });
         bar.appendChild(copyBtn);
     }

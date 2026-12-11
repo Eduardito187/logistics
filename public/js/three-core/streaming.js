@@ -184,7 +184,10 @@ export function createSceneStreamer(viewer, opts) {
         const total = pending.length + mountedChunks.length;
 
         let index = 0;
-        while (index < pending.length && !disposed) {
+        while (index < pending.length) {
+            // Corte temprano si se liberó el streamer mientras corría (la condición del while avanza por
+            // `index`, que siempre crece: así el loop termina sí o sí y no es infinito).
+            if (disposed) { break; }
             const batch = pending.slice(index, index + maxConcurrent);
             index += maxConcurrent;
             await Promise.all(batch.map(async function (chunk) {

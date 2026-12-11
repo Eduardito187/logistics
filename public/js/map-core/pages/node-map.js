@@ -13,8 +13,6 @@ import { createMap } from '../dismac-map-core.js';
 import { addClusterLayer } from './cluster.js';
 import { registerTileCache } from './tile-cache.js';
 
-'use strict';
-
 // Escapa texto para los popups (los datos vienen de la lectura, pero no rompemos el HTML).
 function escapeHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {

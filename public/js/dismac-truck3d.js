@@ -89,7 +89,7 @@
             quality: 'auto',
             background: 0x0b1220,
             onPick: function (hit) { onPick(hit); },
-            onFrame: function (dt) { onFrame(dt); },
+            onFrame: function () { onFrame(); },
         });
         if (!viewer || viewer.supported === false) {
             return null; // sin WebGL: la vista cae a su aviso. El núcleo ya devolvió un stub seguro.

@@ -40,7 +40,7 @@ final readonly class DbNetworkGraphReader implements NetworkGraphReader
 
     public function graph(): NetworkGraphView
     {
-        $generatedAt = (new DateTimeImmutable())->format(DateTimeInterface::ATOM);
+        $generatedAt = (new DateTimeImmutable)->format(DateTimeInterface::ATOM);
 
         $nodeRows = $this->nodeRows();
         if ($nodeRows->isEmpty()) {
@@ -128,7 +128,7 @@ final readonly class DbNetworkGraphReader implements NetworkGraphReader
             return $rows;
         } catch (Throwable) {
             /** @var Collection<int, stdClass> $empty */
-            $empty = new Collection();
+            $empty = new Collection;
 
             return $empty;
         }
@@ -147,7 +147,7 @@ final readonly class DbNetworkGraphReader implements NetworkGraphReader
             return $rows;
         } catch (Throwable) {
             /** @var Collection<int, stdClass> $empty */
-            $empty = new Collection();
+            $empty = new Collection;
 
             return $empty;
         }
@@ -160,7 +160,7 @@ final readonly class DbNetworkGraphReader implements NetworkGraphReader
      */
     private function edgeStats(): array
     {
-        $cutoff = (new DateTimeImmutable())
+        $cutoff = (new DateTimeImmutable)
             ->modify('-'.self::STUCK_AFTER_HOURS.' hours')
             ->format('Y-m-d H:i:s');
 

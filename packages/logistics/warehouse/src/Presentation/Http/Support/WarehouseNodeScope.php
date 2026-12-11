@@ -37,7 +37,7 @@ final class WarehouseNodeScope
             return null;
         }
 
-        // Oficina (admin/supervisor) ve y opera todo, igual que en el alcance de pedidos.
+        // Oficina (admin/supervisor) ve y opera sin restricción, igual que en el alcance de pedidos.
         foreach ($user->roles() as $role) {
             if (in_array($role, [Role::Admin, Role::Supervisor], true)) {
                 return null;

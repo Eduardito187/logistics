@@ -13,14 +13,15 @@ use Logistics\Tracking\Domain\ValueObject\VisibleStatus;
  * los conteos vivos. No necesita base: el lector de conteos se reemplaza por un doble en memoria.
  */
 it('builds states, transitions and live counts from the domain state machine', function (): void {
-    $counts = new class implements TrackingStateCountsReader {
+    $counts = new class implements TrackingStateCountsReader
+    {
         public function countsByStatus(): array
         {
             return ['ON_THE_WAY' => 12, 'DELIVERED' => 340];
         }
     };
 
-    $view = (new GetTrackingStateFlowHandler($counts))->handle(new GetTrackingStateFlow());
+    $view = (new GetTrackingStateFlowHandler($counts))->handle(new GetTrackingStateFlow);
 
     expect($view)->toBeInstanceOf(TrackingStateFlowView::class);
     $data = $view->toArray();

@@ -7,12 +7,13 @@ namespace Logistics\Warehouse\Infrastructure\Realtime;
 use Illuminate\Support\Facades\Cache;
 use Logistics\Outbox\Application\Contract\OutboxObserver;
 use Logistics\Outbox\Domain\OutboxMessage;
+use Logistics\Warehouse\Infrastructure\Outbox\WarehouseLayoutCacheInvalidator;
 use Throwable;
 
 /**
  * Observador del outbox (RT-001): cuando pasa un hecho que cambia la ESCENA del gemelo de un nodo (ocupación,
  * geometría o picking de sus bins), encola la señal de tiempo real `warehouse.scene_updated` para ese nodo.
- * Mismo patrón que {@see \Logistics\Warehouse\Infrastructure\Outbox\WarehouseLayoutCacheInvalidator}: reacciona
+ * Mismo patrón que {@see WarehouseLayoutCacheInvalidator}: reacciona
  * a los mismos hechos que invalidan la caché de layout, así la señal y la caché quedan en fase (al llegar la
  * señal, la caché ya está invalidada y la próxima lectura de escena es fresca).
  *

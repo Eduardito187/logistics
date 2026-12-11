@@ -14,7 +14,7 @@ use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPick;
  * Baja la reserva y la cantidad vigente y asienta el movimiento negativo en el ledger. Clave natural:
  * ubicación + SKU. Alcance por nodo (W-058) derivado de la ubicación.
  *
- * TODO Ola 1 (W-019/W-020): el comando aún NO acepta referencia de pick/orden ni idempotencia propia; se
+ * Pendiente Ola 1 (W-019/W-020): el comando aún NO acepta referencia de pick/orden ni idempotencia propia; se
  * expone lo que hay (dedupe HTTP por `Idempotency-Key`).
  */
 final class ConfirmPickController extends WarehouseAppController

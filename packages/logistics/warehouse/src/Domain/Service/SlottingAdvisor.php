@@ -31,7 +31,7 @@ final class SlottingAdvisor
 
     /**
      * @param  list<array{location_id: string, code: string, path_label: string, zone: string, aisle: ?string, pos_x: ?float, pos_y: ?float, occupied_qty: int, rotation_class: ?string, contents: list<array{sku: string, name: string, qty: int}>}> $bins
-     * @param  int                $limit tope de sugerencias devueltas (las de mayor ganancia primero)
+     * @param  int                                                                                                                                                                                                                                    $limit tope de sugerencias devueltas (las de mayor ganancia primero)
      * @return list<SlottingMove>
      */
     public function suggest(array $bins, ?float $exitX, ?float $exitY, int $limit = 10): array
@@ -124,7 +124,7 @@ final class SlottingAdvisor
      * Arma la sugerencia de movimiento con su "antes/después" y la razón legible (en inglés).
      *
      * @param array{bin: array{location_id: string, code: string, path_label: string}, distance: float, rotation: string, top: array{sku: string, name: string, qty: int}} $candidate
-     * @param array{bin: array{location_id: string, code: string, path_label: string}, distance: float}                                                                   $target
+     * @param array{bin: array{location_id: string, code: string, path_label: string}, distance: float}                                                                    $target
      */
     private function move(array $candidate, array $target): SlottingMove
     {

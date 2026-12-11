@@ -15,8 +15,6 @@
 
 import { createMap } from './dismac-map-core.js';
 
-'use strict';
-
 (function () {
     const config = window.DismacMapCoreDemo || {};
     const statusEl = document.getElementById('demo-status');

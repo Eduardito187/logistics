@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Logistics\Coverage\Domain\Contract\ZoneRepository;
 use Logistics\Coverage\Domain\Model\Zone;
@@ -141,7 +142,7 @@ final class CoverageMap extends Page
                 return [];
             }
 
-            /** @var \Illuminate\Support\Collection<int, \stdClass> $pairs */
+            /** @var Collection<int, \stdClass> $pairs */
             $pairs = DB::table('shipment_legs')
                 ->select('from_node_id', 'to_node_id', DB::raw('count(*) as flow_count'))
                 ->whereNotNull('from_node_id')

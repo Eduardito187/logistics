@@ -14,7 +14,7 @@ use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
  * Compromete la cantidad (deja de estar disponible) sin sacarla del estante. Clave natural: ubicación + SKU.
  * Alcance por nodo (W-058) derivado de la ubicación.
  *
- * TODO Ola 1 (W-019/W-020): el comando aún NO acepta referencia de pick/orden ni idempotencia propia; se
+ * Pendiente Ola 1 (W-019/W-020): el comando aún NO acepta referencia de pick/orden ni idempotencia propia; se
  * expone lo que hay. El reenvío ya se deduplica a nivel HTTP por `Idempotency-Key` (puerta app). La
  * referencia de pick (`pick_ref`) y la idempotencia del movimiento llegan en Ola 1, sin rediseñar el comando.
  */

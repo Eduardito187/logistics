@@ -5,7 +5,7 @@ declare(strict_types=1);
 // E3D (roadmap 3D, olas P2/P3): verifica que los submódulos nuevos del núcleo 3D existan, sean self-host (CERO
 // CDN) y expongan su API pública. Es una prueba de ESTRUCTURA (sin navegador): no ejecuta Three.js, solo
 // asegura que los archivos estén, no referencien un CDN y declaren las exportaciones esperadas. La validación
-// fina de orígenes la hace CeroCdnComplianceTest sobre todo public/js.
+// fina de orígenes la hace CeroCdnComplianceTest sobre public/js completo.
 
 /** Submódulos E3D esperados bajo public/js/three-core y sus exportaciones clave. */
 const E3D_MODULES = [
@@ -36,7 +36,9 @@ it('exposes the expected public API in each E3D submodule', function (): void {
     foreach (E3D_MODULES as $file => $exports) {
         $source = (string) file_get_contents(e3dThreeCorePath($file));
         foreach ($exports as $symbol) {
-            expect($source)->toContain($symbol, "El submódulo {$file} no exporta {$symbol}");
+            // Nota: toContain() de Pest es VARIÁDICO (cada argumento es un needle); por eso NO se le pasa un
+            // mensaje como 2º argumento (se buscaría como texto a encontrar). El nombre del test ya ubica el fallo.
+            expect($source)->toContain($symbol);
         }
     }
 });

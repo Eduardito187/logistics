@@ -16,8 +16,8 @@ use Logistics\Customs\Domain\Model\BondedEntry;
  * - `clearanceCents`: gastos de despacho aduanero (NO entra al CIF; se suma al landed cost).
  * - `storageCents`:   almacenaje en depósito (NO entra al CIF; se suma al landed cost).
  *
- * Value object inmutable que vive en el agregado {@see BondedEntry}. Todo
- * cero = entrada sin gastos (retrocompatible: el landed cost cae al FOB, igual que antes de esta ola).
+ * Value object inmutable que vive en el agregado {@see BondedEntry}. Con cada campo
+ * en cero = entrada sin gastos (retrocompatible: el landed cost cae al FOB, igual que antes de esta ola).
  */
 final readonly class ImportCharges
 {

@@ -307,13 +307,13 @@ final class Warehouse3DTwin extends Page
             return [];
         }
 
-        return array_map(static fn (\stdClass $row): array => [
+        return array_values(array_map(static fn (\stdClass $row): array => [
             'id' => (string) $row->id,
             'location_id' => (string) $row->location_id,
             'body' => (string) $row->body,
             'status' => (string) $row->status,
             'created_at' => $row->created_at !== null ? Carbon::parse((string) $row->created_at)->toIso8601String() : null,
-        ], $rows->all());
+        ], $rows->all()));
     }
 
     /**
@@ -321,7 +321,7 @@ final class Warehouse3DTwin extends Page
      * anotaciones (`$wire.saveBinAnnotation(data)`) tras elegir un bin y escribir la nota. Solo oficina
      * (la página ya es OfficeOnly; se reverifica por si se llama por Livewire directo). PK UUID v7. Tolerante.
      *
-     * @param  array<string, mixed>                                                                           $data
+     * @param  array<string, mixed>                                                                                $data
      * @return list<array{id: string, location_id: string, body: string, status: string, created_at: string|null}>
      */
     public function saveBinAnnotation(array $data): array
