@@ -51,7 +51,7 @@ function toRing(data) {
         // Puede ser el anillo directo o un arreglo de anillos.
         coords = (data.length && Array.isArray(data[0]) && typeof data[0][0] === 'number') ? [data] : data;
     }
-    const ring = (coords && coords[0]) ? coords[0].slice() : [];
+    const ring = coords?.[0] ? coords[0].slice() : [];
     // Quitar el vértice de cierre duplicado si vino cerrado (lo re-cerramos nosotros).
     if (ring.length > 1) {
         const a = ring[0];
@@ -230,7 +230,7 @@ export function createGeofence3DEditor(map, opts) {
         if (!editable) {
             return;
         }
-        const f = e.features && e.features[0];
+        const f = e.features?.[0];
         if (!f) {
             return;
         }
@@ -264,7 +264,7 @@ export function createGeofence3DEditor(map, opts) {
         if (!editable) {
             return;
         }
-        const f = e.features && e.features[0];
+        const f = e.features?.[0];
         if (!f) {
             return;
         }
@@ -284,7 +284,7 @@ export function createGeofence3DEditor(map, opts) {
         if (!editable) {
             return;
         }
-        const f = e.features && e.features[0];
+        const f = e.features?.[0];
         if (!f) {
             return;
         }

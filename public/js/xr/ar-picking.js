@@ -102,7 +102,7 @@ export async function startArPicking(opts) {
 
     const worklist = await resolveWorklist(opts, built.picks);
     let cursor = 0;
-    const isDemo = !(typeof opts.fetchWorklist === 'function') && !Array.isArray(opts.worklist);
+    const isDemo = typeof opts.fetchWorklist !== 'function' && !Array.isArray(opts.worklist);
 
     function targetFor(code) {
         return picksByCode[code] || null;

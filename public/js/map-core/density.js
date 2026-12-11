@@ -38,8 +38,8 @@ const RAMP = ['#fde2e1', '#f6a9a4', '#ef6b63', '#E30613', '#9b0a12'];
 function maxOfMetric(fc, metric) {
     let max = 0;
     const feats = (fc && Array.isArray(fc.features)) ? fc.features : [];
-    for (let i = 0; i < feats.length; i++) {
-        const props = feats[i].properties || {};
+    for (const feat of feats) {
+        const props = feat.properties || {};
         const v = Number(props[metric]);
         if (Number.isFinite(v) && v > max) {
             max = v;

@@ -142,8 +142,7 @@ function csvToTsv(csv) {
         const out = [];
         let field = '';
         let quoted = false;
-        for (let i = 0; i < line.length; i++) {
-            const ch = line[i];
+        for (const ch of line) {
             if (ch === '"') {
                 quoted = !quoted;
                 field += ch;
@@ -203,7 +202,7 @@ function safe(fn) {
     try {
         fn();
     } catch (e) {
-        if (window.console && window.console.debug) {
+        if (window.console?.debug) {
             window.console.debug('dismac-charts/export: export action failed', e);
         }
     }
@@ -226,7 +225,7 @@ function triggerDownload(href, name) {
 
 /* Nombre de archivo legible a partir del título del gráfico (nunca un UUID). */
 function fileName(spec, id, ext) {
-    const base = (spec && spec.title ? spec.title : (id || 'chart'))
+    const base = (spec?.title ? spec.title : (id || 'chart'))
         .toString()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')

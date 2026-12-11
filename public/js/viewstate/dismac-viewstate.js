@@ -48,8 +48,8 @@ export function encodeCamera(parts) {
         return '';
     }
     const clean = [];
-    for (let i = 0; i < parts.length; i++) {
-        const n = Number(parts[i]);
+    for (const part of parts) {
+        const n = Number(part);
         if (!Number.isFinite(n)) {
             return '';
         }
@@ -69,8 +69,8 @@ export function decodeCamera(cam) {
     }
     const out = [];
     const parts = cam.split('_');
-    for (let i = 0; i < parts.length; i++) {
-        const n = Number(parts[i]);
+    for (const part of parts) {
+        const n = Number(part);
         if (!Number.isFinite(n)) {
             return [];
         }
@@ -87,8 +87,7 @@ export function decodeCamera(cam) {
 export function serialize(state) {
     state = state || {};
     const params = [];
-    for (let i = 0; i < KEYS.length; i++) {
-        const key = KEYS[i];
+    for (const key of KEYS) {
         let value = state[key];
         if (key === 'cam' && Array.isArray(value)) {
             value = encodeCamera(value);
@@ -121,8 +120,7 @@ export function parse(query) {
     } catch (error) {
         return out;
     }
-    for (let i = 0; i < KEYS.length; i++) {
-        const key = KEYS[i];
+    for (const key of KEYS) {
         if (params.has(key)) {
             const value = params.get(key);
             if (value !== null && value !== '') {
@@ -152,8 +150,7 @@ export function toUrl(state, base) {
     }
     // Partimos de las query existentes y pisamos/eliminamos solo las claves del contrato.
     const serialized = parse(serialize(state));
-    for (let i = 0; i < KEYS.length; i++) {
-        const key = KEYS[i];
+    for (const key of KEYS) {
         if (serialized[key] !== undefined) {
             url.searchParams.set(key, serialized[key]);
         } else {
@@ -169,7 +166,7 @@ export function toUrl(state, base) {
  * @param {{v?: string, n?: string, layer?: string, t?: string|number, cam?: string|Array<number>}} state
  */
 export function pushToLocation(state) {
-    if (typeof window === 'undefined' || !window.history || !window.history.replaceState) {
+    if (typeof window === 'undefined' || !window.history?.replaceState) {
         return;
     }
     try {

@@ -56,8 +56,8 @@ function isTile(url) {
 // ¿Es un asset self-host del motor de mapas (mismo origen)?
 function isMapAsset(url) {
     if (url.origin !== self.location.origin) { return false; }
-    for (var i = 0; i < ASSET_PREFIXES.length; i++) {
-        if (url.pathname.indexOf(ASSET_PREFIXES[i]) !== -1) { return true; }
+    for (const prefix of ASSET_PREFIXES) {
+        if (url.pathname.indexOf(prefix) !== -1) { return true; }
     }
     return false;
 }
@@ -109,7 +109,7 @@ self.addEventListener('fetch', function (event) {
                 return cache.match(req).then(function (cached) {
                     if (cached) { return cached; }
                     return fetch(req).then(function (res) {
-                        if (res && res.ok) { void cache.put(req, res.clone()); }
+                        if (res?.ok) { void cache.put(req, res.clone()); }
                         return res;
                     });
                 });
@@ -171,7 +171,7 @@ self.addEventListener('message', function (event) {
                 return trimTiles(cache);
             }).then(function () {
                 // Avisar a la página el resultado (si abrió un MessageChannel).
-                if (event.ports && event.ports[0]) {
+                if (event.ports?.[0]) {
                     event.ports[0].postMessage({ type: 'precache-done', tag: data.tag, cached: cached, failed: failed });
                 }
             });

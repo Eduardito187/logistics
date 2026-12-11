@@ -130,7 +130,7 @@ export function createChart(el, spec) {
         getInstance() { return instanceRef.chart; },
         dispose() {
             if (ro) { ro.disconnect(); ro = null; }
-            if (tableRef.node && tableRef.node.parentNode) {
+            if (tableRef.node?.parentNode) {
                 tableRef.node.parentNode.removeChild(tableRef.node);
             }
             instanceRef.chart.dispose();
@@ -449,7 +449,7 @@ function fillSeriesTable(table, spec) {
         tr.appendChild(th);
         series.forEach((s) => {
             const td = document.createElement('td');
-            td.textContent = s.data && s.data[i] != null ? String(s.data[i]) : '';
+            td.textContent = s.data?.[i] != null ? String(s.data[i]) : '';
             tr.appendChild(td);
         });
         tbody.appendChild(tr);
@@ -513,7 +513,7 @@ export function toCsv(spec) {
         const series = spec.series || [];
         rows.push(['category', ...series.map((s) => csvCell(s.name))]);
         (spec.categories || []).forEach((cat, i) => {
-            rows.push([csvCell(cat), ...series.map((s) => (s.data && s.data[i] != null ? s.data[i] : ''))]);
+            rows.push([csvCell(cat), ...series.map((s) => (s.data?.[i] != null ? s.data[i] : ''))]);
         });
     }
     return rows.map((r) => r.join(',')).join('\n');

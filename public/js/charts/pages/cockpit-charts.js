@@ -46,7 +46,7 @@ export function mount(opts) {
             chart = createChart(node, specs[id]);
         } catch (e) {
             // Un spec inválido no debe tumbar el resto del tablero; se deja el hueco vacío.
-            if (window.console && window.console.debug) {
+            if (window.console?.debug) {
                 window.console.debug('cockpit-charts: no se pudo crear el gráfico "' + id + '"', e);
             }
             return;
@@ -63,7 +63,7 @@ export function mount(opts) {
 
     // Streaming en vivo (VZ-005): re-pide los specs y fusiona el dato nuevo en cada gráfico. Usa el
     // polling sin fugas de DismacLive (no se solapa, se detiene con la pestaña oculta, muere al salir).
-    if (live && o.stream && o.stream.ms && typeof o.stream.fetch === 'function') {
+    if (live && o.stream?.ms && typeof o.stream.fetch === 'function') {
         live.every(o.stream.ms, () => Promise.resolve(o.stream.fetch()).then((fresh) => {
             if (!fresh || typeof fresh !== 'object') {
                 return;
@@ -97,7 +97,7 @@ function wireToolbar(bar, id, chart, store, labels) {
         try {
             triggerDownload(chart.toPng({ pixelRatio: 2 }), fileName(store[id], id, 'png'));
         } catch (e) {
-            if (window.console && window.console.debug) {
+            if (window.console?.debug) {
                 window.console.debug('cockpit-charts: no se pudo exportar PNG', e);
             }
         }
@@ -132,7 +132,7 @@ function triggerDownload(href, name) {
 
 /* Nombre de archivo legible a partir del título del gráfico (nunca un UUID). */
 function fileName(spec, id, ext) {
-    const base = (spec && spec.title ? spec.title : id)
+    const base = (spec?.title ? spec.title : id)
         .toString()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')

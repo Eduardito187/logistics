@@ -97,7 +97,7 @@ export function createRouteCinematic(map, maplibregl, live, opts) {
     const durationSeconds = typeof opts.durationSeconds === 'number' && opts.durationSeconds > 0
         ? opts.durationSeconds : 40;
     const reduceMotion = opts.reducedMotion === true
-        || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
     let line = [];          // [[lng,lat], ...]
     let cumulative = [];    // distancia acumulada hasta cada vértice (m)
@@ -161,7 +161,7 @@ export function createRouteCinematic(map, maplibregl, live, opts) {
         ensureVehicle(s.pos);
         const camera = { center: s.pos, zoom: zoom, pitch: pitch, bearing: s.brng };
         if (animate) {
-            map.easeTo(Object.assign({ duration: 120, easing: function (t) { return t; } }, camera));
+            map.easeTo({ duration: 120, easing: function (t) { return t; }, ...camera });
         } else {
             map.jumpTo(camera);
         }
