@@ -73,12 +73,283 @@
         return typeof cm === 'number' && cm > 0 ? cm / 100 : 0;
     }
 
+    // ───────────────────────────────────────────────────────────────── FALLBACK 2D (sin WebGL)
+    // Compatibilidad con TODOS los navegadores: si no hay WebGL (o el núcleo 3D no cargó), mostramos un
+    // plano CENITAL del cajón en Canvas 2D (vista desde arriba), no un simple aviso de texto. El plan de
+    // carga sigue siendo visual y usable: mismas cajas, mismo color por SKU/destino, mismo click.
+
+    // Escapa texto para los avisos (no hay innerHTML con datos; se usa textContent, pero por las dudas).
+    function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    // Paradas presentes (asc) — mismo criterio que el visor 3D, para el color por destino.
+    function distinctStopsOf(list) {
+        var seen = {};
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            var s = list[i].stop;
+            if (typeof s === 'number' && !seen[s]) { seen[s] = true; out.push(s); }
+        }
+        out.sort(function (a, b) { return a - b; });
+        return out;
+    }
+
+    // Color CSS de una caja: por SKU (default) o por destino (degradado verde→violeta como en 3D).
+    function fallbackColor(box, stopColorsOn, stops) {
+        if (!stopColorsOn) {
+            return 'hsl(' + hueForSku(box.sku) + ',62%,55%)';
+        }
+        if (stops.length > 0 && typeof box.stop === 'number') {
+            var idx = stops.indexOf(box.stop);
+            var frac = stops.length > 1 ? idx / (stops.length - 1) : 0;
+            return 'hsl(' + Math.round(135 + frac * 155) + ',60%,55%)';
+        }
+        return 'hsl(' + hueForSku(box.sku) + ',62%,55%)';
+    }
+
+    // API común del fallback: todos los métodos del visor 3D presentes como no-op (los que dibujan se
+    // sobrescriben abajo). Así el consumidor NUNCA llama un método inexistente sobre el visor.
+    function truckFallbackApi(box, container) {
+        var noop = function () {};
+        return {
+            setPlan: noop, dispose: function () { if (box.parentNode === container) { container.removeChild(box); } },
+            playLoadSequence: noop, pauseLoadSequence: noop, setLoadStep: noop, setPlaybackSpeed: noop,
+            getBoxCount: function () { return 0; }, setStopColors: noop, setStowWarnings: noop, setPallets: noop,
+        };
+    }
+
+    function truckFallback(container, opts) {
+        opts = opts || {};
+        var onBoxClick = typeof opts.onBoxClick === 'function' ? opts.onBoxClick : function () {};
+        var onSequence = typeof opts.onSequence === 'function' ? opts.onSequence : function () {};
+
+        var plan = null;
+        var drawable = [];           // cajas dibujables ORDENADAS por `order` (contrato de índices con la vista)
+        var stops = [];              // paradas presentes (asc)
+        var stopColorsOn = false;
+        var warned = {};             // índice de caja (en `drawable`) con aviso de estiba → contorno rojo
+        var pallets = [];            // losas de tarima (footprint) a sombrear bajo los grupos
+        var visibleStep = 0;         // cuántas cajas se ven (secuencia de carga en 2D)
+        var playTimer = null;
+        var speed = 1;
+        var bounds = { l: 6, w: 6 };
+
+        var boxEl = document.createElement('div');
+        boxEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;background:#0b1220;'
+            + 'color:#e5e7eb;font:12px/1.4 ui-sans-serif,system-ui,sans-serif;';
+        container.appendChild(boxEl);
+
+        var banner = document.createElement('div');
+        banner.style.cssText = 'flex:0 0 auto;padding:.45rem .75rem;color:#fbbf24;border-bottom:1px solid rgba(148,163,184,.15)';
+        banner.textContent = opts.noWebglText || '3D is not available on this device. Showing a 2D top-down load plan.';
+        boxEl.appendChild(banner);
+
+        var canvas = document.createElement('canvas');
+        var ctx = (canvas.getContext) ? canvas.getContext('2d') : null;
+
+        // Camino sin Canvas 2D (navegador prehistórico): lista de texto del orden de carga.
+        if (!ctx) {
+            var list = document.createElement('div');
+            list.style.cssText = 'flex:1 1 auto;overflow:auto;padding:.5rem .75rem';
+            boxEl.appendChild(list);
+            var api0 = truckFallbackApi(boxEl, container);
+            api0.setPlan = function (p) { renderTextList(p, list); };
+            api0.getBoxCount = function () { return drawable.length; };
+            api0.setPlan(opts.plan || null);
+            return api0;
+        }
+
+        canvas.style.cssText = 'flex:1 1 auto;display:block;width:100%;height:100%;cursor:pointer';
+        boxEl.appendChild(canvas);
+
+        var tf = null; // transform mundo→canvas de la última pintura (para el hit-test del click)
+
+        function recompute() {
+            plan = plan || {};
+            var vehicle = plan.vehicle || {};
+            var planBoxes = Array.isArray(plan.boxes) ? plan.boxes : [];
+            drawable = planBoxes.filter(isDrawable).slice().sort(function (a, b) {
+                return (a.order || 0) - (b.order || 0);
+            });
+            stops = distinctStopsOf(drawable);
+
+            var cargoL = toMeters(vehicle.cargo_l_cm);
+            var cargoW = toMeters(vehicle.cargo_w_cm);
+            if (cargoL > 0 && cargoW > 0) {
+                bounds = { l: cargoL, w: cargoW };
+            } else {
+                var maxL = 1, maxW = 1;
+                for (var i = 0; i < drawable.length; i++) {
+                    maxL = Math.max(maxL, drawable[i].x + drawable[i].l);
+                    maxW = Math.max(maxW, drawable[i].y + drawable[i].w);
+                }
+                bounds = { l: maxL > 1 ? maxL : 6, w: maxW > 1 ? maxW : 6 };
+            }
+        }
+
+        function draw() {
+            var dpr = window.devicePixelRatio || 1;
+            var cw = canvas.clientWidth || container.clientWidth || 300;
+            var ch = canvas.clientHeight || 200;
+            canvas.width = Math.max(1, Math.floor(cw * dpr));
+            canvas.height = Math.max(1, Math.floor(ch * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+            ctx.fillStyle = '#0b1220';
+            ctx.fillRect(0, 0, cw, ch);
+
+            var pad = 18;
+            var scale = Math.min((cw - 2 * pad) / bounds.l, (ch - 2 * pad) / bounds.w);
+            if (!isFinite(scale) || scale <= 0) { scale = 1; }
+            var offX = (cw - bounds.l * scale) / 2;
+            var offY = (ch - bounds.w * scale) / 2;
+            tf = { scale: scale, offX: offX, offY: offY };
+
+            // Piso del cajón (x=largo horizontal, y=ancho vertical).
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(offX, offY, bounds.l * scale, bounds.w * scale);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(offX, offY, bounds.l * scale, bounds.w * scale);
+
+            // Marca la "puerta" de carga (extremo +X): borde derecho resaltado.
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(offX + bounds.l * scale, offY);
+            ctx.lineTo(offX + bounds.l * scale, offY + bounds.w * scale);
+            ctx.stroke();
+
+            // Losas de tarima (sombra suave bajo los grupos paletizados).
+            for (var p = 0; p < pallets.length; p++) {
+                var pal = pallets[p];
+                if (typeof pal.x !== 'number' || typeof pal.y !== 'number' || !(pal.l > 0) || !(pal.w > 0)) { continue; }
+                ctx.fillStyle = 'rgba(56,189,248,.12)';
+                ctx.fillRect(offX + pal.x * scale, offY + pal.y * scale, pal.l * scale, pal.w * scale);
+            }
+
+            // Cajas visibles según la secuencia (1→visibleStep), en su orden de carga.
+            var limit = visibleStep > 0 ? Math.min(visibleStep, drawable.length) : drawable.length;
+            for (var i = 0; i < limit; i++) {
+                var b = drawable[i];
+                var x = offX + b.x * scale;
+                var y = offY + b.y * scale;
+                var w = Math.max(1, b.l * scale - 1);
+                var h = Math.max(1, b.w * scale - 1);
+                ctx.fillStyle = fallbackColor(b, stopColorsOn, stops);
+                ctx.fillRect(x, y, w, h);
+                ctx.strokeStyle = warned[i] ? '#ef4444' : 'rgba(11,18,32,.75)';
+                ctx.lineWidth = warned[i] ? 2 : 0.5;
+                ctx.strokeRect(x, y, w, h);
+            }
+        }
+
+        function setPlan(p) {
+            plan = p || {};
+            recompute();
+            visibleStep = drawable.length; // nuevo plan → todo cargado
+            warned = {};
+            draw();
+            onSequence({ step: visibleStep, total: drawable.length, playing: false });
+        }
+
+        function boxAt(cx, cy) {
+            if (!tf) { return null; }
+            var wx = (cx - tf.offX) / tf.scale;
+            var wy = (cy - tf.offY) / tf.scale;
+            var limit = visibleStep > 0 ? Math.min(visibleStep, drawable.length) : drawable.length;
+            // De arriba hacia abajo en la pila de carga: la última colocada "gana" el click.
+            for (var i = limit - 1; i >= 0; i--) {
+                var b = drawable[i];
+                if (wx >= b.x && wx <= b.x + b.l && wy >= b.y && wy <= b.y + b.w) { return b; }
+            }
+            return null;
+        }
+
+        function onClick(ev) {
+            var rect = canvas.getBoundingClientRect();
+            var b = boxAt(ev.clientX - rect.left, ev.clientY - rect.top);
+            if (b) { onBoxClick(b); }
+        }
+        canvas.addEventListener('click', onClick);
+
+        var onResize = function () { draw(); };
+        var ro = null;
+        if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(container); }
+        else { window.addEventListener('resize', onResize); }
+
+        function stopPlay() {
+            if (playTimer) { clearInterval(playTimer); playTimer = null; }
+        }
+        function emit(playing) { onSequence({ step: visibleStep, total: drawable.length, playing: playing }); }
+
+        var api = truckFallbackApi(boxEl, container);
+        api.setPlan = setPlan;
+        api.getBoxCount = function () { return drawable.length; };
+        api.setStopColors = function (on) { stopColorsOn = !!on; draw(); };
+        api.setStowWarnings = function (flagged) {
+            warned = {};
+            var arr = Array.isArray(flagged) ? flagged : [];
+            for (var i = 0; i < arr.length; i++) { warned[arr[i]] = true; }
+            draw();
+        };
+        api.setPallets = function (list) { pallets = Array.isArray(list) ? list : []; draw(); };
+        api.setLoadStep = function (n) {
+            stopPlay();
+            visibleStep = Math.max(0, Math.min(drawable.length, parseInt(n, 10) || 0));
+            draw();
+            emit(false);
+        };
+        api.setPlaybackSpeed = function (x) { speed = parseFloat(x) || 1; if (playTimer) { api.playLoadSequence(); } };
+        api.playLoadSequence = function () {
+            stopPlay();
+            if (visibleStep >= drawable.length) { visibleStep = 0; }
+            emit(true);
+            playTimer = setInterval(function () {
+                if (visibleStep >= drawable.length) { stopPlay(); emit(false); return; }
+                visibleStep++;
+                draw();
+                emit(visibleStep < drawable.length);
+            }, Math.max(80, 650 / (speed || 1)));
+        };
+        api.pauseLoadSequence = function () { stopPlay(); emit(false); };
+        api.dispose = function () {
+            stopPlay();
+            canvas.removeEventListener('click', onClick);
+            if (ro) { ro.disconnect(); } else { window.removeEventListener('resize', onResize); }
+            if (boxEl.parentNode === container) { container.removeChild(boxEl); }
+        };
+
+        setPlan(opts.plan || null);
+        return api;
+    }
+
+    // Lista de texto (camino sin Canvas 2D) — orden de carga legible.
+    function renderTextList(plan, el) {
+        var planBoxes = (plan && Array.isArray(plan.boxes)) ? plan.boxes : [];
+        var drawable = planBoxes.filter(isDrawable).slice().sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        var rows = drawable.map(function (b) {
+            var sku = b.sku != null ? (' · ' + escapeHtml(b.sku)) : '';
+            var stop = typeof b.stop === 'number' ? (' · ' + escapeHtml(String(b.stop))) : '';
+            return '<li style="padding:2px 0;border-bottom:1px solid rgba(148,163,184,.15)">#'
+                + escapeHtml(String(b.order || 0)) + sku + stop + '</li>';
+        }).join('');
+        el.innerHTML = '<ul style="list-style:none;margin:0;padding:0">' + rows + '</ul>';
+    }
+
     function mount(opts) {
         opts = opts || {};
         var core = opts.core;
         var container = opts.container;
-        if (!core || typeof core.createViewer !== 'function' || !container) {
-            return null;
+        // Sin contenedor no hay dónde pintar: único caso que devuelve null (la vista lo maneja sin romper).
+        if (!container) { return null; }
+        // DEFENSIVO (nunca bloquear): si el núcleo 3D no cargó (sin createViewer), caemos al plano 2D.
+        if (!core || typeof core.createViewer !== 'function') {
+            if (typeof console !== 'undefined' && console.warn) { console.warn('[dismac][truck-3d] núcleo 3D no disponible; plano 2D.'); }
+            return truckFallback(container, opts);
         }
         var onBoxClick = typeof opts.onBoxClick === 'function' ? opts.onBoxClick : function () {};
         // La vista escucha el avance de la secuencia para refrescar el slider y el botón Play/Pausa.
@@ -92,7 +363,10 @@
             onFrame: function () { onFrame(); },
         });
         if (!viewer || viewer.supported === false) {
-            return null; // sin WebGL: la vista cae a su aviso. El núcleo ya devolvió un stub seguro.
+            // Sin WebGL: en vez de un aviso de texto, mostramos el plano CENITAL 2D (compatible con todos
+            // los navegadores). El consumidor recibe un visor con la misma API y nunca llama sobre null.
+            if (viewer && typeof viewer.dispose === 'function') { viewer.dispose(); }
+            return truckFallback(container, opts);
         }
 
         var THREE = viewer.THREE;

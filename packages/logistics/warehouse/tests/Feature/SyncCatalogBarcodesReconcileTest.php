@@ -10,6 +10,9 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
 use Logistics\Warehouse\Infrastructure\Dispatch\SyncCatalogBarcodesDispatcher;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseProductBarcodeRecord;
 
+// Código del producto que permanece vigente a lo largo del escenario (W-073).
+const SYNC_BARCODES_KEPT_GTIN = '7890000000002';
+
 /**
  * Reconciliación del mapeo código→SKU del catálogo (W-073). Verifica contra la base que, al publicar el
  * catálogo el juego vigente de códigos de un producto, el dispatcher:
@@ -19,7 +22,9 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseProdu
  * Resuelve el dispatcher del contenedor para ejercitar el reconciliador real (DB) + el CommandBus real.
  * Corre contra logistics_test; skip sin PostgreSQL.
  */
-beforeEach(function (): void {})->skip(
+beforeEach(function (): void {
+    // Sin preparación común: solo se usa el encadenamiento ->skip() para saltar sin PostgreSQL.
+})->skip(
     env('DB_CONNECTION') !== 'pgsql',
     'Requiere PostgreSQL (base logistics_test). Correr dentro de los containers.',
 );
@@ -53,7 +58,7 @@ it('retira los códigos obsoletos del producto y conserva el resto y los ajenos'
     // Código obsoleto del producto (su SKU está en el payload, el código no) → debe retirarse.
     WarehouseProductBarcodeRecord::factory()->mapping('7890000000001', 'DIS-1')->create();
     // Código del producto que sigue vigente → debe conservarse.
-    WarehouseProductBarcodeRecord::factory()->mapping('7890000000002', 'DIS-1')->create();
+    WarehouseProductBarcodeRecord::factory()->mapping(SYNC_BARCODES_KEPT_GTIN, 'DIS-1')->create();
     // Código de OTRO producto → no debe tocarse.
     WarehouseProductBarcodeRecord::factory()->mapping('7899999999999', 'OTHER-SKU')->create();
 
@@ -61,7 +66,7 @@ it('retira los códigos obsoletos del producto y conserva el resto y los ajenos'
     $dispatcher->dispatch(reconcileCatalogMessage([
         'canonical_sku' => 'DIS-1',
         'barcodes' => [
-            ['gtin' => '7890000000002', 'sku' => 'DIS-1'],
+            ['gtin' => SYNC_BARCODES_KEPT_GTIN, 'sku' => 'DIS-1'],
             ['gtin' => '7890000000003', 'sku' => 'DIS-1'],
         ],
     ]));
@@ -71,7 +76,7 @@ it('retira los códigos obsoletos del producto y conserva el resto y los ajenos'
     // El nuevo quedó mapeado al SKU correcto.
     expect(DB::table('warehouse_product_barcodes')->where('barcode', '7890000000003')->where('sku', 'DIS-1')->exists())->toBeTrue();
     // El vigente sigue.
-    expect(DB::table('warehouse_product_barcodes')->where('barcode', '7890000000002')->exists())->toBeTrue();
+    expect(DB::table('warehouse_product_barcodes')->where('barcode', SYNC_BARCODES_KEPT_GTIN)->exists())->toBeTrue();
     // El de otro producto no se tocó.
     expect(DB::table('warehouse_product_barcodes')->where('barcode', '7899999999999')->exists())->toBeTrue();
 });

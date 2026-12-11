@@ -9,6 +9,9 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseLocat
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentWarehouseQueryStore;
 use Logistics\Warehouse\Infrastructure\Snapshot\WarehouseStockSnapshotBuilder;
 
+// Día de corte del snapshot base (15-nov), reutilizado en varios escenarios de reconstrucción.
+const WSR_SNAPSHOT_CUTOFF = '2026-11-15';
+
 /**
  * Reconstrucción del time-travel del gemelo 3D vía SNAPSHOTS diarios (W-030) y heatmap de antigüedad por SQL
  * (W-029). La ocupación a una fecha debe salir idéntica reconstruyéndola desde el snapshot más reciente + los
@@ -74,13 +77,13 @@ afterEach(function (): void {
 it('construye el snapshot diario con el saldo acumulado al cierre del día', function (): void {
     // Corte al 15-nov: locA conserva el ingreso de 10 (la salida del 20-nov aún no ocurrió); locC quedó en 0
     // (entró y salió antes del corte) → no se materializa; locB todavía sin stock.
-    $written = $this->builder->snapshotNode($this->node, Carbon::parse('2026-11-15'));
+    $written = $this->builder->snapshotNode($this->node, Carbon::parse(WSR_SNAPSHOT_CUTOFF));
 
     expect($written)->toBe(1);
 
     $rows = DB::table('warehouse_stock_snapshots')
         ->where('node_id', $this->node)
-        ->where('snapshot_date', '2026-11-15')
+        ->where('snapshot_date', WSR_SNAPSHOT_CUTOFF)
         ->get()
         ->keyBy('location_id');
 
@@ -89,15 +92,15 @@ it('construye el snapshot diario con el saldo acumulado al cierre del día', fun
 });
 
 it('es idempotente: reconstruir el mismo día no duplica ni cambia filas', function (): void {
-    $this->builder->snapshotNode($this->node, Carbon::parse('2026-11-15'));
-    $this->builder->snapshotNode($this->node, Carbon::parse('2026-11-15'));
+    $this->builder->snapshotNode($this->node, Carbon::parse(WSR_SNAPSHOT_CUTOFF));
+    $this->builder->snapshotNode($this->node, Carbon::parse(WSR_SNAPSHOT_CUTOFF));
 
     expect(DB::table('warehouse_stock_snapshots')->where('node_id', $this->node)->count())->toBe(1);
 });
 
 it('reconstruye la ocupación con un delta que cruza el corte del snapshot', function (): void {
     // Baseline al 15-nov; luego la salida del 20-nov queda del lado de los deltas posteriores.
-    $this->builder->snapshotNode($this->node, Carbon::parse('2026-11-15'));
+    $this->builder->snapshotNode($this->node, Carbon::parse(WSR_SNAPSHOT_CUTOFF));
 
     $bins = collect($this->store->warehouseLayoutAt($this->node, '2026-11-21T00:00:00+00:00')['bins'])
         ->keyBy('location_id');

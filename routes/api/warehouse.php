@@ -6,13 +6,17 @@ use App\Http\Controllers\Api\V1\App\WarehouseLocationsController;
 use Illuminate\Support\Facades\Route;
 use Logistics\Warehouse\Presentation\Http\ConfirmPickController;
 use Logistics\Warehouse\Presentation\Http\ExportWarehouseSceneGltfController;
+use Logistics\Warehouse\Presentation\Http\GetAutoSlottingPlanController;
+use Logistics\Warehouse\Presentation\Http\GetWarehouseAnomaliesController;
 use Logistics\Warehouse\Presentation\Http\GetWarehouseLayoutController;
+use Logistics\Warehouse\Presentation\Http\GetWarehouseNarrationController;
 use Logistics\Warehouse\Presentation\Http\GetWarehouseSceneController;
 use Logistics\Warehouse\Presentation\Http\PutAwayScannedStockController;
 use Logistics\Warehouse\Presentation\Http\RecordCycleCountController;
 use Logistics\Warehouse\Presentation\Http\ReleasePickReservationController;
 use Logistics\Warehouse\Presentation\Http\ReservePickController;
 use Logistics\Warehouse\Presentation\Http\ResolveBarcodeController;
+use Logistics\Warehouse\Presentation\Http\SimulateAisleCongestionController;
 
 /*
 | Rutas del WMS (warehouse) para la app. Devuelve un mapa puerta => closure; el integrador
@@ -51,5 +55,12 @@ return [
         Route::post('warehouse/picks', ReservePickController::class)->name('warehouse.picks.reserve');
         Route::post('warehouse/picks/confirm', ConfirmPickController::class)->name('warehouse.picks.confirm');
         Route::post('warehouse/picks/release', ReleasePickReservationController::class)->name('warehouse.picks.release');
+
+        // Inteligencia del WMS por REGLA determinista (AI-001..004), sin ML: todas de solo lectura y por nodo
+        // (alcance W-058). Alimentan el gemelo 3D / mapa (resaltar bins, colorear pasillos, recorrido narrado).
+        Route::get('warehouse/ai/slotting', GetAutoSlottingPlanController::class)->name('warehouse.ai.slotting');
+        Route::get('warehouse/ai/anomalies', GetWarehouseAnomaliesController::class)->name('warehouse.ai.anomalies');
+        Route::get('warehouse/ai/congestion', SimulateAisleCongestionController::class)->name('warehouse.ai.congestion');
+        Route::get('warehouse/ai/narration', GetWarehouseNarrationController::class)->name('warehouse.ai.narration');
     },
 ];

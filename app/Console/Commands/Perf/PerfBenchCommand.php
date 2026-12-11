@@ -25,7 +25,7 @@ use Illuminate\Console\Command;
  */
 abstract class PerfBenchCommand extends Command
 {
-    /** Marca de todo lo sembrado por los benchmarks: la ÚNICA llave de la limpieza. */
+    /** Marca de cada fila sembrada por los benchmarks: la ÚNICA llave de la limpieza. */
     protected const string MARKER = 'perf-bench';
 
     /** Tamaño de tanda de la siembra (acota filas por INSERT y memoria del proceso). */

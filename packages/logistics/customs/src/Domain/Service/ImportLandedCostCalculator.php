@@ -14,7 +14,7 @@ use Logistics\Customs\Domain\ValueObject\TaxRate;
 /**
  * Servicio de dominio PURO (sin Laravel) que calcula el costo NACIONALIZADO (landed cost) por línea de una
  * importación: prorratea los gastos de cabecera (flete/seguro/despacho/almacenaje) y liquida los tributos
- * (GA/ICE/IVA) sobre la base imponible (CIF), todo en centavos enteros.
+ * (GA/ICE/IVA) sobre la base imponible (CIF), íntegramente en centavos enteros.
  *
  * Secuencia (Bolivia):
  *   1. FOB línea = unitCostCents × quantity.

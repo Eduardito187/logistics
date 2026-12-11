@@ -295,7 +295,7 @@ Schedule::command('outbox:health')
 */
 
 // Snapshot diario del saldo del WMS (W-030): de madrugada cierra el día anterior para reconstruir
-// ocupación/antigüedad con snapshot + delta (escaneo acotado a ~1 día en vez de todo el ledger).
+// ocupación/antigüedad con snapshot + delta (escaneo acotado a ~1 día en vez del ledger completo).
 Schedule::command('warehouse:snapshots:build')
     ->dailyAt('02:30')
     ->onOneServer()

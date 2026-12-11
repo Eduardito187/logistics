@@ -25,7 +25,7 @@ use Symfony\Component\Yaml\Yaml;
 |    inicial y CON el prefijo de las puertas, p. ej. `api/v1/app/auth/login`, `api/v1/channels/...`,
 |    `api/v1/integrations/...`, `api/v1/health`.
 | 2. Filtro: solo se consideran las rutas bajo `api/v1/` — las tres puertas de API públicas más health.
-|    Todo lo demás queda FUERA por el filtro (no por la lista de exclusiones): admin Filament, Livewire,
+|    Cada ruta restante queda FUERA por el filtro (no por la lista de exclusiones): admin Filament, Livewire,
 |    la SPA web (`/app/*` servida por Inertia, SIN prefijo `api/`), broadcasting/Sanctum, assets, y
 |    `api/metrics` (vive en `api/metrics`, no bajo `api/v1/`). El spec declara su server en
 |    `http://localhost:8110/api/v1`, así que sus paths son relativos a `/api/v1`.
@@ -116,7 +116,7 @@ const PATHS_REGISTRADOS_FUERA_DEL_SPEC = [
 ];
 
 /*
-| Paths del spec que a propósito NO tienen ruta registrada. Hoy está vacío: todo path del contrato tiene
+| Paths del spec que a propósito NO tienen ruta registrada. Hoy está vacío: cada path del contrato tiene
 | su ruta viva. Si en el futuro un path queda documentado sin ruta (p. ej. endpoint planeado), se agrega
 | aquí con su motivo para que el test siga siendo verde a propósito y no por descuido.
 */

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // QA-005 (roadmap 3D): cumplimiento de la regla dura CERO CDN. Ningún asset de runtime (scripts, estilos,
-// fuentes, tiles, workers, módulos 3D/mapas/charts) puede cargarse desde un CDN externo: todo va self-host
+// fuentes, tiles, workers, módulos 3D/mapas/charts) puede cargarse desde un CDN externo: cada asset va self-host
 // por asset('vendor/...') o rutas relativas. Este test escanea las vistas Blade y nuestro JScliente (NO
 // public/vendor, que son libs copiadas) en busca de orígenes de CDN conocidos referenciados como URL.
 
@@ -57,9 +57,7 @@ function ceroCdnScannableFiles(): array
                 continue; // dependencias Composer de los paquetes
             }
             $ext = $file->getExtension();
-            if ($ext === 'php' && str_ends_with($path, '.blade.php')) {
-                $files[] = $path;
-            } elseif ($ext === 'js') {
+            if (($ext === 'php' && str_ends_with($path, '.blade.php')) || $ext === 'js') {
                 $files[] = $path;
             }
         }

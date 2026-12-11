@@ -389,7 +389,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
 
     /**
      * Saldo por ubicación a una fecha (W-030). Reconstruye desde el SNAPSHOT diario más reciente cuyo corte es
-     * <= `$at` más los deltas posteriores hasta `$at`, para NO escanear todo el ledger: el resultado es
+     * <= `$at` más los deltas posteriores hasta `$at`, para NO escanear el ledger completo: el resultado es
      * numéricamente idéntico a sumar todos los deltas <= `$at`. Si todavía no hay snapshot aplicable, cae al
      * cálculo directo sobre el ledger (mismo valor, sin la aceleración).
      *
@@ -457,7 +457,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
     /**
      * SKUs distintos con saldo > 0 por ubicación a una fecha (W-030). Reconstruye el saldo por `(ubicación,
      * SKU)` desde el SNAPSHOT diario más reciente <= `$at` más los deltas posteriores, y cuenta los positivos
-     * por ubicación; idéntico a agrupar todo el ledger <= `$at`. Sin snapshot aplicable, cae a la ruta directa.
+     * por ubicación; idéntico a agrupar el ledger completo <= `$at`. Sin snapshot aplicable, cae a la ruta directa.
      *
      * @return array<string, int>
      */
@@ -509,7 +509,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
     }
 
     /**
-     * SKUs distintos con saldo > 0 por ubicación sumando todo el ledger <= `$at` (ruta directa sin snapshot).
+     * SKUs distintos con saldo > 0 por ubicación sumando el ledger completo <= `$at` (ruta directa sin snapshot).
      *
      * @return array<string, int>
      */

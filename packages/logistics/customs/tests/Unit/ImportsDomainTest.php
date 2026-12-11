@@ -16,6 +16,9 @@ use Logistics\Customs\Domain\ValueObject\DuiNumber;
 use Logistics\Customs\Domain\ValueObject\ExchangeRate;
 use Logistics\Customs\Domain\ValueObject\ImportCharges;
 
+// Forma canónica del número de DUI reutilizada en el archivo (prefijo único para no colisionar).
+const IMPORTS_DOMAIN_DUI_CANONICAL = '2026-731-C-12345';
+
 /**
  * @param list<BondedLine> $lines
  */
@@ -42,14 +45,14 @@ function importsEntry(?array $lines = null, ?ImportCharges $charges = null): Bon
 it('valida y normaliza el número de DUI a su forma canónica', function (): void {
     $dui = DuiNumber::of('2026 731 C 12345');
 
-    expect($dui->value)->toBe('2026-731-C-12345')
+    expect($dui->value)->toBe(IMPORTS_DOMAIN_DUI_CANONICAL)
         ->and($dui->year)->toBe(2026)
         ->and($dui->customsOfficeCode)->toBe('731')
         ->and($dui->kind)->toBe('C')
         ->and($dui->sequence)->toBe('12345');
 
     // Round-trip: la forma canónica vuelve a parsear a sí misma.
-    expect(DuiNumber::of($dui->value)->value)->toBe('2026-731-C-12345');
+    expect(DuiNumber::of($dui->value)->value)->toBe(IMPORTS_DOMAIN_DUI_CANONICAL);
 });
 
 it('rechaza un número de DUI con formato inválido', function (): void {
@@ -86,8 +89,8 @@ it('recorre el trámite: presenta DUI, aforo, tributos y nacionaliza', function 
 
     $entry->presentDeclaration(DuiNumber::of('2026 731 C 12345'), 'Aduana El Alto', CustomsRegime::BondedWarehouse);
     expect($entry->status())->toBe(BondedEntryStatus::DeclarationPresented)
-        ->and($entry->duiNumber()?->value)->toBe('2026-731-C-12345')
-        ->and($entry->duiReferences())->toBe(['2026-731-C-12345'])
+        ->and($entry->duiNumber()?->value)->toBe(IMPORTS_DOMAIN_DUI_CANONICAL)
+        ->and($entry->duiReferences())->toBe([IMPORTS_DOMAIN_DUI_CANONICAL])
         ->and($entry->releaseEvents()[0])->toBeInstanceOf(ImportDeclarationPresented::class);
 
     $entry->markAssessed();

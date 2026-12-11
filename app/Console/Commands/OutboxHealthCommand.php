@@ -14,7 +14,7 @@ use stdClass;
  * de salida distinto de cero ante señales de alarma. Pensado para el scheduler/monitoreo (un fallo de
  * salida dispara la alerta) y para la inspección manual en incidentes.
  *
- * El outbox es el corazón del sistema (todo I/O externo pasa por él) y ya se congeló una vez cuando un
+ * El outbox es el corazón del sistema (cada I/O externo pasa por él) y ya se congeló una vez cuando un
  * mutex del scheduler saltó el pump. Este comando da visibilidad directa sobre ese modo de fallo: el
  * "lag del más antiguo vencido" crece cuando el relay deja de drenar.
  *
@@ -117,7 +117,7 @@ final class OutboxHealthCommand extends Command
     }
 
     /**
-     * Lista de alarmas disparadas (texto legible) según los umbrales; vacío = todo sano.
+     * Lista de alarmas disparadas (texto legible) según los umbrales; vacío = sano por completo.
      *
      * @return list<string>
      */

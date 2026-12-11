@@ -82,7 +82,7 @@ final readonly class VehicleClassCatalog
     }
 
     /**
-     * Forma primitiva de todo el catálogo (para el read model / la vista).
+     * Forma primitiva del catálogo completo (para el read model / la vista).
      *
      * @return list<array{key: string, label: string, length_cm: float, width_cm: float, height_cm: float, payload_kg: float, volume_m3: float}>
      */
