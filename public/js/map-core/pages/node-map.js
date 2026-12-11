@@ -168,7 +168,7 @@ function initNodeMapLeaflet(container, nodes, data, live) {
         try { map.fitBounds(group.getBounds().pad(0.2)); } catch (error) { /* noop */ }
     }
 
-    if (window.DismacMaps && window.DismacMaps.keepSized) {
+    if (window.DismacMaps?.keepSized) {
         window.DismacMaps.keepSized(map);
     }
 }

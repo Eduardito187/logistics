@@ -287,7 +287,7 @@ export function createViewer(canvasOrContainer, opts) {
     let canvas;
     let container;
     let ownCanvas = false;
-    if (canvasOrContainer && canvasOrContainer.tagName === 'CANVAS') {
+    if (canvasOrContainer?.tagName === 'CANVAS') {
         canvas = canvasOrContainer;
         container = canvas.parentElement || canvas;
     } else {
@@ -354,7 +354,7 @@ export function createViewer(canvasOrContainer, opts) {
     controls.screenSpacePanning = false;
 
     // ── Picking (E3D-005): registro de objetos + render target + materiales de id ─────────────────────────
-    const isWebGL2 = !!(renderer.capabilities && renderer.capabilities.isWebGL2);
+    const isWebGL2 = !!(renderer.capabilities?.isWebGL2);
     const pickTarget = new THREE.WebGLRenderTarget(1, 1, {
         minFilter: THREE.NearestFilter,
         magFilter: THREE.NearestFilter,
@@ -380,7 +380,7 @@ export function createViewer(canvasOrContainer, opts) {
 
     function addPickable(obj3d, cfg) {
         cfg = cfg || {};
-        const instanced = !!(obj3d && obj3d.isInstancedMesh);
+        const instanced = !!(obj3d?.isInstancedMesh);
         const count = instanced ? Math.max(1, (cfg.count | 0) || obj3d.count || 1) : 1;
         const base = pickCursor;
         pickCursor += count;
@@ -394,7 +394,7 @@ export function createViewer(canvasOrContainer, opts) {
     }
 
     function removePickable(objOrHandle) {
-        const entry = objOrHandle && objOrHandle.entry ? objOrHandle.entry : objOrHandle;
+        const entry = objOrHandle?.entry ? objOrHandle.entry : objOrHandle;
         pickables = pickables.filter(function (e) { return e !== entry && e.object !== entry; });
     }
 
@@ -424,8 +424,7 @@ export function createViewer(canvasOrContainer, opts) {
             }
         });
         const swapped = [];
-        for (let i = 0; i < pickables.length; i++) {
-            const e = pickables[i];
+        for (const e of pickables) {
             if (!e.object || e.object.visible === false) { continue; }
             if (e.instanced && !isWebGL2) { continue; } // gl_InstanceID necesita WebGL2.
             swapped.push({ object: e.object, material: e.object.material });
@@ -455,17 +454,16 @@ export function createViewer(canvasOrContainer, opts) {
         scene.background = prevBackground;
 
         // Restaurar materiales, onBeforeRender y visibilidad.
-        for (let s = 0; s < swapped.length; s++) {
-            swapped[s].object.material = swapped[s].material;
-            swapped[s].object.onBeforeRender = function () {};
+        for (const sw of swapped) {
+            sw.object.material = sw.material;
+            sw.object.onBeforeRender = function () {};
         }
-        for (let h = 0; h < hidden.length; h++) { hidden[h].visible = true; }
+        for (const o of hidden) { o.visible = true; }
 
         const id = (pickBuffer[0] << 16) | (pickBuffer[1] << 8) | pickBuffer[2];
         if (id === 0) { return null; }
         // Buscar el rango que contiene el id → objectId (base) + instanceId (offset dentro del rango).
-        for (let i = 0; i < pickables.length; i++) {
-            const e = pickables[i];
+        for (const e of pickables) {
             if (id >= e.base && id < e.base + e.count) {
                 return { objectId: e.base, instanceId: e.instanced ? (id - e.base) : null };
             }
@@ -483,7 +481,7 @@ export function createViewer(canvasOrContainer, opts) {
         if (level === 'auto') {
             // Heurística inicial: pantalla chica o puntero grueso (táctil) → arrancar en 'low'.
             const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 700;
-            const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+            const coarse = window.matchMedia?.('(pointer: coarse)').matches;
             applyQuality((smallScreen || coarse) ? 'low' : 'high');
             autoQuality = true;
             fpsSamples = 0;
@@ -560,7 +558,7 @@ export function createViewer(canvasOrContainer, opts) {
         dir.position.set(center.x + radius * 0.6, center.y + radius * 1.6, center.z + radius * 0.4);
         dir.target.position.copy(center);
         dir.target.updateMatrixWorld();
-        if (dir.shadow && dir.shadow.camera) {
+        if (dir.shadow?.camera) {
             const s = radius * 1.3;
             const sc = dir.shadow.camera;
             sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s;
@@ -604,7 +602,7 @@ export function createViewer(canvasOrContainer, opts) {
             // Selección por teclado: pickear el centro del canvas.
             const hit = pickAt((canvas.clientWidth || 2) / 2, (canvas.clientHeight || 2) / 2);
             if (typeof viewer.onPick === 'function') {
-                viewer.onPick(Object.assign({ x: -1, y: -1, event: e }, hit || { objectId: 0, instanceId: null }));
+                viewer.onPick({ x: -1, y: -1, event: e, ...(hit || { objectId: 0, instanceId: null }) });
             }
             handled = true;
         } else { handled = false; }
@@ -624,7 +622,7 @@ export function createViewer(canvasOrContainer, opts) {
         const y = e.clientY - rect.top;
         const hit = pickAt(x, y);
         if (typeof viewer.onPick === 'function') {
-            viewer.onPick(Object.assign({ x: x, y: y, event: e }, hit || { objectId: 0, instanceId: null }));
+            viewer.onPick({ x: x, y: y, event: e, ...(hit || { objectId: 0, instanceId: null }) });
         }
     }
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -696,7 +694,7 @@ export function createViewer(canvasOrContainer, opts) {
                     if (!m) { return; }
                     for (const k in m) {
                         const v = m[k];
-                        if (v && v.isTexture && typeof v.dispose === 'function') { v.dispose(); }
+                        if (v?.isTexture && typeof v.dispose === 'function') { v.dispose(); }
                     }
                     if (typeof m.dispose === 'function') { m.dispose(); }
                 });

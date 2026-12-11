@@ -113,8 +113,8 @@ export async function startVrWalkthrough(opts) {
         let moveZ = 0;
         let turn = 0;
         for (const src of session.inputSources) {
-            const gp = src && src.gamepad;
-            if (!gp || !gp.axes) { continue; }
+            const gp = src?.gamepad;
+            if (!gp?.axes) { continue; }
             // Convención: ejes 2/3 = thumbstick principal (fallback a 0/1).
             const ax = gp.axes.length >= 4 ? gp.axes[2] : gp.axes[0] || 0;
             const ay = gp.axes.length >= 4 ? gp.axes[3] : gp.axes[1] || 0;

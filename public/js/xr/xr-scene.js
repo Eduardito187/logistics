@@ -70,8 +70,7 @@ export function buildWarehouseScene(THREE, core, layout) {
     let w = env && env.width > 0 ? env.width : 0;
     let d = env && env.depth > 0 ? env.depth : 0;
     let h = env && env.height > 0 ? env.height : 0;
-    for (let i = 0; i < placed.length; i++) {
-        const bin = placed[i];
+    for (const bin of placed) {
         w = Math.max(w, bin.pos_x + dimOf(bin, 'dim_w'));
         d = Math.max(d, bin.pos_y + dimOf(bin, 'dim_d'));
         h = Math.max(h, bin.pos_z + dimOf(bin, 'dim_h'));
@@ -135,8 +134,7 @@ export function buildWarehouseScene(THREE, core, layout) {
         size: new THREE.Vector3(w, h, d),
         center: new THREE.Vector3(w / 2, h / 2, d / 2),
         dispose() {
-            for (let i = 0; i < disposables.length; i++) {
-                const o = disposables[i];
+            for (const o of disposables) {
                 if (o && typeof o.dispose === 'function') { o.dispose(); }
             }
         },

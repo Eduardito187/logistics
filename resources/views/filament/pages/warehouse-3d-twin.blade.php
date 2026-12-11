@@ -1852,6 +1852,9 @@
             try {
                 const core = await import(coreUrl);
                 if (!live.alive) { return; }
+                if (!window.DismacWarehouse3D || typeof window.DismacWarehouse3D.mount !== 'function') {
+                    throw new Error('El visor del almacén (dismac-warehouse3d.js) no se cargó.');
+                }
                 viewer = window.DismacWarehouse3D.mount({
                     core,
                     container,
@@ -1980,8 +1983,13 @@
                     // El XR es opcional: si falla la detección/carga, no afecta al gemelo (se queda en 3D).
                 }
             } catch (e) {
+                // Deja el motivo REAL a la vista (y en consola) en vez de un error opaco: así un fallo de
+                // WebGL, de carga de un módulo o de datos se diagnostica de un vistazo.
+                try { console.error('[dismac][gemelo-3d]', e); } catch (_ignored) {}
+                const detail = (e && e.message) ? e.message : String(e);
                 container.innerHTML = '<div style="color:#f87171;padding:1rem;font-size:0.875rem">'
-                    + esc('3D viewer failed to load.') + '</div>';
+                    + esc('3D viewer failed to load.')
+                    + '<br><span style="color:#94a3b8;font-size:0.75rem">' + esc(detail) + '</span></div>';
             }
         })();
     </script>

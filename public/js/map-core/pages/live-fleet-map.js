@@ -64,8 +64,8 @@ function nearestIndex(coords, point) {
  */
 function renderExceptionsPanel(panel, exceptions, ctx) {
     const labels = ctx.labels;
-    const alerts = (exceptions && exceptions.alerts) || [];
-    const idle = (exceptions && exceptions.idle) || [];
+    const alerts = exceptions?.alerts || [];
+    const idle = exceptions?.idle || [];
     let html = '';
 
     html += '<h3 class="text-sm font-semibold text-gray-700 dark:text-gray-200">' + escapeHtml(labels.exceptions) + '</h3>';
@@ -169,7 +169,7 @@ export function initLiveFleetMap(opts) {
     const live = window.DismacLive
         ? window.DismacLive.session({ el: container, component: opts.component })
         : { alive: true, onDispose: function () {}, timeout: function (ms, fn) { return window.setTimeout(fn, ms); },
-            every: function () {}, call: function (invoke, onResult) { const r = invoke(); if (r && r.then) { r.then(onResult); } return r; } };
+            every: function () {}, call: function (invoke, onResult) { const r = invoke(); if (r?.then) { r.then(onResult); } return r; } };
 
     const ctrl = createMap(container, {
         tileUrl: data.tileUrl,
@@ -288,7 +288,7 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
 
     const setVehicleStyle = function (state, moving, heading, offRoute) {
         const inner = state.el.firstChild;
-        const path = inner && inner.querySelector('path');
+        const path = inner?.querySelector('path');
         if (path) {
             path.setAttribute('fill', offRoute ? '#E2231A' : (moving ? '#16a34a' : '#6b7280'));
         }
@@ -421,7 +421,7 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
             return false;
         }
         // El avance = vértice más cercano a la posición del camión ([lat,lng] → [lng,lat]).
-        const truckLngLat = (truck && truck.length === 2) ? [truck[1], truck[0]] : null;
+        const truckLngLat = (truck?.length === 2) ? [truck[1], truck[0]] : null;
         const k = truckLngLat ? nearestIndex(coords.map(function (c) { return [c[1], c[0]]; }), [truckLngLat[1], truckLngLat[0]]) : coords.length - 1;
         const traveled = coords.slice(0, k + 1);
         const remaining = coords.slice(k);
@@ -477,12 +477,12 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
             .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('match http ' + r.status)); })
             .then(function (res) {
                 if (!live.alive) { return; }
-                if (!res || res.code !== 'Ok' || !Array.isArray(res.matchings) || !res.matchings.length) {
+                if (res?.code !== 'Ok' || !Array.isArray(res.matchings) || !res.matchings.length) {
                     throw new Error('match sin geometría');
                 }
                 let snapped = [];
                 res.matchings.forEach(function (m) {
-                    const line = m && m.geometry && m.geometry.coordinates;
+                    const line = m?.geometry?.coordinates;
                     if (Array.isArray(line)) { snapped = snapped.concat(line); }
                 });
                 if (snapped.length < 2) { throw new Error('match vacío'); }
@@ -570,7 +570,7 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
 
     const openTimeLapse = function () {
         if (!timeLapse) {
-            timeLapse = createTimeLapse(map, maplibregl, live, (labels && labels.timeLapse) || {});
+            timeLapse = createTimeLapse(map, maplibregl, live, labels?.timeLapse || {});
         }
         timeLapse.open();
         timeLapseOpen = true;
@@ -587,7 +587,7 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
     };
 
     // Botón de control (MapLibre IControl, accesible) para abrir/cerrar el time-lapse.
-    const timeLapseLabel = (labels && labels.timeLapse && labels.timeLapse.replayDay) || 'Replay day';
+    const timeLapseLabel = labels?.timeLapse?.replayDay || 'Replay day';
     const timeLapseControl = {
         onAdd: function () {
             const group = document.createElement('div');
@@ -606,7 +606,7 @@ function initMapLibreEngine(ctrl, data, labels, wire, live, osrmHost, plate, get
             return group;
         },
         onRemove: function () {
-            if (this._el && this._el.parentNode) { this._el.parentNode.removeChild(this._el); }
+            if (this._el?.parentNode) { this._el.parentNode.removeChild(this._el); }
         },
     };
     ctrl.ready(function () { map.addControl(timeLapseControl, 'top-left'); });
@@ -685,10 +685,10 @@ function initLeafletEngine(container, data, labels, wire, live, osrmHost, plate,
             .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('match http ' + r.status)); })
             .then(function (res) {
                 if (!live.alive) { return; }
-                if (!res || res.code !== 'Ok' || !Array.isArray(res.matchings) || !res.matchings.length) { throw new Error('match sin geometría'); }
+                if (res?.code !== 'Ok' || !Array.isArray(res.matchings) || !res.matchings.length) { throw new Error('match sin geometría'); }
                 let snapped = [];
                 res.matchings.forEach(function (m) {
-                    const line = m && m.geometry && m.geometry.coordinates;
+                    const line = m?.geometry?.coordinates;
                     if (Array.isArray(line)) { snapped = snapped.concat(line.map(function (c) { return [c[1], c[0]]; })); }
                 });
                 if (snapped.length < 2) { throw new Error('match vacío'); }
@@ -705,7 +705,7 @@ function initLeafletEngine(container, data, labels, wire, live, osrmHost, plate,
             if (latlngs.length === 1) { map.setView(latlngs[0], Math.max(map.getZoom(), 14)); }
             return;
         }
-        const k = (truck && truck.length === 2) ? nearestIdx(latlngs, truck) : latlngs.length - 1;
+        const k = (truck?.length === 2) ? nearestIdx(latlngs, truck) : latlngs.length - 1;
         const traveled = latlngs.slice(0, k + 1);
         const remaining = latlngs.slice(k);
         if (traveled.length >= 2) { L.polyline(traveled, { color: '#111827', weight: 5, opacity: 0.95 }).addTo(trackLayer); }
@@ -786,7 +786,7 @@ function initLeafletEngine(container, data, labels, wire, live, osrmHost, plate,
         }
     };
 
-    if (window.DismacMaps && window.DismacMaps.keepSized) { window.DismacMaps.keepSized(map); }
+    if (window.DismacMaps?.keepSized) { window.DismacMaps.keepSized(map); }
     live.timeout(300, function () { try { map.invalidateSize(); } catch (error) { /* noop */ } });
 
     engine.renderMap = render;

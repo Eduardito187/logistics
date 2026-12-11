@@ -107,7 +107,7 @@ export async function createBestRenderer(canvas, opts) {
     try {
         const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: opts.antialias !== false, alpha: false });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatioCap));
-        const api = renderer.capabilities && renderer.capabilities.isWebGL2 ? 'webgl2' : 'webgl';
+        const api = renderer.capabilities?.isWebGL2 ? 'webgl2' : 'webgl';
         return { renderer: renderer, api: api };
     } catch (e) {
         return { renderer: null, api: 'none' };

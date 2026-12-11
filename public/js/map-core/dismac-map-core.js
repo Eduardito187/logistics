@@ -245,17 +245,16 @@ export function fitToFeatures(map, data, opts) {
  * @returns {object} FeatureCollection
  */
 function pointsToFeatureCollection(points) {
-    if (points && points.type === 'FeatureCollection') {
+    if (points?.type === 'FeatureCollection') {
         return points;
     }
-    if (points && points.type === 'Feature') {
+    if (points?.type === 'Feature') {
         return { type: 'FeatureCollection', features: [points] };
     }
 
     const list = Array.isArray(points) ? points : [];
     const features = [];
-    for (let i = 0; i < list.length; i++) {
-        const p = list[i];
+    for (const p of list) {
         let lng, lat, props;
         if (Array.isArray(p)) {
             lng = Number(p[0]);
@@ -576,7 +575,7 @@ export function createMap(container, opts) {
             // Clic sobre un punto → callback con sus propiedades. El cursor cambia al pasar por encima.
             if (typeof markerOpts.onClick === 'function') {
                 map.on('click', circleId, function (e) {
-                    const feature = e.features && e.features[0];
+                    const feature = e.features?.[0];
                     if (feature) {
                         markerOpts.onClick(feature.properties || {}, e.lngLat);
                     }
@@ -592,7 +591,7 @@ export function createMap(container, opts) {
     };
 
     const fitBounds = function (bounds, boundsOpts) {
-        map.fitBounds(bounds, Object.assign({ padding: 48, duration: 800 }, boundsOpts || {}));
+        map.fitBounds(bounds, { padding: 48, duration: 800, ...(boundsOpts || {}) });
     };
 
     // Cambia el tratamiento claro/oscuro del raster y el fondo sin recrear el mapa.

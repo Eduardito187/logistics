@@ -215,7 +215,7 @@ function handle(el, instanceRef, tableRef, getRo, setRo, cfg) {
         dispose() {
             const ro = getRo();
             if (ro) { ro.disconnect(); setRo(null); }
-            if (tableRef.node && tableRef.node.parentNode) {
+            if (tableRef.node?.parentNode) {
                 tableRef.node.parentNode.removeChild(tableRef.node);
             }
             instanceRef.chart.dispose();
