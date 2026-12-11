@@ -40,7 +40,7 @@ final class CycleCount extends Page
 {
     use WarehouseKeeperOnly;
 
-    /** Tope de resultados por búsqueda de un select server-side (no vuelca todo el maestro en memoria). */
+    /** Tope de resultados por búsqueda de un select server-side (no vuelca el maestro completo en memoria). */
     private const int SEARCH_LIMIT = 25;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-check';

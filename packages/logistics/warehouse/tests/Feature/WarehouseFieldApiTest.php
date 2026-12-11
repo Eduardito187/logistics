@@ -12,6 +12,11 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseLocat
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseLocationRecord;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseProductBarcodeRecord;
 
+// Código de barras de prueba reutilizado en los escenarios de resolución, put-away y picking.
+const WH_FIELD_API_BARCODE = '7501234567890';
+// Ruta de put-away de la API de campo (ejercida por varios escenarios).
+const WH_FIELD_API_PUT_AWAY = '/api/v1/app/warehouse/put-away';
+
 /*
 | API de campo del WMS para la app (Ola 0 P0): put-away, resolución de código de barras, conteo cíclico,
 | picking y layout. Se prueban el camino feliz (200), la validación (422), el actor desde el token (NO del
@@ -43,7 +48,7 @@ function warehouseAppBearer(?string $city = null): array
 
 it('resuelve un código de barras a su producto (SKU + etiqueta)', function (): void {
     [$token] = warehouseAppBearer();
-    WarehouseProductBarcodeRecord::factory()->mapping('7501234567890', 'SKU-ABC')->create();
+    WarehouseProductBarcodeRecord::factory()->mapping(WH_FIELD_API_BARCODE, 'SKU-ABC')->create();
 
     $this->withToken($token)
         ->getJson('/api/v1/app/warehouse/resolve-barcode?code=7501234567890')
@@ -74,11 +79,11 @@ it('exige el código de barras en la resolución (422)', function (): void {
 it('ubica (put-away) stock escaneado y suma la cantidad en la ubicación', function (): void {
     [$token] = warehouseAppBearer();
     $location = WarehouseLocationRecord::factory()->create();
-    WarehouseProductBarcodeRecord::factory()->mapping('7501234567890', 'SKU-ABC')->create();
+    WarehouseProductBarcodeRecord::factory()->mapping(WH_FIELD_API_BARCODE, 'SKU-ABC')->create();
 
     $this->withToken($token)
-        ->postJson('/api/v1/app/warehouse/put-away', [
-            'barcode' => '7501234567890',
+        ->postJson(WH_FIELD_API_PUT_AWAY, [
+            'barcode' => WH_FIELD_API_BARCODE,
             'node_id' => $location->node_id,
             'location_id' => $location->getKey(),
             'quantity' => 7,
@@ -101,8 +106,8 @@ it('rechaza un put-away con cantidad inválida (422)', function (): void {
     $location = WarehouseLocationRecord::factory()->create();
 
     $this->withToken($token)
-        ->postJson('/api/v1/app/warehouse/put-away', [
-            'barcode' => '7501234567890',
+        ->postJson(WH_FIELD_API_PUT_AWAY, [
+            'barcode' => WH_FIELD_API_BARCODE,
             'node_id' => $location->node_id,
             'location_id' => $location->getKey(),
             'quantity' => 0,
@@ -139,11 +144,11 @@ it('toma el actor del conteo cíclico del TOKEN, no del cuerpo', function (): vo
 it('reserva, confirma y libera un pick sobre stock ubicado', function (): void {
     [$token] = warehouseAppBearer();
     $location = WarehouseLocationRecord::factory()->create();
-    WarehouseProductBarcodeRecord::factory()->mapping('7501234567890', 'SKU-ABC')->create();
+    WarehouseProductBarcodeRecord::factory()->mapping(WH_FIELD_API_BARCODE, 'SKU-ABC')->create();
 
     // Primero ubicar 10 unidades para tener saldo disponible.
-    $this->withToken($token)->postJson('/api/v1/app/warehouse/put-away', [
-        'barcode' => '7501234567890',
+    $this->withToken($token)->postJson(WH_FIELD_API_PUT_AWAY, [
+        'barcode' => WH_FIELD_API_BARCODE,
         'node_id' => $location->node_id,
         'location_id' => $location->getKey(),
         'quantity' => 10,
@@ -191,11 +196,11 @@ it('niega la operación en un nodo fuera del alcance del usuario (403)', functio
     [$token] = warehouseAppBearer(Department::LaPaz->value);
     $node = NodeRecord::factory()->inDepartment(Department::SantaCruz)->create();
     $location = WarehouseLocationRecord::factory()->forNode($node->getKey())->create();
-    WarehouseProductBarcodeRecord::factory()->mapping('7501234567890', 'SKU-ABC')->create();
+    WarehouseProductBarcodeRecord::factory()->mapping(WH_FIELD_API_BARCODE, 'SKU-ABC')->create();
 
     $this->withToken($token)
-        ->postJson('/api/v1/app/warehouse/put-away', [
-            'barcode' => '7501234567890',
+        ->postJson(WH_FIELD_API_PUT_AWAY, [
+            'barcode' => WH_FIELD_API_BARCODE,
             'node_id' => $node->getKey(),
             'location_id' => $location->getKey(),
             'quantity' => 3,

@@ -49,7 +49,7 @@ final class WarehouseHealthCommand extends Command
     }
 
     /**
-     * Lista de alarmas disparadas (texto legible) según los umbrales; vacío = todo sano.
+     * Lista de alarmas disparadas (texto legible) según los umbrales; vacío = sano por completo.
      *
      * @param  array<string, float|int> $metrics
      * @return list<string>

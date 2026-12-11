@@ -269,7 +269,7 @@ final class LiveFleetMap extends Page
      * jornada. Se expone como método público para que el navegador la pida bajo demanda (`$wire.replay()`),
      * no en cada polling. Acotada a la flota visible y con muestreo, para no volcar millones de pings.
      *
-     * Todo en primitivos; placas ya resueltas (sin UUID visible). Tolerante: cada sección cae a vacío si su
+     * Cada dato en primitivos; placas ya resueltas (sin UUID visible). Tolerante: cada sección cae a vacío si su
      * tabla no existe. Sin PII más allá de la placa y el nº de pedido que ya se muestran en el mapa.
      *
      * @return array{day: string, from: string, to: string, events: list<array{t: string, type: string, vehicle: string, lat: float, lng: float, label: string}>, tracks: list<array{vehicle: string, points: list<array{t: string, lat: float, lng: float}>}>}

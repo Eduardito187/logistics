@@ -11,7 +11,7 @@ use Logistics\Warehouse\Infrastructure\Snapshot\WarehouseStockSnapshotBuilder;
 /**
  * Construye el SNAPSHOT diario de saldo por `(node_id, location_id, sku)` (W-030). Pensado para el scheduler
  * (una vez al día, de madrugada): materializa el corte del día indicado (por defecto AYER, ya cerrado) para
- * que el time-travel del gemelo 3D reconstruya la ocupación como snapshot + deltas, sin escanear todo el
+ * que el time-travel del gemelo 3D reconstruya la ocupación como snapshot + deltas, sin escanear el
  * ledger.
  *
  * Idempotente: el ledger es append-only, así que el corte de un día pasado no cambia; reconstruir el mismo día

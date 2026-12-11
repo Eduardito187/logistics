@@ -957,9 +957,10 @@
                 const core = await import(coreUrl);
                 if (!live.alive) { return; }
                 if (typeof core.supportsWebGL === 'function' && !core.supportsWebGL()) {
-                    container.innerHTML = '<div style="color:#e5e7eb;padding:1rem;font-size:0.875rem">'
-                        + esc(L.noWebgl) + '</div>';
-                    return;
+                    // El navegador NO expone contexto WebGL (aceleración por hardware off / GPU en blocklist).
+                    // NO bloquear: igual montamos (DismacTruck3D.mount cae al PLANO 2D cenital, compatible con
+                    // todos los navegadores) para que el plan de carga siga siendo visual, no solo texto.
+                    try { console.warn('[dismac][truck-3d] el navegador no expone WebGL; plano 2D.'); } catch (_ignored) {}
                 }
                 if (!window.DismacTruck3D || typeof window.DismacTruck3D.mount !== 'function') {
                     throw new Error('El visor de carga (dismac-truck3d.js) no se cargó.');
@@ -968,10 +969,13 @@
                     core,
                     container,
                     plan: currentPlan,
+                    noWebglText: L.noWebgl,
                     onBoxClick: (box) => showBox(box),
                     onSequence: (s) => onSequence(s),
                 });
                 if (!viewer) {
+                    // Solo ocurre si falta el contenedor. NO bloquear: paneles laterales siguen.
+                    try { console.warn('[dismac][truck-3d] el visor no montó (sin contenedor); se usan los paneles.'); } catch (_ignored) {}
                     container.innerHTML = '<div style="color:#e5e7eb;padding:1rem;font-size:0.875rem">'
                         + esc(L.noWebgl) + '</div>';
                     return;

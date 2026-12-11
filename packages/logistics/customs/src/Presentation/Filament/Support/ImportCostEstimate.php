@@ -11,7 +11,7 @@ namespace Logistics\Customs\Presentation\Filament\Support;
  * una estimación de tablero para priorizar y dar contexto a la decisión.
  *
  * landed cost estimado = FOB (Σ costo_unitario × cantidad de cada línea) + flete + seguro + despacho +
- * almacenaje. Todo en centavos (int), nunca float. Cuando el dominio enriquezca los tributos, este cálculo
+ * almacenaje. Íntegramente en centavos (int), nunca float. Cuando el dominio enriquezca los tributos, este cálculo
  * se reemplaza por el costeo real sin tocar la vista.
  */
 final class ImportCostEstimate

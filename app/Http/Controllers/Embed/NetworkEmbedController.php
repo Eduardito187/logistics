@@ -21,7 +21,7 @@ use Logistics\Tracking\Domain\ValueObject\VisibleStatus;
  * SIN PII por diseño: solo expone TOPOLOGÍA (códigos de nodo legibles, nunca UUID; tipos; corredores) y
  * MÉTRICAS AGREGADAS (volumen, semáforo SLA, conteos por estado). No hay nombres de cliente, direcciones,
  * ni identificadores crudos: no existe dato personal que filtrar. El `ref` de la URL es el TIPO de vista
- * (allowlist), no un secreto; no habilita enumeración porque todo lo servido es público y agregado.
+ * (allowlist), no un secreto; no habilita enumeración porque cada dato servido es público y agregado.
  *
  * Un `ref` fuera de la allowlist responde 404 genérico.
  */
