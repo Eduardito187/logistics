@@ -1,7 +1,7 @@
 /*
  * MÓDULO XR — Detección de soporte (XR-001..003).
  *
- * Helpers de feature-detection por `navigator.xr`. TODO el XR de la plataforma es TOLERANTE: donde el
+ * Helpers de feature-detection por `navigator.xr`. El XR de la plataforma es TOLERANTE por completo: donde el
  * dispositivo no soporta una sesión, el botón NO se muestra y la vista degrada al 3D normal (el gemelo
  * del almacén). No hace I/O ni llama afuera (CERO CDN): solo consulta la API WebXR del navegador.
  *

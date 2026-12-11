@@ -99,9 +99,8 @@ export function addClusterLayer(map, maplibregl, id, featureCollection, opts) {
             return;
         }
         const present = {};
-        for (let i = 0; i < features.length; i++) {
-            const f = features[i];
-            if (!f.properties || f.properties.point_count === undefined) {
+        for (const f of features) {
+            if (f.properties?.point_count === undefined) {
                 continue;
             }
             const cid = f.properties.cluster_id;
@@ -155,7 +154,7 @@ export function addClusterLayer(map, maplibregl, id, featureCollection, opts) {
     // Clic en un cluster: hace zoom para expandirlo (soporta la API de promesa de v5 y la de callback vieja).
     const onClusterClick = function (e) {
         const feats = map.queryRenderedFeatures(e.point, { layers: [clusterCircle] });
-        const f = feats && feats[0];
+        const f = feats?.[0];
         if (!f) {
             return;
         }
@@ -184,7 +183,7 @@ export function addClusterLayer(map, maplibregl, id, featureCollection, opts) {
     let onPointClick = null;
     if (typeof opts.onClick === 'function') {
         onPointClick = function (e) {
-            const f = e.features && e.features[0];
+            const f = e.features?.[0];
             if (f) {
                 opts.onClick(f.properties || {}, e.lngLat);
             }

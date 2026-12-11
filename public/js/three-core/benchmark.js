@@ -156,7 +156,7 @@ export function runBenchmark(viewer, opts) {
             if (done) { return; }
             done = true;
             viewer.onFrame = prevOnFrame;
-            const result = Object.assign({ count: count }, meter.result());
+            const result = { count: count, ...meter.result() };
             // Publicar para lectura headless (CI).
             if (typeof window !== 'undefined') { window[BENCH_RESULT_KEY] = result; }
             // Limpiar lo que montó el benchmark.

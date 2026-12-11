@@ -59,11 +59,10 @@ function ringFromGeo(raw) {
     if (geom.type === 'Polygon') {
         ring = geom.coordinates[0] || [];
     } else if (geom.type === 'MultiPolygon') {
-        ring = (geom.coordinates[0] && geom.coordinates[0][0]) || [];
+        ring = geom.coordinates[0]?.[0] || [];
     }
     const out = [];
-    for (let i = 0; i < ring.length; i++) {
-        const p = ring[i];
+    for (const p of ring) {
         if (Array.isArray(p) && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]))) {
             out.push([Number(p[0]), Number(p[1])]);
         }
@@ -274,8 +273,8 @@ export function initCoverageMap(opts) {
             },
             hasServiceAreas: nodeFeatures.length > 0,
             // Arcos de flujos de envíos (CT-002): solo si deck.gl está disponible y hay flujos.
-            onToggleFlows: function (visible) { if (arcs && arcs.available) { arcs.setVisible(visible); } },
-            hasFlows: !!(arcs && arcs.available) && flows.length > 0,
+            onToggleFlows: function (visible) { if (arcs?.available) { arcs.setVisible(visible); } },
+            hasFlows: !!(arcs?.available) && flows.length > 0,
             onDraw: function () { draw.start(); },
         });
 
@@ -301,7 +300,7 @@ export function initCoverageMap(opts) {
     // ----- Eventos del servidor (Livewire) — mismos nombres que la versión Leaflet.
     if (wire) {
         wire.on('zone-loaded', function (ev) {
-            const raw = Array.isArray(ev) ? (ev[0] && ev[0].geojson) : ev.geojson;
+            const raw = Array.isArray(ev) ? ev[0]?.geojson : ev.geojson;
             const ring = ringFromGeo(raw);
             if (ring.length >= 3) {
                 draw.load(ring);
@@ -310,7 +309,7 @@ export function initCoverageMap(opts) {
         });
 
         wire.on('focus-area', function (ev) {
-            const list = Array.isArray(ev) ? (ev[0] && ev[0].geojsons) : ev.geojsons;
+            const list = Array.isArray(ev) ? ev[0]?.geojsons : ev.geojsons;
             if (!Array.isArray(list) || !list.length) {
                 return;
             }
@@ -336,7 +335,7 @@ export function initCoverageMap(opts) {
         wire.on('zone-reset', function () { draw.clear(); });
 
         wire.on('zones-updated', function (ev) {
-            const list = Array.isArray(ev) ? (ev[0] && ev[0].zones) : ev.zones;
+            const list = Array.isArray(ev) ? ev[0]?.zones : ev.zones;
             if (Array.isArray(list)) {
                 zones = list;
                 renderZones(zones);
@@ -431,7 +430,7 @@ function addLayerControl(map, labels, handlers) {
             return el;
         },
         onRemove: function () {
-            if (this._el && this._el.parentNode) {
+            if (this._el?.parentNode) {
                 this._el.parentNode.removeChild(this._el);
             }
         },
@@ -514,7 +513,7 @@ function createDrawController(map, live, onChange) {
         if (drawing) {
             return;
         }
-        const f = e.features && e.features[0];
+        const f = e.features?.[0];
         if (!f) {
             return;
         }
@@ -616,7 +615,7 @@ function initCoverageMapLeaflet(container, payload, data, labels, wire, live) {
     const map = L.map(container).setView([-16.5, -68.15], 11);
     container._dismacLeaflet = map;
     live.onDispose(function () { try { map.remove(); } catch (error) { /* noop */ } container._dismacLeaflet = null; });
-    if (window.DismacMaps && window.DismacMaps.keepSized) { window.DismacMaps.keepSized(map); }
+    if (window.DismacMaps?.keepSized) { window.DismacMaps.keepSized(map); }
 
     const tiles = window.DismacMaps ? window.DismacMaps.tileLayer(L, {
         url: data.tileUrl || null,
@@ -636,7 +635,7 @@ function initCoverageMapLeaflet(container, payload, data, labels, wire, live) {
     const safeFit = function (layer, fitOpts) {
         try {
             const b = layer.getBounds();
-            if (b && b.isValid()) { map.fitBounds(b.pad(0.2), fitOpts || {}); }
+            if (b?.isValid()) { map.fitBounds(b.pad(0.2), fitOpts || {}); }
         } catch (error) { /* noop */ }
     };
     const nodeColor = function (status) { return isActive(status) ? '#16a34a' : '#9a9a9a'; };
@@ -701,7 +700,7 @@ function initCoverageMapLeaflet(container, payload, data, labels, wire, live) {
 
     if (wire) {
         wire.on('zone-loaded', function (ev) {
-            const raw = Array.isArray(ev) ? (ev[0] && ev[0].geojson) : ev.geojson;
+            const raw = Array.isArray(ev) ? ev[0]?.geojson : ev.geojson;
             const gj = safeGeo(raw);
             if (editLayer) { try { map.removeLayer(editLayer); } catch (error) { /* noop */ } editLayer = null; }
             if (!gj) { return; }
@@ -715,7 +714,7 @@ function initCoverageMapLeaflet(container, payload, data, labels, wire, live) {
         });
 
         wire.on('focus-area', function (ev) {
-            const geojsons = Array.isArray(ev) ? (ev[0] && ev[0].geojsons) : ev.geojsons;
+            const geojsons = Array.isArray(ev) ? ev[0]?.geojsons : ev.geojsons;
             if (!Array.isArray(geojsons) || !geojsons.length) { return; }
             try {
                 const group = L.featureGroup();
@@ -736,7 +735,7 @@ function initCoverageMapLeaflet(container, payload, data, labels, wire, live) {
         });
 
         wire.on('zones-updated', function (ev) {
-            const list = Array.isArray(ev) ? (ev[0] && ev[0].zones) : ev.zones;
+            const list = Array.isArray(ev) ? ev[0]?.zones : ev.zones;
             if (list) { zones = list; renderZones(zones); }
             if (editLayer) { try { map.removeLayer(editLayer); } catch (error) { /* noop */ } editLayer = null; }
         });

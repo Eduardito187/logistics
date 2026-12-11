@@ -27,6 +27,7 @@ use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAt;
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
 use Logistics\Warehouse\Application\ReadModel\WarehouseLayoutView;
+use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
 use Logistics\Warehouse\Presentation\Support\WarehouseBinMetrics;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
@@ -648,7 +649,15 @@ final class Warehouse3DTwin extends Page
                 exitCol: $this->optionalInt($data['exit_col'] ?? null),
                 exitRow: $this->optionalInt($data['exit_row'] ?? null),
             ));
-        } catch (Throwable) {
+        } catch (WarehouseException $e) {
+            // Las validaciones de dominio (celda fuera del plano, tamaño de celda/altura inválidos, plano
+            // vacío, etc.) ya traen un motivo claro para el operario: se muestra tal cual en vez del mensaje
+            // genérico, así sabe EXACTAMENTE qué corregir.
+            return $this->failed($nodeId, $e->getMessage());
+        } catch (Throwable $e) {
+            // Error inesperado (BD, etc.): se registra para diagnóstico y se avisa con el mensaje genérico.
+            report($e);
+
             return $this->failed($nodeId, __('Could not build the warehouse. Check the grid size and cells.'));
         }
 

@@ -75,7 +75,7 @@ export function createSmallMultiples(el, opts) {
             // Mini-chart: sin título ni leyenda propios (el label de la celda hace de título).
             chart = createChart(cell.canvas, miniSpec(panel.spec, o.theme));
         } catch (e) {
-            if (window.console && window.console.debug) {
+            if (window.console?.debug) {
                 window.console.debug('small-multiples: panel "' + panel.key + '" failed', e);
             }
             return;
@@ -95,7 +95,7 @@ export function createSmallMultiples(el, opts) {
         panels() { return handles; },
         /** Recalcula y aplica la escala compartida (tras un update de datos en caliente). */
         rescale() { if (sharedScale) { applySharedScale(handles, order, panels); } },
-        resize() { order.forEach((k) => handles[k] && handles[k].resize()); },
+        resize() { order.forEach((k) => handles[k]?.resize()); },
         dispose() {
             order.forEach((k) => { if (handles[k]) { handles[k].dispose(); } });
         },

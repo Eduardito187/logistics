@@ -69,7 +69,7 @@ export function createShipmentArcs(map, live, opts) {
     var maxCount = 1;
     // Respeta prefers-reduced-motion: sin pulso si el sistema pide menos animación.
     var reduceMotion = opts.reducedMotion === true
-        || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     var t = 0;          // fase del pulso 0..1
     var rafId = null;
 

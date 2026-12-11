@@ -57,7 +57,7 @@ import { runBenchmark, BENCH_RESULT_KEY } from './benchmark.js';
     async function run() {
         if (running) { return; }
         running = true;
-        const count = Math.max(1, parseInt(countInput && countInput.value, 10) || 50000);
+        const count = Math.max(1, parseInt(countInput?.value, 10) || 50000);
         setText(out, 'Running benchmark with ' + count + ' boxes…');
         if (runBtn) { runBtn.disabled = true; }
         try {
@@ -70,7 +70,7 @@ import { runBenchmark, BENCH_RESULT_KEY } from './benchmark.js';
                 + result.minFps + ' fps min · ' + result.frames + ' frames · ' + result.count + ' boxes'
                 + ' (window.' + BENCH_RESULT_KEY + ')');
         } catch (error) {
-            setText(out, 'Benchmark failed: ' + (error && error.message ? error.message : error));
+            setText(out, 'Benchmark failed: ' + (error?.message ? error.message : error));
         } finally {
             if (runBtn) { runBtn.disabled = false; }
             running = false;

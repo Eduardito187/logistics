@@ -31,7 +31,7 @@ export function initNetworkGraph(opts) {
         ? window.DismacLive.session({ el: graphEl || flowEl, component: opts.component })
         : { onDispose: function () {}, timeout: function (ms, fn) { return window.setTimeout(fn, ms); } };
 
-    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const theme = data.theme || {};
     const incoming = viewstate.parse();
 
@@ -83,19 +83,19 @@ export function initNetworkGraph(opts) {
 
     // ─── Export a PNG (EX-001) ───────────────────────────────────────────────────────────────────────
     const onExportClick = function (ev) {
-        const target = ev.target && ev.target.closest ? ev.target.closest('[data-dismac-export]') : null;
+        const target = ev.target?.closest ? ev.target.closest('[data-dismac-export]') : null;
         if (!target) { return; }
         ev.preventDefault();
         const what = target.getAttribute('data-dismac-export');
-        if (what === 'graph' && graph && graph.canvas) { void exporter.exportCanvas(graph.canvas, 'dismac-network'); }
-        if (what === 'states' && flow && flow.canvas) { void exporter.exportCanvas(flow.canvas, 'dismac-state-flow'); }
+        if (what === 'graph' && graph?.canvas) { void exporter.exportCanvas(graph.canvas, 'dismac-network'); }
+        if (what === 'states' && flow?.canvas) { void exporter.exportCanvas(flow.canvas, 'dismac-state-flow'); }
     };
     document.addEventListener('click', onExportClick);
     live.onDispose(function () { document.removeEventListener('click', onExportClick); });
 
     // Botón "copiar deep-link" (EX-004).
     const onCopyClick = function (ev) {
-        const target = ev.target && ev.target.closest ? ev.target.closest('[data-dismac-deeplink]') : null;
+        const target = ev.target?.closest ? ev.target.closest('[data-dismac-deeplink]') : null;
         if (!target) { return; }
         ev.preventDefault();
         const url = viewstate.toUrl(currentState());
@@ -155,7 +155,7 @@ function copyText(text, button, labels) {
         button.textContent = labels.copied || 'Copied!';
         window.setTimeout(function () { button.textContent = prev; }, 1500);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(text).then(done).catch(function () { legacyCopy(text, done); });
     } else {
         legacyCopy(text, done);

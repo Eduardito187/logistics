@@ -34,7 +34,7 @@ export function disposeMaterialTextures(material) {
     let freed = 0;
     for (const key in material) {
         const value = material[key];
-        if (value && value.isTexture && typeof value.dispose === 'function') {
+        if (value?.isTexture && typeof value.dispose === 'function') {
             value.dispose();
             freed++;
         }
@@ -72,8 +72,7 @@ export function disposeObject3D(root) {
         }
         if (object.material) {
             const materials = Array.isArray(object.material) ? object.material : [object.material];
-            for (let i = 0; i < materials.length; i++) {
-                const material = materials[i];
+            for (const material of materials) {
                 if (!material) { continue; }
                 freed.textures += disposeMaterialTextures(material);
                 if (typeof material.dispose === 'function') { material.dispose(); }
@@ -98,8 +97,7 @@ export function clearGroup(group) {
     if (!group || !Array.isArray(group.children)) { return freed; }
     // Copiar porque `remove` muta `children` mientras iteramos.
     const children = group.children.slice();
-    for (let i = 0; i < children.length; i++) {
-        const child = children[i];
+    for (const child of children) {
         const sub = disposeObject3D(child);
         freed.geometries += sub.geometries;
         freed.materials += sub.materials;
@@ -202,8 +200,8 @@ export class MemoryBudget {
      * @returns {{geometries: number, textures: number, programs: number}}
      */
     usage() {
-        const info = this.renderer && this.renderer.info ? this.renderer.info : null;
-        const memory = info && info.memory ? info.memory : { geometries: 0, textures: 0 };
+        const info = this.renderer?.info ? this.renderer.info : null;
+        const memory = info?.memory ? info.memory : { geometries: 0, textures: 0 };
         const programs = info && Array.isArray(info.programs) ? info.programs.length : 0;
         return { geometries: memory.geometries || 0, textures: memory.textures || 0, programs: programs };
     }
@@ -239,7 +237,7 @@ export class MemoryBudget {
  * @returns {Object}       el mismo visor, extendido
  */
 export function installMemoryBudget(viewer, opts) {
-    if (!viewer || !viewer.supported) { return viewer; }
+    if (!viewer?.supported) { return viewer; }
     const tracker = new ResourceTracker();
     const budget = new MemoryBudget(viewer.renderer, opts);
 

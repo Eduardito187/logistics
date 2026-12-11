@@ -48,7 +48,7 @@ export function createStateFlow(canvasOrContainer, opts) {
     }
 
     const ctx = canvas.getContext('2d');
-    const theme = Object.assign({}, DEFAULT_THEME, opts.theme || {});
+    const theme = { ...DEFAULT_THEME, ...(opts.theme || {}) };
     const labels = opts.labels || {};
     const labelFor = typeof opts.labelFor === 'function' ? opts.labelFor : function (code) { return code; };
 
@@ -82,7 +82,10 @@ export function createStateFlow(canvasOrContainer, opts) {
 
     // Agrupar por capa y asignar fila dentro de cada capa.
     const columns = {};
-    states.forEach(function (s) { (columns[s.layer] = columns[s.layer] || []).push(s); });
+    states.forEach(function (s) {
+        columns[s.layer] = columns[s.layer] || [];
+        columns[s.layer].push(s);
+    });
 
     // ─── Dimensiones / DPR ───────────────────────────────────────────────────────────────────────────
     const NODE_W = 150, NODE_H = 54, GAP_X = 70, GAP_Y = 22, PAD = 24;
@@ -233,8 +236,7 @@ export function createStateFlow(canvasOrContainer, opts) {
     function stateAt(sx, sy) {
         const t = lastTransform;
         const wx = (sx - t.offX) / t.scale, wy = (sy - t.offY) / t.scale;
-        for (let i = 0; i < states.length; i++) {
-            const s = states[i];
+        for (const s of states) {
             if (wx >= s.x && wx <= s.x + NODE_W && wy >= s.y && wy <= s.y + NODE_H) { return s; }
         }
         return null;
@@ -288,7 +290,7 @@ export function createStateFlow(canvasOrContainer, opts) {
 function resolveCanvas(target) {
     let el = typeof target === 'string' ? document.getElementById(target) : target;
     if (!el) { return null; }
-    if (el.tagName && el.tagName.toLowerCase() === 'canvas') { return el; }
+    if (el.tagName?.toLowerCase() === 'canvas') { return el; }
     let canvas = el.querySelector('canvas[data-dismac-stateflow]');
     if (!canvas) {
         canvas = document.createElement('canvas');

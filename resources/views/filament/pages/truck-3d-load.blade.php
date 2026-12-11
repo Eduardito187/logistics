@@ -961,6 +961,9 @@
                         + esc(L.noWebgl) + '</div>';
                     return;
                 }
+                if (!window.DismacTruck3D || typeof window.DismacTruck3D.mount !== 'function') {
+                    throw new Error('El visor de carga (dismac-truck3d.js) no se cargó.');
+                }
                 viewer = window.DismacTruck3D.mount({
                     core,
                     container,
@@ -978,8 +981,12 @@
                 if (stopColorsChk && stopColorsChk.checked) { viewer.setStopColors(true); }
                 applyPlan(currentPlan);
             } catch (e) {
+                // Expone el motivo REAL (y en consola) para diagnosticar WebGL / carga de módulo / datos.
+                try { console.error('[dismac][truck-3d]', e); } catch (_ignored) {}
+                const detail = (e && e.message) ? e.message : String(e);
                 container.innerHTML = '<div style="color:#f87171;padding:1rem;font-size:0.875rem">'
-                    + esc('3D viewer failed to load.') + '</div>';
+                    + esc('3D viewer failed to load.')
+                    + '<br><span style="color:#94a3b8;font-size:0.75rem">' + esc(detail) + '</span></div>';
             }
         })();
     </script>

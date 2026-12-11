@@ -245,7 +245,7 @@ function buildSurfaceMesh(THREE, viewer, grid, cols, rows) {
 
     for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
-            const v = Number(grid[y] && grid[y][x]) || 0;
+            const v = Number(grid[y]?.[x]) || 0;
             const h = vMax > vMin ? (v - vMin) / (vMax - vMin) : 0;
             positions.push(x * dx, h * SPAN, y * dz);
             col.set(rampColor(h));
@@ -393,7 +393,7 @@ function buildSurfaceTable(spec, grid) {
         tr.appendChild(th);
         xs.forEach((_, x) => {
             const td = document.createElement('td');
-            const v = grid[y] && grid[y][x];
+            const v = grid[y]?.[x];
             td.textContent = v != null ? String(v) : '';
             tr.appendChild(td);
         });
@@ -422,7 +422,7 @@ function safeViewer(container, mode) {
 /* Handle de respaldo cuando no hay 3D: solo la tabla visible + dispose idempotente. */
 function fallbackHandle(container, table, viewer) {
     // La tabla, que normalmente está clip-oculta, se muestra como vista alternativa real.
-    if (table && table.firstChild) {
+    if (table?.firstChild) {
         table.style.cssText = 'display:block;overflow:auto;max-height:100%;';
         table.classList.add('dismac-chart-fallback');
     }
@@ -571,7 +571,7 @@ function tryRun(fn) {
 }
 
 function debug(msg, e) {
-    if (window.console && window.console.debug) {
+    if (window.console?.debug) {
         window.console.debug(msg, e);
     }
 }
