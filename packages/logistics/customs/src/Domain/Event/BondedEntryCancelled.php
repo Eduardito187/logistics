@@ -15,6 +15,8 @@ final readonly class BondedEntryCancelled extends BaseDomainEvent
         string $aggregateId,
         public string $reference,
         public string $reason,
+        public ?string $actorUserId = null,
+        public ?string $actorDeviceId = null,
     ) {
         parent::__construct($aggregateId);
     }
@@ -29,6 +31,8 @@ final readonly class BondedEntryCancelled extends BaseDomainEvent
         return [
             'reference' => $this->reference,
             'reason' => $this->reason,
+            'actor_user_id' => $this->actorUserId,
+            'actor_device_id' => $this->actorDeviceId,
         ];
     }
 }

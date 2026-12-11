@@ -5,39 +5,55 @@ declare(strict_types=1);
 namespace Logistics\Warehouse\Presentation\Filament\Resources;
 
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
+use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcode;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehouseProductBarcodeRecord;
+use Logistics\Warehouse\Presentation\Filament\Concerns\WarehouseKeeperOnly;
 use Logistics\Warehouse\Presentation\Filament\Resources\ProductBarcodeResource\Pages\CreateProductBarcode;
 use Logistics\Warehouse\Presentation\Filament\Resources\ProductBarcodeResource\Pages\ListProductBarcodes;
 use Logistics\Warehouse\Presentation\Filament\Resources\ProductBarcodeResource\Pages\ViewProductBarcode;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
+use Logistics\Warehouse\Presentation\Filament\Support\WarehouseProductNames;
+use Throwable;
 
 /**
  * Mapeo de código de barras de producto (GTIN/EAN/SKU) → SKU del catálogo (OLA 3.3).
  *
- * El alta NO escribe el record directo: despacha RegisterProductBarcode al CommandBus CQRS (upsert por el
- * código, respeta el outbox). Grupo de navegación Network (regla de los 5 grupos fijos).
+ * El alta y la REASIGNACIÓN de SKU (W-050) NO escriben el record directo: despachan RegisterProductBarcode
+ * al CommandBus CQRS (upsert por el código; con el código existente reapunta su SKU vía ProductBarcode::
+ * reassignTo), respetando el outbox. Grupo de navegación **Move goods** (uno de los 5 grupos vigentes del
+ * panel: Move goods, Orders & customers, Fleet & people, Numbers, Settings).
  *
- * Texto visible en inglés (regla 5); comentarios en español (regla 6). Sin UUID visible: el nodo se muestra
- * y se elige por su nombre (Select buscable con datos reales); opcional (mapeo global).
+ * Alcance: {@see WarehouseKeeperOnly} (W-053). La sección la ven oficina + almacenero; reasignar un código
+ * (cambia a qué producto resuelve el escaneo) lo hace solo quien puede ajustar inventario.
+ *
+ * Texto visible en inglés (regla 5); comentarios en español (regla 6). Sin UUID visible: el nodo y el SKU se
+ * muestran y eligen por su nombre (Select buscable con datos reales); el nodo es opcional (mapeo global).
  *
  * @extends resource<WarehouseProductBarcodeRecord>
  */
 final class ProductBarcodeResource extends Resource
 {
-    use OfficeOnly;
     use PlainNavigationLabel;
+    use WarehouseKeeperOnly;
+
+    /** Tope de resultados por búsqueda de un select server-side (no vuelca el catálogo en memoria). */
+    private const int SEARCH_LIMIT = 25;
 
     protected static ?string $model = WarehouseProductBarcodeRecord::class;
 
@@ -47,7 +63,7 @@ final class ProductBarcodeResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -131,7 +147,105 @@ final class ProductBarcodeResource extends Resource
             ->paginationPageOptions([25, 50, 100])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+                // Reasignar el SKU del código (W-050): despacha RegisterProductBarcode con el MISMO código y
+                // el SKU nuevo; el handler reapunta el mapeo (ProductBarcode::reassignTo) por el bus CQRS.
+                // Solo para quien puede ajustar inventario.
+                Action::make('reassign')
+                    ->label(__('Reassign SKU'))
+                    ->icon('heroicon-o-arrows-right-left')
+                    ->visible(static fn (): bool => self::canAdjustInventory())
+                    ->modalHeading(__('Reassign barcode to another product'))
+                    ->modalSubmitActionLabel(__('Reassign'))
+                    ->fillForm(static fn (WarehouseProductBarcodeRecord $record): array => ['new_sku' => $record->sku])
+                    ->schema([
+                        Select::make('new_sku')
+                            ->label(__('New product'))
+                            ->helperText(__('The scanned barcode will resolve to this product from now on.'))
+                            ->getSearchResultsUsing(static fn (string $search): array => self::skuSearch($search))
+                            ->getOptionLabelUsing(static fn (?string $value): ?string => $value !== null ? WarehouseProductNames::label($value) : null)
+                            ->searchable()
+                            ->required()
+                            ->native(false),
+                    ])
+                    ->action(static function (WarehouseProductBarcodeRecord $record, array $data): void {
+                        if (!self::canAdjustInventory()) {
+                            Notification::make()->title(__('You are not allowed to adjust inventory.'))->danger()->send();
+
+                            return;
+                        }
+
+                        $newSku = trim(is_string($data['new_sku'] ?? null) ? $data['new_sku'] : '');
+                        if ($newSku === '' || $newSku === $record->sku) {
+                            Notification::make()->title(__('No change'))->body(__('Pick a different product to reassign.'))->warning()->send();
+
+                            return;
+                        }
+
+                        app(CommandBus::class)->dispatch(new RegisterProductBarcode(
+                            barcode: (string) $record->barcode,
+                            sku: $newSku,
+                            nodeId: $record->node_id,
+                        ));
+
+                        Notification::make()
+                            ->title(__('Barcode reassigned'))
+                            ->body(__('Now resolves to :product', ['product' => WarehouseProductNames::label($newSku)]))
+                            ->success()
+                            ->send();
+                    }),
+            ])
+            ->emptyStateHeading(__('No barcodes yet'))
+            ->emptyStateDescription(__('Barcodes link a scannable code to a product by SKU. Add them so staff can scan products in the warehouse.'))
+            ->emptyStateIcon('heroicon-o-qr-code');
+    }
+
+    /**
+     * Resultados de búsqueda de SKUs del catálogo por SKU o nombre (server-side, tolerante), etiquetados
+     * «Nombre (SKU)». Lee commerce_products (cruce de solo lectura, sin acoplar el package catálogo); si no
+     * está disponible cae a los SKUs con stock del WMS. Nunca vuelca el catálogo entero en memoria.
+     *
+     * @return array<string, string>
+     */
+    private static function skuSearch(string $search): array
+    {
+        $search = trim($search);
+        $options = [];
+
+        try {
+            $query = DB::table('commerce_products');
+            if ($search !== '') {
+                $query->where(static function (Builder $w) use ($search): void {
+                    $w->where('canonical_sku', 'ilike', '%'.$search.'%')
+                        ->orWhere('name', 'ilike', '%'.$search.'%');
+                });
+            }
+            foreach ($query->orderBy('name')->limit(self::SEARCH_LIMIT)->get(['canonical_sku', 'name']) as $row) {
+                $sku = (string) $row->canonical_sku;
+                $name = is_string($row->name) ? trim($row->name) : '';
+                $options[$sku] = $name !== '' ? "{$name} ({$sku})" : $sku;
+            }
+        } catch (Throwable) {
+            $options = [];
+        }
+
+        if ($options !== []) {
+            return $options;
+        }
+
+        // Respaldo: SKUs con stock vigente en el WMS, etiquetados por el resolvedor de nombres.
+        try {
+            $fallback = DB::table('warehouse_location_inventory')->where('quantity', '>', 0);
+            if ($search !== '') {
+                $fallback->where('sku', 'ilike', '%'.$search.'%');
+            }
+            foreach ($fallback->orderBy('sku')->distinct()->limit(self::SEARCH_LIMIT)->pluck('sku') as $sku) {
+                $options[(string) $sku] = WarehouseProductNames::label((string) $sku);
+            }
+        } catch (Throwable) {
+            return [];
+        }
+
+        return $options;
     }
 
     /**

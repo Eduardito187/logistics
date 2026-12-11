@@ -19,11 +19,14 @@ use Logistics\Network\Application\Command\RemoveLeg\RemoveLegHandler;
 use Logistics\Network\Application\Contract\CarrierHandoffHubReader;
 use Logistics\Network\Application\Contract\CityCatalogReader;
 use Logistics\Network\Application\Contract\ItineraryPlanner;
+use Logistics\Network\Application\Contract\NetworkGraphReader;
 use Logistics\Network\Application\Contract\NetworkNodeDirectory;
 use Logistics\Network\Application\Query\FindLeg\FindLegHandler;
 use Logistics\Network\Application\Query\FindLeg\FindLegQuery;
 use Logistics\Network\Application\Query\FindNode\FindNodeHandler;
 use Logistics\Network\Application\Query\FindNode\FindNodeQuery;
+use Logistics\Network\Application\Query\GetNetworkGraph\GetNetworkGraph;
+use Logistics\Network\Application\Query\GetNetworkGraph\GetNetworkGraphHandler;
 use Logistics\Network\Application\Query\ListCarrierHandoffHubs\ListCarrierHandoffHubs;
 use Logistics\Network\Application\Query\ListCarrierHandoffHubs\ListCarrierHandoffHubsHandler;
 use Logistics\Network\Application\Query\ListCities\ListCitiesHandler;
@@ -47,6 +50,7 @@ use Logistics\Network\Infrastructure\Persistence\Eloquent\EloquentNodeRepository
 use Logistics\Network\Infrastructure\Persistence\Eloquent\EloquentReceivingDockRepository;
 use Logistics\Network\Infrastructure\ReadModel\DbCarrierHandoffHubReader;
 use Logistics\Network\Infrastructure\ReadModel\DbCityCatalogReader;
+use Logistics\Network\Infrastructure\ReadModel\DbNetworkGraphReader;
 use Logistics\Network\Infrastructure\ReadModel\DbNetworkNodeDirectory;
 use Logistics\Shared\Application\HandlerRegistry;
 
@@ -88,6 +92,10 @@ final class NetworkServiceProvider extends ServiceProvider
         // que aplica el modelo Dismac (propia/interdepartamental/tercerizado).
         $this->app->bind(NetworkNodeDirectory::class, DbNetworkNodeDirectory::class);
         $this->app->bind(ItineraryPlanner::class, RoutedItineraryPlanner::class);
+
+        // Grafo de la red (NET-001): lectura directa por query builder (nodos + tramos + volumen/SLA de los
+        // tramos de envío) para el visor force-directed del admin y el embed público.
+        $this->app->bind(NetworkGraphReader::class, DbNetworkGraphReader::class);
     }
 
     public function boot(): void
@@ -101,6 +109,9 @@ final class NetworkServiceProvider extends ServiceProvider
         $registry->register(DeactivateNodeCommand::class, DeactivateNodeHandler::class);
         $registry->register(ListNodesQuery::class, ListNodesHandler::class);
         $registry->register(FindNodeQuery::class, FindNodeHandler::class);
+
+        // Grafo de la red completo (nodos + aristas con volumen y SLA).
+        $registry->register(GetNetworkGraph::class, GetNetworkGraphHandler::class);
 
         // Tramos/corredores entre nodos.
         $registry->register(DefineLegCommand::class, DefineLegHandler::class);

@@ -27,6 +27,8 @@ final readonly class BondedEntryRegistered extends BaseDomainEvent
         public ?string $purchaseOrderNumber,
         public ?string $incoterm,
         public array $documents,
+        public ?string $regime = null,
+        public ?string $duiNumber = null,
     ) {
         parent::__construct($aggregateId);
     }
@@ -47,6 +49,8 @@ final readonly class BondedEntryRegistered extends BaseDomainEvent
             'supplier_id' => $this->supplierId,
             'purchase_order_number' => $this->purchaseOrderNumber,
             'incoterm' => $this->incoterm,
+            'regime' => $this->regime,
+            'dui_number' => $this->duiNumber,
             'lines' => $this->lines,
             'documents' => $this->documents,
         ];

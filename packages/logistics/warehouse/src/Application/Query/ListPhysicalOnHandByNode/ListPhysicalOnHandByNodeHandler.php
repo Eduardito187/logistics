@@ -27,7 +27,7 @@ final readonly class ListPhysicalOnHandByNodeHandler implements QueryHandler
     {
         assert($query instanceof ListPhysicalOnHandByNode);
 
-        $rows = $this->store->physicalOnHandByNode($query->nodeId, $query->limit);
+        $rows = $this->store->physicalOnHandByNode($query->nodeId, $query->limit, $query->afterSku);
 
         return array_map(static fn (array $row): PhysicalOnHandView => PhysicalOnHandView::fromRow($row), $rows);
     }

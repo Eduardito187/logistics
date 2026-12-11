@@ -29,7 +29,7 @@ function rcUser(Role $role, array $attributes = []): User
     return $user;
 }
 
-it('el chofer devuelve exactamente el set reducido (sin la firma, apagada por defecto)', function (): void {
+it('el chofer devuelve su set base (entrega en curso + Ayuda, sin la firma apagada por defecto)', function (): void {
     Sanctum::actingAs(rcUser(Role::Chofer));
 
     $response = $this->getJson('/api/v1/app/auth/me')->assertOk();
@@ -40,6 +40,9 @@ it('el chofer devuelve exactamente el set reducido (sin la firma, apagada por de
         RoleCapabilities::DELIVERY_HANDOFF,
         RoleCapabilities::DELIVERY_FAIL,
         RoleCapabilities::ODOMETER_RECORD,
+        RoleCapabilities::DELIVERY_SKIP,
+        RoleCapabilities::ISSUE_REPORT,
+        RoleCapabilities::VEHICLE_INCIDENT,
     ]);
 });
 
@@ -55,6 +58,9 @@ it('una feature flag enciende una capacidad opcional del chofer (firma en el POD
             RoleCapabilities::DELIVERY_HANDOFF,
             RoleCapabilities::DELIVERY_FAIL,
             RoleCapabilities::ODOMETER_RECORD,
+            RoleCapabilities::DELIVERY_SKIP,
+            RoleCapabilities::ISSUE_REPORT,
+            RoleCapabilities::VEHICLE_INCIDENT,
             RoleCapabilities::DELIVERY_SIGNATURE,
         ]);
 });
@@ -133,6 +139,9 @@ it('un usuario con varios roles recibe la unión de sus capacidades sin duplicad
         RoleCapabilities::DELIVERY_HANDOFF,
         RoleCapabilities::DELIVERY_FAIL,
         RoleCapabilities::ODOMETER_RECORD,
+        RoleCapabilities::DELIVERY_SKIP,
+        RoleCapabilities::ISSUE_REPORT,
+        RoleCapabilities::VEHICLE_INCIDENT,
         RoleCapabilities::CREW_VIEW,
         RoleCapabilities::VEHICLE_VIEW,
     ])
@@ -154,6 +163,9 @@ it('las capacidades salen del rol del token y NO de lo que mande el cliente', fu
         RoleCapabilities::DELIVERY_HANDOFF,
         RoleCapabilities::DELIVERY_FAIL,
         RoleCapabilities::ODOMETER_RECORD,
+        RoleCapabilities::DELIVERY_SKIP,
+        RoleCapabilities::ISSUE_REPORT,
+        RoleCapabilities::VEHICLE_INCIDENT,
     ])
         ->and($capabilities)->not->toContain(RoleCapabilities::STAFF_MANAGE);
 });

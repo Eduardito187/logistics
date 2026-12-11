@@ -51,7 +51,7 @@ final class CustomerProfile extends Page
     // Pertenece al frente Commerce (pedidos y clientes) aunque no se liste en el menú.
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     /** Lee el nombre del cliente del querystring (?customer=<nombre>). Lo normaliza a null si no viene. */

@@ -39,7 +39,7 @@ final class IntegrationResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Integrations');
+        return __('Settings');
     }
 
     public static function getNavigationLabel(): string

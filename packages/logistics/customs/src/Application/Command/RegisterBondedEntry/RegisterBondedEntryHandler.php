@@ -11,6 +11,10 @@ use Logistics\Customs\Domain\Model\BondedEntry;
 use Logistics\Customs\Domain\ValueObject\BondedLine;
 use Logistics\Customs\Domain\ValueObject\CustomsDocument;
 use Logistics\Customs\Domain\ValueObject\CustomsDocumentType;
+use Logistics\Customs\Domain\ValueObject\CustomsRegime;
+use Logistics\Customs\Domain\ValueObject\DuiNumber;
+use Logistics\Customs\Domain\ValueObject\ExchangeRate;
+use Logistics\Customs\Domain\ValueObject\ImportCharges;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
@@ -32,12 +36,27 @@ final readonly class RegisterBondedEntryHandler implements CommandHandler
     {
         assert($command instanceof RegisterBondedEntry);
 
+        // Idempotencia (I-040/I-081): si ya existe una entrada para esta OC de importación, no abrir otra.
+        // El outbox reentrega at-least-once el evento que abre la entrada; esto evita entradas duplicadas.
+        if ($command->purchaseOrderId !== null && trim($command->purchaseOrderId) !== ''
+            && $this->entries->existsForPurchaseOrderId(trim($command->purchaseOrderId))) {
+            return;
+        }
+
+        // Idempotencia general por clave estable (I-023): dedupe de re-POST/reentrega sin OC de procurement.
+        if ($command->idempotencyKey !== null && trim($command->idempotencyKey) !== ''
+            && $this->entries->existsForIdempotencyKey(trim($command->idempotencyKey))) {
+            return;
+        }
+
         $lines = [];
         foreach ($command->lines as $line) {
+            $weight = $line['weight_grams'] ?? null;
             $lines[] = BondedLine::of(
                 (string) $line['sku'],
                 (int) $line['quantity'],
                 (int) $line['unit_cost_cents'],
+                $weight !== null ? (int) $weight : null,
             );
         }
         if ($lines === []) {
@@ -54,6 +73,15 @@ final readonly class RegisterBondedEntryHandler implements CommandHandler
             );
         }
 
+        $exchangeRate = null;
+        if ($command->exchangeRateFrom !== null && $command->exchangeRateTo !== null && $command->exchangeRateMicros !== null) {
+            $exchangeRate = ExchangeRate::of(
+                $command->exchangeRateFrom,
+                $command->exchangeRateTo,
+                $command->exchangeRateMicros,
+            );
+        }
+
         $entry = BondedEntry::register(
             $this->entries->nextIdentity(),
             $this->entries->nextReference(),
@@ -66,6 +94,20 @@ final readonly class RegisterBondedEntryHandler implements CommandHandler
             $command->purchaseOrderNumber,
             $command->incoterm,
             $documents,
+            ImportCharges::of(
+                $command->freightCents,
+                $command->insuranceCents,
+                $command->clearanceCents,
+                $command->storageCents,
+            ),
+            $command->purchaseOrderId,
+            CustomsRegime::tryFromLoose($command->regime),
+            $command->duiNumber !== null && trim($command->duiNumber) !== '' ? DuiNumber::of($command->duiNumber) : null,
+            $command->customsOffice,
+            $exchangeRate,
+            $command->countryOfOrigin,
+            $command->foreignSupplierName,
+            $command->idempotencyKey,
         );
 
         $this->entries->save($entry);

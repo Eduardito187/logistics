@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
+use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Model\WarehouseLocation;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Mapper\WarehouseLocationMapper;
@@ -29,7 +31,19 @@ final readonly class EloquentWarehouseLocationRepository implements WarehouseLoc
     public function save(WarehouseLocation $location): void
     {
         $row = $this->mapper->toRow($location);
-        WarehouseLocationRecord::query()->updateOrCreate(['id' => $row['id']], $row);
+
+        try {
+            WarehouseLocationRecord::query()->updateOrCreate(['id' => $row['id']], $row);
+        } catch (QueryException $e) {
+            // TOCTOU (W-075): el chequeo `codeExists` del handler y este INSERT no son atómicos, así que dos
+            // altas concurrentes del mismo `(node_id, code)` pasan el chequeo y la segunda choca contra el
+            // índice único. Se traduce la violación de unicidad a excepción de dominio (RFC 7807 422) en vez
+            // de dejar escapar un PDOException crudo (500).
+            if ($this->isUniqueViolation($e)) {
+                throw WarehouseException::because("Ya existe la ubicación {$location->code()} en ese nodo.");
+            }
+            throw $e;
+        }
     }
 
     public function findById(WarehouseLocationId $id): ?WarehouseLocation
@@ -45,6 +59,29 @@ final readonly class EloquentWarehouseLocationRepository implements WarehouseLoc
             ->where('node_id', $nodeId)
             ->where('code', strtoupper(trim($code)))
             ->exists();
+    }
+
+    public function idsByCode(string $nodeId, array $codes): array
+    {
+        if ($codes === []) {
+            return [];
+        }
+
+        // Normaliza igual que el agregado (mayúsculas + trim) y deduplica antes de consultar.
+        $normalized = array_values(array_unique(array_map(
+            static fn (string $code): string => strtoupper(trim($code)),
+            $codes,
+        )));
+
+        /** @var array<string, string> $map */
+        $map = WarehouseLocationRecord::query()
+            ->where('node_id', $nodeId)
+            ->whereIn('code', $normalized)
+            ->pluck('id', 'code')
+            ->map(static fn (mixed $id): string => (string) $id)
+            ->all();
+
+        return $map;
     }
 
     public function unplacedBinIds(string $nodeId): array
@@ -107,5 +144,14 @@ final readonly class EloquentWarehouseLocationRepository implements WarehouseLoc
         DB::transaction(static function () use ($sql, $bindings): void {
             DB::update($sql, $bindings);
         });
+    }
+
+    /**
+     * ¿La excepción de consulta es una violación de unicidad de PostgreSQL? SQLSTATE 23505 =
+     * `unique_violation`; `getCode()` lo expone como string heredado del PDOException subyacente.
+     */
+    private function isUniqueViolation(QueryException $e): bool
+    {
+        return (string) $e->getCode() === '23505';
     }
 }

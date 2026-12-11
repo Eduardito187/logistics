@@ -42,7 +42,7 @@ final class PermissionResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -141,7 +141,10 @@ final class PermissionResource extends Resource
                     ->boolean()
                     ->sortable(),
             ])
-            ->defaultSort('key');
+            ->defaultSort('key')
+            ->emptyStateHeading(__('No permissions yet'))
+            ->emptyStateDescription(__('Permissions are the individual actions people can be allowed to do. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-key');
     }
 
     /**

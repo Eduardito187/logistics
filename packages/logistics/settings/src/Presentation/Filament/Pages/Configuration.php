@@ -47,7 +47,7 @@ final class Configuration extends Page implements HasForms
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationLabel(): string

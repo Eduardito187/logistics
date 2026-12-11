@@ -45,7 +45,7 @@ final class CashSessionResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -153,6 +153,9 @@ final class CashSessionResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No cash sessions yet'))
+            ->emptyStateDescription(__('Cash sessions track money collected on delivery for each person and day. A session appears when cash-on-delivery is collected.'))
+            ->emptyStateIcon('heroicon-o-banknotes')
             ->recordActions([
                 self::reconcileAction(),
             ]);

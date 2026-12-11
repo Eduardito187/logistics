@@ -108,7 +108,7 @@ final class FleetCostDashboard extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int

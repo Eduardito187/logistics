@@ -43,10 +43,11 @@ use Throwable;
  */
 final class ControlTower extends Page
 {
-    // Home del panel: primer destino tras el login (servida en /admin).
-    protected static string $routePath = '/';
+    // Tablero completo de operaciones. La entrada por defecto del panel pasó a ser el «Modo simple»
+    // (SimpleStart, ruta '/'); la Torre de Control vive ahora en su propia ruta y se llega desde una tarjeta.
+    protected static string $routePath = '/control-tower';
 
-    // Primero en la navegación, como landing.
+    // Segundo en la navegación, debajo del «Modo simple» (sort -3).
     protected static ?int $navigationSort = -2;
 
     // Icono operativo (heroicons v2): señal/monitoreo.
@@ -149,6 +150,43 @@ final class ControlTower extends Page
             'delivered' => $trends->deliveredPerDay(),
             'status' => $trends->statusDistribution(),
             'totals' => $trends->totals(),
+        ];
+    }
+
+    /**
+     * Specs normalizados de `dismac-charts` para la Torre de Control (VZ-002): combinado de recibidos y
+     * entregados (área + barra) y barras de carga por estado. Deriva de {@see trends()}; primitivos listos
+     * para la librería. Método público para refrescarlo en vivo desde JS (VZ-005). Solo oficina (el Blade ya
+     * monta estos gráficos únicamente con alcance de operaciones). NUNCA expone UUIDs.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function chartSpecs(): array
+    {
+        $tr = $this->trends();
+
+        return [
+            'ct-trends' => [
+                'type' => 'combo',
+                'title' => 'Recibidos y entregados',
+                'subtitle' => 'Últimos 14 días',
+                'ariaLabel' => 'Envíos recibidos y entregas confirmadas por día en los últimos 14 días',
+                'categories' => $tr['received']['labels'],
+                'series' => [
+                    ['name' => 'Recibidos', 'kind' => 'area', 'data' => $tr['received']['values']],
+                    ['name' => 'Entregados', 'kind' => 'bar', 'data' => $tr['delivered']['values']],
+                ],
+            ],
+            'ct-status' => [
+                'type' => 'bar',
+                'title' => 'Envíos en la red',
+                'subtitle' => 'Carga actual por estado',
+                'ariaLabel' => 'Cantidad de envíos por estado del ciclo de vida',
+                'categories' => array_map(static fn (array $r): string => $r['label'], $tr['status']),
+                'series' => [
+                    ['name' => 'Envíos', 'data' => array_map(static fn (array $r): int => $r['count'], $tr['status'])],
+                ],
+            ],
         ];
     }
 

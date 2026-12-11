@@ -56,7 +56,7 @@ final class ExpenseResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationIcon(): string
@@ -212,7 +212,10 @@ final class ExpenseResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No expenses yet'))
+            ->emptyStateDescription(__('Fleet expenses like tolls, fines and tires show up here. Use the "New" button to record your first one.'))
+            ->emptyStateIcon('heroicon-o-banknotes');
     }
 
     /**

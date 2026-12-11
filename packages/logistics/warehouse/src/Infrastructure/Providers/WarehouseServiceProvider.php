@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Infrastructure\Providers;
 
+use Illuminate\Cache\Repository as CacheRepository;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
 use Logistics\Shared\Application\HandlerRegistry;
@@ -13,6 +16,8 @@ use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocati
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventoryHandler;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBinsHandler;
+use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprint;
+use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprintHandler;
 use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPick;
 use Logistics\Warehouse\Application\Command\ConfirmPick\ConfirmPickHandler;
 use Logistics\Warehouse\Application\Command\ConfirmWarehouseLiquidation\ConfirmWarehouseLiquidation;
@@ -33,6 +38,8 @@ use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReen
 use Logistics\Warehouse\Application\Command\RecordValuedReentry\RecordValuedReentryHandler;
 use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcode;
 use Logistics\Warehouse\Application\Command\RegisterProductBarcode\RegisterProductBarcodeHandler;
+use Logistics\Warehouse\Application\Command\ReleaseExpiredPickReservations\ReleaseExpiredPickReservations;
+use Logistics\Warehouse\Application\Command\ReleaseExpiredPickReservations\ReleaseExpiredPickReservationsHandler;
 use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickReservation;
 use Logistics\Warehouse\Application\Command\ReleasePickReservation\ReleasePickReservationHandler;
 use Logistics\Warehouse\Application\Command\ReservePick\ReservePick;
@@ -43,6 +50,8 @@ use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
 use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKindHandler;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayoutHandler;
+use Logistics\Warehouse\Application\Command\TransferStock\TransferStock;
+use Logistics\Warehouse\Application\Command\TransferStock\TransferStockHandler;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventoryHandler;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
@@ -53,6 +62,18 @@ use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayout;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayout\GetWarehouseLayoutHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAt;
 use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayoutAtHandler;
+use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlan;
+use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlanHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseAnomalies\GetWarehouseAnomalies;
+use Logistics\Warehouse\Application\Query\GetWarehouseAnomalies\GetWarehouseAnomaliesHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseNarration\GetWarehouseNarration;
+use Logistics\Warehouse\Application\Query\GetWarehouseNarration\GetWarehouseNarrationHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseScene\GetWarehouseScene;
+use Logistics\Warehouse\Application\Query\GetWarehouseScene\GetWarehouseSceneHandler;
+use Logistics\Warehouse\Application\Query\SimulateAisleCongestion\SimulateAisleCongestion;
+use Logistics\Warehouse\Application\Query\SimulateAisleCongestion\SimulateAisleCongestionHandler;
+use Logistics\Warehouse\Application\Query\GetWarehouseSceneGltf\GetWarehouseSceneGltf;
+use Logistics\Warehouse\Application\Query\GetWarehouseSceneGltf\GetWarehouseSceneGltfHandler;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidation;
 use Logistics\Warehouse\Application\Query\GetWarehouseLiquidation\GetWarehouseLiquidationHandler;
 use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCounts;
@@ -67,26 +88,40 @@ use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcode;
 use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcodeHandler;
 use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAway;
 use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAwayHandler;
+use Logistics\Warehouse\Domain\Contract\BinCapacityReader;
 use Logistics\Warehouse\Domain\Contract\CycleCountRepository;
 use Logistics\Warehouse\Domain\Contract\LiquidationQueryStore;
 use Logistics\Warehouse\Domain\Contract\LocationStockRepository;
 use Logistics\Warehouse\Domain\Contract\NodeLayoutRepository;
+use Logistics\Warehouse\Domain\Contract\PickReservationRepository;
 use Logistics\Warehouse\Domain\Contract\ProductBarcodeRepository;
 use Logistics\Warehouse\Domain\Contract\SkuProfileProvider;
+use Logistics\Warehouse\Domain\Contract\StockTransferRepository;
 use Logistics\Warehouse\Domain\Contract\ValuationFactorCatalog;
 use Logistics\Warehouse\Domain\Contract\ValuedReentryRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLiquidationRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Console\BackfillWarehouseStockSnapshotsCommand;
+use Logistics\Warehouse\Infrastructure\Console\BuildWarehouseStockSnapshotsCommand;
+use Logistics\Warehouse\Infrastructure\Dispatch\BarcodeMappingReconciler;
+use Logistics\Warehouse\Infrastructure\Dispatch\DbBarcodeMappingReconciler;
+use Logistics\Warehouse\Infrastructure\Outbox\WarehouseLayoutCacheInvalidator;
+use Logistics\Warehouse\Infrastructure\Realtime\WarehouseSceneRealtimeObserver;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\CachedWarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentBinCapacityReader;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentLiquidationQueryStore;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\ReadStore\EloquentWarehouseQueryStore;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentCycleCountRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentLocationStockRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentNodeLayoutRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentPickReservationRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentProductBarcodeRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentStockTransferRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentValuedReentryRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLiquidationRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLocationRepository;
+use Logistics\Warehouse\Infrastructure\ReadModel\WarehouseLayoutCache;
 use Logistics\Warehouse\Infrastructure\Settings\SettingsValuationFactorCatalog;
 use Logistics\Warehouse\Infrastructure\Slotting\CatalogSkuProfileProvider;
 use Logistics\Warehouse\Presentation\Filament\Configuration\ValuationFactorsSection;
@@ -117,6 +152,10 @@ final class WarehouseServiceProvider extends ServiceProvider
         ReservePick::class => ReservePickHandler::class,
         ConfirmPick::class => ConfirmPickHandler::class,
         ReleasePickReservation::class => ReleasePickReservationHandler::class,
+        // Barrido de reservas de pick vencidas (W-021): lo dispara el scheduler (snippet al coordinador).
+        ReleaseExpiredPickReservations::class => ReleaseExpiredPickReservationsHandler::class,
+        // Transferencia de stock entre ubicaciones (W-004/W-089): inter-bin / inter-nodo, doble asiento.
+        TransferStock::class => TransferStockHandler::class,
         // Gemelo 3D del almacén (OLA VI / F11.1-F11.3): geometría de bins, layout del nodo y slotting.
         SetLocationGeometry::class => SetLocationGeometryHandler::class,
         // Tipo físico del bin (estantería/estante/armario) para el gemelo 3D.
@@ -124,9 +163,21 @@ final class WarehouseServiceProvider extends ServiceProvider
         SetNodeLayout::class => SetNodeLayoutHandler::class,
         // Generador automático de grilla de bins (F11.1): coloca los bins sin coordenadas en una grilla.
         AutoLayoutNodeBins::class => AutoLayoutNodeBinsHandler::class,
+        // Diseñador visual del almacén (vista de planta): materializa el plano dibujado en ubicaciones reales.
+        BuildWarehouseFromBlueprint::class => BuildWarehouseFromBlueprintHandler::class,
         GetWarehouseLayout::class => GetWarehouseLayoutHandler::class,
         // Time-travel del gemelo 3D (frente A2): ocupación reconstruida a una fecha pasada desde el ledger.
         GetWarehouseLayoutAt::class => GetWarehouseLayoutAtHandler::class,
+        // Escena del gemelo (RT-002/DX-001): lo mínimo para pintarlo, teselado por regiones, reusando la caché
+        // de layout (W-068). Y su export glTF 2.0 (DX-002).
+        GetWarehouseScene::class => GetWarehouseSceneHandler::class,
+        GetWarehouseSceneGltf::class => GetWarehouseSceneGltfHandler::class,
+        // Módulo AI del gemelo 3D (roadmap 3D, código AI): slotting/anomalías/congestión/narración por REGLA
+        // (determinista, sin ML). Lee el mismo camino de layout cacheado (W-068).
+        GetAutoSlottingPlan::class => GetAutoSlottingPlanHandler::class,
+        GetWarehouseAnomalies::class => GetWarehouseAnomaliesHandler::class,
+        SimulateAisleCongestion::class => SimulateAisleCongestionHandler::class,
+        GetWarehouseNarration::class => GetWarehouseNarrationHandler::class,
         SuggestBinForPutAway::class => SuggestBinForPutAwayHandler::class,
         // Valorización fraccional y liquidación de bodega (OLA 5.2).
         RecordValuedReentry::class => RecordValuedReentryHandler::class,
@@ -149,7 +200,46 @@ final class WarehouseServiceProvider extends ServiceProvider
         $this->app->bind(LocationStockRepository::class, EloquentLocationStockRepository::class);
         $this->app->bind(CycleCountRepository::class, EloquentCycleCountRepository::class);
         $this->app->bind(ProductBarcodeRepository::class, EloquentProductBarcodeRepository::class);
-        $this->app->bind(WarehouseQueryStore::class, EloquentWarehouseQueryStore::class);
+
+        // Reservas de picking identificables (W-002/W-088) y transferencias de stock (W-004/W-089): sus
+        // repositorios de escritura. El lector de capacidad del bin (W-005/W-078) alimenta la invariante que
+        // aplican put-away/ajuste/locate/transferencia vía BinCapacityChecker (autoresuelto por el contenedor).
+        $this->app->bind(PickReservationRepository::class, EloquentPickReservationRepository::class);
+        $this->app->bind(StockTransferRepository::class, EloquentStockTransferRepository::class);
+        $this->app->bind(BinCapacityReader::class, EloquentBinCapacityReader::class);
+
+        // Reconciliación del mapeo código→SKU (W-073): el SyncCatalogBarcodesDispatcher inyecta este
+        // colaborador para RETIRAR los códigos que el catálogo ya no incluye. Tipo no nullable → el
+        // contenedor lo resuelve (el dispatcher cae al no-op solo cuando se instancia a mano).
+        $this->app->bind(BarcodeMappingReconciler::class, DbBarcodeMappingReconciler::class);
+
+        // Lado de LECTURA del WMS, cacheado (W-068): el store en vivo SQL envuelto por el decorador que sirve
+        // el layout 3D desde Valkey (forma primitiva, regla 7) con invalidación por evento. La misma instancia
+        // singleton de WarehouseLayoutCache la usa el observador del outbox para invalidar, así el store lee la
+        // generación y el observador la sube contra el MISMO store. Degradable: si Valkey cae, se lee en vivo.
+        $this->app->singleton(WarehouseLayoutCache::class, function ($app): WarehouseLayoutCache {
+            /** @var Config $config */
+            $config = $app->make(Config::class);
+            $store = $config->get('logistics-warehouse.layout_cache.store');
+
+            /** @var CacheFactory $cacheFactory */
+            $cacheFactory = $app->make(CacheFactory::class);
+            $repository = $cacheFactory->store(is_string($store) && $store !== '' ? $store : null);
+            assert($repository instanceof CacheRepository);
+
+            return new WarehouseLayoutCache(
+                $repository,
+                (bool) $config->get('logistics-warehouse.layout_cache.enabled', true),
+                (int) $config->get('logistics-warehouse.layout_cache.ttl_fresh', 30),
+                (int) $config->get('logistics-warehouse.layout_cache.ttl_stale', 300),
+            );
+        });
+        $this->app->bind(WarehouseQueryStore::class, function ($app): WarehouseQueryStore {
+            return new CachedWarehouseQueryStore(
+                $app->make(EloquentWarehouseQueryStore::class),
+                $app->make(WarehouseLayoutCache::class),
+            );
+        });
 
         // Gemelo 3D del almacén (OLA VI): layout espacial del nodo y perfil de SKU para el slotting (lee del
         // catálogo, cruce de solo lectura). La SlottingPolicy es un servicio de dominio sin dependencias
@@ -177,9 +267,66 @@ final class WarehouseServiceProvider extends ServiceProvider
             $registry->register($message, $handler);
         }
 
+        // Invalidación por evento de la caché del layout 3D (W-068): se engancha el invalidador como
+        // OBSERVADOR del outbox desde el provider del propio contexto (como el conector SAP), sin editar la
+        // config del outbox, para que el contexto siga autónomo. Idempotente: no se duplica en la lista.
+        $this->registerLayoutCacheInvalidator();
+
+        // Señal de tiempo real de la escena del gemelo (RT-001): el observador que publica
+        // `warehouse.scene_updated` al canal del nodo cuando un hecho cambia sus bins/stock/picking. Se engancha
+        // como OBSERVADOR del outbox desde el provider (mismo mecanismo que el invalidador y el conector SAP).
+        $this->registerSceneRealtimeObserver();
+
+        // Comandos de snapshot/backfill del saldo del WMS (W-030): el daily lo corre el scheduler (ver el
+        // snippet de routes/console.php entregado al coordinador); el backfill se corre a mano una vez.
+        if ($this->app->runningInConsole()) {
+            $this->commands([
+                BuildWarehouseStockSnapshotsCommand::class,
+                BackfillWarehouseStockSnapshotsCommand::class,
+            ]);
+        }
+
         // Sección de la pantalla «Configuration» (estilo Magento) que aporta Warehouse: el catálogo
         // configurable de factores de valorización. Se registra en el registro de settings sin que settings
         // conozca esta clave (cada contexto declara las suyas).
         $this->app->make(ConfigurationRegistry::class)->register(ValuationFactorsSection::class);
+    }
+
+    /**
+     * Suma el invalidador de la caché del layout a los observadores del outbox (`logistics-outbox.observers`),
+     * sin pisar los que ya estén. Un observador corre DESPUÉS de persistir el desenlace del mensaje, aislado
+     * en try/catch por el relay: nunca cambia el despacho, los reintentos ni el dead-letter.
+     */
+    private function registerLayoutCacheInvalidator(): void
+    {
+        $this->pushOutboxObserver(WarehouseLayoutCacheInvalidator::class);
+    }
+
+    /**
+     * Suma el observador de la señal de escena a los observadores del outbox (RT-001). Mismo criterio que el
+     * invalidador: idempotente, sin pisar los que ya estén y sin editar la config del outbox.
+     */
+    private function registerSceneRealtimeObserver(): void
+    {
+        $this->pushOutboxObserver(WarehouseSceneRealtimeObserver::class);
+    }
+
+    /**
+     * Agrega un observador a `logistics-outbox.observers` sin pisar los que ya estén (idempotente). Un
+     * observador corre DESPUÉS de persistir el desenlace del mensaje, aislado en try/catch por el relay: nunca
+     * cambia el despacho, los reintentos ni el dead-letter.
+     *
+     * @param class-string $observer
+     */
+    private function pushOutboxObserver(string $observer): void
+    {
+        /** @var Config $config */
+        $config = $this->app->make(Config::class);
+
+        $observers = array_values((array) $config->get('logistics-outbox.observers', []));
+        if (!in_array($observer, $observers, true)) {
+            $observers[] = $observer;
+            $config->set('logistics-outbox.observers', $observers);
+        }
     }
 }

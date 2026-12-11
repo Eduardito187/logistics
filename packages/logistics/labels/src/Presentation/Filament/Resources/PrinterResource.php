@@ -46,7 +46,7 @@ final class PrinterResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     // Anidada BAJO "Configuración" en la navegación (el dueño la ve como opción de configuración): cuelga del
@@ -222,7 +222,10 @@ final class PrinterResource extends Resource
 
                         return true;
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No printers yet'))
+            ->emptyStateDescription(__('Printers are the label printers at your sites. Add one so staff can print shipping labels.'))
+            ->emptyStateIcon('heroicon-o-printer');
     }
 
     /**

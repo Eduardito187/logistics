@@ -131,7 +131,7 @@ final class ShipmentResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     /**
@@ -578,7 +578,10 @@ final class ShipmentResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
-            ->defaultSort('external_id');
+            ->defaultSort('external_id')
+            ->emptyStateHeading(__('No orders yet'))
+            ->emptyStateDescription(__('Orders to deliver appear here as they come in from stores and other sources. Each one can then be planned and shipped.'))
+            ->emptyStateIcon('heroicon-o-truck');
     }
 
     /**

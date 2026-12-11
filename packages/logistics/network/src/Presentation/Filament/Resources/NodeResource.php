@@ -60,7 +60,7 @@ final class NodeResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -200,6 +200,9 @@ final class NodeResource extends Resource
                     ->native(false)
                     ->options(self::enumOptions(Department::cases())),
             ])
+            ->emptyStateHeading(__('No nodes yet'))
+            ->emptyStateDescription(__('Nodes are your warehouses, stores and pickup points. Add the first node to build the network.'))
+            ->emptyStateIcon('heroicon-o-map-pin')
             ->recordUrl(static fn (NodeRecord $record): string => self::getUrl('view', ['record' => $record]))
             ->recordActions([
                 ViewAction::make(),

@@ -355,9 +355,6 @@ it('sin medidas reales usa los defaults por producto y marca la carga como estim
 });
 
 it('con medidas reales por línea suma cantidad × medida y completa con defaults solo lo que falta', function (): void {
-    if (!Schema::hasColumn('shipment_lines', 'unit_weight_kg') || !Schema::hasColumn('shipment_lines', 'unit_volume_m3')) {
-        $this->markTestSkipped('shipment_lines todavía no tiene unit_weight_kg/unit_volume_m3 (migración de Envíos pendiente).');
-    }
     $withSource = Schema::hasColumn('shipment_lines', 'measurements_source');
 
     // Envío con medidas reales completas: 2 × 4,5 kg + 1 × 20 kg = 29 kg; 2 × 0,02 + 1 × 0,3 = 0,34 m3.

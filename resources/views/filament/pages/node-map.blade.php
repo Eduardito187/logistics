@@ -1,77 +1,63 @@
 <x-filament-panels::page>
-    {{-- Mapa de nodos de la red --}}
+    {{-- Mapa de nodos de la red. El div lo gestiona el motor de mapas (MapLibre o Leaflet de respaldo), por
+         eso va bajo wire:ignore: un re-render de Livewire no debe pisar el canvas/teselas ya montados. --}}
     <x-filament::section class="p-0">
-        <div id="node-map" style="height: 75vh; width: 100%; border-radius: 0.5rem; z-index: 0;"></div>
+        <div wire:ignore>
+            <div id="node-map" style="height: 75vh; width: 100%; border-radius: 0.5rem; z-index: 0;"></div>
+        </div>
     </x-filament::section>
 
+    {{-- Isla de datos: nodos + config de teselas, serializada aquí dentro del componente. json_encode EXPLÍCITO
+         (no @json): la compilación no depende del parser de argumentos de Blade. --}}
+    @php
+        $nodeMapData = [
+            'nodes' => $nodes,
+            'tileUrl' => config('maps.tile_url'),
+            'tileAttribution' => config('maps.tile_attribution', '© OpenStreetMap'),
+            'tileMaxZoom' => (int) config('maps.tile_max_zoom', 19),
+            // URL del service worker de caché offline de teselas (MP-010); self-host desde la raíz.
+            'swUrl' => asset('sw-map-tiles.js'),
+        ];
+    @endphp
+    <div id="node-map-data" hidden aria-hidden="true">{!! json_encode($nodeMapData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</div>
+
     @assets
-        {{-- Leaflet vendorizado localmente: cero dependencias externas en runtime (servido desde self). --}}
+        {{-- MapLibre GL (build UMD → window.maplibregl) + su CSS. Self-host (CERO CDN). Motor principal. --}}
+        <link rel="stylesheet" href="{{ asset('vendor/maplibre/maplibre-gl.css') }}" />
+        <script src="{{ asset('vendor/maplibre/maplibre-gl.js') }}"></script>
+        {{-- Leaflet vendorizado: motor de RESPALDO si el navegador no tiene WebGL. --}}
         <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}" />
         <script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
-        {{-- Teselas solo del tileserver self-host (CERO CDN): sin fallback a un CDN público si no responde. --}}
+        {{-- Helpers compartidos: teselas Leaflet (fallback) y ciclo de vida SPA (libera el mapa al salir). --}}
         <script src="{{ asset('js/dismac-maps.js') }}"></script>
+        <script src="{{ asset('js/dismac-live.js') }}"></script>
     @endassets
 
     @script
-    <script>
-        const container = document.getElementById('node-map');
-        const nodes = @js($nodes);
+        <script>
+            // @@script corre al montar el componente (carga directa por URL) y tras cada navegación SPA. El
+            // módulo de página importa el núcleo dismac-map-core y decide MapLibre (WebGL) o Leaflet (fallback).
+            (async () => {
+                let data = {};
+                try {
+                    const el = document.getElementById('node-map-data');
+                    data = el ? JSON.parse(el.textContent || '{}') : {};
+                } catch (e) { data = {}; }
 
-        const map = L.map(container).setView([-16.5, -68.15], 6); // Bolivia
-        // Teselas solo del tileserver self-host (CERO CDN); si falla, el mapa queda sin fondo (sin fallback público).
-        window.DismacMaps.tileLayer(L, {
-            url: @js(config('maps.tile_url')),
-            fallbackUrl: @js(config('maps.tile_fallback_url')),
-            attribution: @js(config('maps.tile_attribution', '&copy; OpenStreetMap')),
-            maxZoom: @js((int) config('maps.tile_max_zoom', 19)),
-        }).addTo(map);
-
-        // Color del marcador según el estado del nodo (verde activo, gris si no).
-        function colorFor(status) {
-            return String(status || '').toLowerCase() === 'active' ? '#16a34a' : '#9a9a9a';
-        }
-
-        function escapeHtml(value) {
-            return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-            }[c]));
-        }
-
-        const group = L.featureGroup().addTo(map);
-
-        (nodes || []).forEach((n) => {
-            const lat = Number(n.lat);
-            const lng = Number(n.lng);
-            if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-                return;
-            }
-
-            const marker = L.circleMarker([lat, lng], {
-                radius: 8,
-                color: colorFor(n.status),
-                fillColor: colorFor(n.status),
-                fillOpacity: 0.85,
-                weight: 2,
-            });
-
-            const popup =
-                '<strong>' + escapeHtml(n.code) + '</strong><br>' +
-                escapeHtml(n.name) + '<br>' +
-                '<span class="text-xs text-gray-500">' +
-                escapeHtml(n.type) + ' · ' + escapeHtml(n.status) +
-                '</span>';
-            marker.bindPopup(popup);
-            marker.addTo(group);
-        });
-
-        // Auto-zoom a todos los nodos; si no hay ninguno, el mapa queda centrado en Bolivia.
-        if (group.getLayers().length) {
-            try { map.fitBounds(group.getBounds().pad(0.2)); } catch (e) {}
-        }
-
-        // El mapa necesita recalcular tamaño cuando el contenedor ya está visible.
-        // Blindaje universal de tamaño (oculto→visible, resize de ventana): ver dismac-maps.js.
-        window.DismacMaps.keepSized(map);
-    </script>
+                try {
+                    const mod = await import('{{ asset('js/map-core/pages/node-map.js') }}');
+                    mod.initNodeMap({
+                        containerId: 'node-map',
+                        component: $wire.__instance,
+                        data: data,
+                        labels: { mapAria: @js(__('Network nodes map')) },
+                    });
+                } catch (error) {
+                    if (window.console && window.console.error) {
+                        window.console.error('NodeMap: fallo al montar el mapa', error);
+                    }
+                }
+            })();
+        </script>
     @endscript
 </x-filament-panels::page>

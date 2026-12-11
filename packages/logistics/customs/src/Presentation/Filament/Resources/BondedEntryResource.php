@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Logistics\Customs\Presentation\Filament\Resources;
 
-use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -20,9 +19,8 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema as DbSchema;
 use Logistics\Customs\Application\Command\AttachCustomsDocument\AttachCustomsDocument;
 use Logistics\Customs\Application\Command\CancelBondedEntry\CancelBondedEntry;
 use Logistics\Customs\Application\Command\NationalizeBondedEntry\NationalizeBondedEntry;
@@ -30,8 +28,9 @@ use Logistics\Customs\Infrastructure\Persistence\Eloquent\Model\BondedEntryRecor
 use Logistics\Customs\Presentation\Filament\Resources\BondedEntryResource\Pages\CreateBondedEntry;
 use Logistics\Customs\Presentation\Filament\Resources\BondedEntryResource\Pages\ListBondedEntries;
 use Logistics\Customs\Presentation\Filament\Resources\BondedEntryResource\Pages\ViewBondedEntry;
+use Logistics\Customs\Presentation\Filament\Support\CustomsReadNames;
+use Logistics\Customs\Presentation\Filament\Support\ImportCostEstimate;
 use Logistics\Shared\Application\Command\CommandBus;
-use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 
@@ -57,7 +56,7 @@ final class BondedEntryResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -83,13 +82,13 @@ final class BondedEntryResource extends Resource
         return $schema->components([
             Select::make('bonded_node_id')
                 ->label(__('Bonded warehouse'))
-                ->options(static fn (): array => self::bondedNodeOptions())
+                ->options(static fn (): array => CustomsReadNames::bondedNodeMap())
                 ->searchable()
                 ->native(false)
                 ->required(),
             Select::make('destination_warehouse_id')
                 ->label(__('Destination warehouse'))
-                ->options(static fn (): array => self::warehouseOptions())
+                ->options(static fn (): array => CustomsReadNames::nodeMap())
                 ->searchable()
                 ->native(false)
                 ->required(),
@@ -97,11 +96,15 @@ final class BondedEntryResource extends Resource
                 ->label(__('Regime deadline'))
                 ->native(false)
                 ->required(),
-            TextInput::make('currency')
-                ->label(__('Currency (ISO-3)'))
+            Select::make('currency')
+                ->label(__('Currency'))
+                ->options([
+                    'BOB' => 'BOB',
+                    'USD' => 'USD',
+                ])
                 ->default('BOB')
-                ->required()
-                ->maxLength(3),
+                ->native(false)
+                ->required(),
             Select::make('incoterm')
                 ->label(__('Incoterm'))
                 ->options([
@@ -113,9 +116,18 @@ final class BondedEntryResource extends Resource
                 ])
                 ->default('CIF')
                 ->native(false),
-            TextInput::make('purchase_order_number')
-                ->label(__('Purchase order number'))
-                ->maxLength(64),
+            Select::make('supplier_id')
+                ->label(__('Foreign supplier'))
+                ->searchable()
+                ->native(false)
+                ->getSearchResultsUsing(static fn (string $search): array => CustomsReadNames::supplierSearch($search))
+                ->getOptionLabelUsing(static fn (string $value): string => CustomsReadNames::supplierLabel($value)),
+            Select::make('purchase_order_number')
+                ->label(__('Import purchase order'))
+                ->searchable()
+                ->native(false)
+                ->getSearchResultsUsing(static fn (string $search): array => CustomsReadNames::importPurchaseOrderSearch($search))
+                ->getOptionLabelUsing(static fn (string $value): string => $value),
             Repeater::make('lines')
                 ->label(__('Lines'))
                 ->schema([
@@ -170,10 +182,16 @@ final class BondedEntryResource extends Resource
                     TextEntry::make('reference')->label(__('Reference')),
                     TextEntry::make('bonded_node_id')
                         ->label(__('Bonded warehouse'))
-                        ->formatStateUsing(static fn (string $state): string => self::nodeLabel($state)),
+                        ->formatStateUsing(static fn (?string $state): string => CustomsReadNames::nodeLabel($state)),
                     TextEntry::make('destination_warehouse_id')
                         ->label(__('Destination warehouse'))
-                        ->formatStateUsing(static fn (string $state): string => self::nodeLabel($state)),
+                        ->formatStateUsing(static fn (?string $state): string => CustomsReadNames::nodeLabel($state)),
+                    TextEntry::make('supplier_id')
+                        ->label(__('Foreign supplier'))
+                        ->formatStateUsing(static fn (?string $state): string => CustomsReadNames::supplierLabel($state)),
+                    TextEntry::make('purchase_order_number')
+                        ->label(__('Import purchase order'))
+                        ->placeholder(__('Not linked')),
                     TextEntry::make('currency')->label(__('Currency')),
                     TextEntry::make('incoterm')->label(__('Incoterm')),
                     TextEntry::make('deadline')
@@ -188,6 +206,30 @@ final class BondedEntryResource extends Resource
                         ->formatStateUsing(static fn (string $state): string => self::statusLabel($state)),
                 ])
                 ->columns(3),
+            Section::make(__('Estimated landed cost'))
+                ->description(__('FOB plus freight, insurance, clearance and storage. Estimate, not the official nationalization costing.'))
+                ->schema([
+                    TextEntry::make('fob')
+                        ->label(__('FOB value'))
+                        ->state(static fn (BondedEntryRecord $record): string => ImportCostEstimate::money(
+                            ImportCostEstimate::fobCents($record->lines),
+                            self::currencyOf($record),
+                        )),
+                    TextEntry::make('charges')
+                        ->label(__('Freight, insurance, clearance and storage'))
+                        ->state(static fn (BondedEntryRecord $record): string => ImportCostEstimate::money(
+                            ImportCostEstimate::chargesCents($record->freight_cents, $record->insurance_cents, $record->clearance_cents, $record->storage_cents),
+                            self::currencyOf($record),
+                        )),
+                    TextEntry::make('landed')
+                        ->label(__('Estimated landed cost'))
+                        ->weight('bold')
+                        ->state(static fn (BondedEntryRecord $record): string => ImportCostEstimate::money(
+                            ImportCostEstimate::landedCents($record->lines, $record->freight_cents, $record->insurance_cents, $record->clearance_cents, $record->storage_cents),
+                            self::currencyOf($record),
+                        )),
+                ])
+                ->columns(3),
             Section::make(__('Lines'))
                 ->schema([
                     RepeatableEntry::make('lines')
@@ -195,7 +237,7 @@ final class BondedEntryResource extends Resource
                         ->schema([
                             TextEntry::make('sku')
                                 ->label(__('Product'))
-                                ->formatStateUsing(static fn (string $state): string => self::productLabel($state)),
+                                ->formatStateUsing(static fn (string $state): string => CustomsReadNames::productLabel($state)),
                             TextEntry::make('quantity')->label(__('Quantity')),
                             TextEntry::make('unit_cost_cents')
                                 ->label(__('Unit cost'))
@@ -223,6 +265,7 @@ final class BondedEntryResource extends Resource
     {
         return $table
             ->recordUrl(static fn (BondedEntryRecord $record): string => self::getUrl('view', ['record' => $record]))
+            ->defaultSort('deadline')
             ->columns([
                 TextColumn::make('reference')
                     ->label(__('Reference'))
@@ -230,13 +273,22 @@ final class BondedEntryResource extends Resource
                     ->sortable(),
                 TextColumn::make('bonded_node_id')
                     ->label(__('Bonded warehouse'))
-                    ->formatStateUsing(static fn (string $state): string => self::nodeLabel($state)),
+                    ->formatStateUsing(static fn (?string $state): string => CustomsReadNames::nodeLabel($state)),
+                TextColumn::make('supplier_id')
+                    ->label(__('Supplier'))
+                    ->formatStateUsing(static fn (?string $state): string => CustomsReadNames::supplierLabel($state)),
                 TextColumn::make('deadline')
                     ->label(__('Deadline'))
                     ->badge()
                     ->color(static fn (mixed $state): string => self::deadlineColor(self::deadlineString($state)))
                     ->formatStateUsing(static fn (mixed $state): string => self::deadlineString($state))
                     ->sortable(),
+                TextColumn::make('landed_cost')
+                    ->label(__('Estimated landed cost'))
+                    ->state(static fn (BondedEntryRecord $record): string => ImportCostEstimate::money(
+                        ImportCostEstimate::landedCents($record->lines, $record->freight_cents, $record->insurance_cents, $record->clearance_cents, $record->storage_cents),
+                        self::currencyOf($record),
+                    )),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -252,7 +304,39 @@ final class BondedEntryResource extends Resource
                         'cancelled' => __('Cancelled'),
                     ])
                     ->native(false),
+                SelectFilter::make('bonded_node_id')
+                    ->label(__('Bonded warehouse'))
+                    ->options(static fn (): array => CustomsReadNames::bondedNodeMap())
+                    ->searchable()
+                    ->native(false),
+                SelectFilter::make('supplier_id')
+                    ->label(__('Supplier'))
+                    ->options(static fn (): array => CustomsReadNames::supplierMap())
+                    ->searchable()
+                    ->native(false),
+                SelectFilter::make('deadline_window')
+                    ->label(__('Deadline'))
+                    ->native(false)
+                    ->options([
+                        'overdue' => __('Overdue'),
+                        'due_7' => __('Due within 7 days'),
+                        'due_30' => __('Due within 30 days'),
+                    ])
+                    ->query(static function (Builder $query, array $data): Builder {
+                        $value = $data['value'] ?? null;
+                        $today = Carbon::today();
+
+                        return match ($value) {
+                            'overdue' => $query->whereDate('deadline', '<', $today),
+                            'due_7' => $query->whereDate('deadline', '>=', $today)->whereDate('deadline', '<=', $today->copy()->addDays(7)),
+                            'due_30' => $query->whereDate('deadline', '>=', $today)->whereDate('deadline', '<=', $today->copy()->addDays(30)),
+                            default => $query,
+                        };
+                    }),
             ])
+            ->emptyStateHeading(__('No bonded entries yet'))
+            ->emptyStateDescription(__('Bonded entries track imported goods held in customs until they are nationalized. Register the first entry to get started.'))
+            ->emptyStateIcon('heroicon-o-building-library')
             ->recordActions([
                 self::attachDocumentAction(),
                 self::nationalizeAction(),
@@ -295,12 +379,16 @@ final class BondedEntryResource extends Resource
             ->color('success')
             ->requiresConfirmation()
             ->modalHeading(__('Nationalize bonded entry'))
-            ->modalDescription(__('The goods become owned stock at the destination warehouse. This cannot be undone.'))
+            ->modalDescription(static fn (BondedEntryRecord $record): string => __('The goods become owned stock at the destination warehouse. This cannot be undone.').' '
+                .__('Estimated landed cost: :amount.', ['amount' => ImportCostEstimate::money(
+                    ImportCostEstimate::landedCents($record->lines, $record->freight_cents, $record->insurance_cents, $record->clearance_cents, $record->storage_cents),
+                    self::currencyOf($record),
+                )]))
             ->visible(static fn (BondedEntryRecord $record): bool => $record->status === 'in_bond')
             ->schema([
                 Select::make('warehouse_id')
                     ->label(__('Destination warehouse (optional override)'))
-                    ->options(static fn (): array => self::warehouseOptions())
+                    ->options(static fn (): array => CustomsReadNames::nodeMap())
                     ->searchable()
                     ->native(false),
             ])
@@ -336,91 +424,13 @@ final class BondedEntryResource extends Resource
     }
 
     /**
-     * Opciones de nodos de depósito transitorio (NodeType bonded_warehouse), por nombre legible.
-     *
-     * @return array<string, string>
+     * Moneda de la entrada (ISO-3); cae a BOB si está vacía. Se usa para formatear los importes estimados.
      */
-    private static function bondedNodeOptions(): array
+    private static function currencyOf(BondedEntryRecord $record): string
     {
-        if (!DbSchema::hasTable('network_nodes')) {
-            return [];
-        }
+        $currency = (string) $record->currency;
 
-        $options = [];
-        $query = DB::table('network_nodes')->orderBy('name');
-        if (DbSchema::hasColumn('network_nodes', 'type')) {
-            $query->where('type', 'bonded_warehouse');
-        }
-        foreach ($query->get(['id', 'name', 'code']) as $node) {
-            $options[(string) $node->id] = (string) $node->name.' ('.(string) $node->code.')';
-        }
-
-        return $options;
-    }
-
-    /**
-     * Opciones de almacén destino: nodos de la red, por nombre legible (nunca el UUID).
-     *
-     * @return array<string, string>
-     */
-    private static function warehouseOptions(): array
-    {
-        if (!DbSchema::hasTable('network_nodes')) {
-            return [];
-        }
-
-        $options = [];
-        foreach (DB::table('network_nodes')->orderBy('name')->get(['id', 'name', 'code']) as $node) {
-            $options[(string) $node->id] = (string) $node->name.' ('.(string) $node->code.')';
-        }
-
-        return $options;
-    }
-
-    /**
-     * Etiqueta legible de un nodo por su id (nombre + código); si no resuelve, cae al propio valor.
-     */
-    private static function nodeLabel(string $nodeId): string
-    {
-        $nodeId = trim($nodeId);
-        if ($nodeId === '' || !DbSchema::hasTable('network_nodes')) {
-            return $nodeId;
-        }
-        $node = DB::table('network_nodes')->where('id', $nodeId)->first(['name', 'code']);
-        if ($node === null) {
-            return $nodeId;
-        }
-
-        return (string) $node->name.' ('.(string) $node->code.')';
-    }
-
-    /**
-     * Etiqueta legible de un producto: "Nombre · SKU". Enriquece por el catálogo (QueryBus) si está
-     * disponible; si no resuelve, cae al SKU. Nunca muestra "bulto" ni vacío.
-     */
-    private static function productLabel(string $sku): string
-    {
-        $sku = trim($sku);
-        if ($sku === '') {
-            return __('Product');
-        }
-
-        if (class_exists(GetProductBySku::class)) {
-            try {
-                $view = app(QueryBus::class)->ask(new GetProductBySku($sku));
-                if (is_object($view) && method_exists($view, 'toArray')) {
-                    $data = $view->toArray();
-                    $name = is_array($data) && isset($data['name']) ? (string) $data['name'] : '';
-                    if ($name !== '') {
-                        return $name.' · '.$sku;
-                    }
-                }
-            } catch (\Throwable) {
-                // Catálogo no disponible o SKU inexistente: se cae al SKU.
-            }
-        }
-
-        return $sku;
+        return $currency !== '' ? $currency : 'BOB';
     }
 
     /**

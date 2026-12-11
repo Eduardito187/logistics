@@ -46,7 +46,7 @@ final class SatisfactionSurveyResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Customer experience');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -194,7 +194,10 @@ final class SatisfactionSurveyResource extends Resource
             ->recordActions([
                 ViewAction::make(),
             ])
-            ->defaultSort('created_at', 'desc');
+            ->defaultSort('created_at', 'desc')
+            ->emptyStateHeading(__('No survey responses yet'))
+            ->emptyStateDescription(__('Responses appear here when customers rate a delivery. Each one shows their rating and any comment.'))
+            ->emptyStateIcon('heroicon-o-star');
     }
 
     /**

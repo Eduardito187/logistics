@@ -77,7 +77,7 @@ final class BusinessAccountResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -159,6 +159,9 @@ final class BusinessAccountResource extends Resource
                 self::suspendAction(),
                 self::activateAction(),
             ])
+            ->emptyStateHeading(__('No business accounts yet'))
+            ->emptyStateDescription(__('Company customers appear here after they sign up through the store or the API. The first one shows up as soon as a company registers.'))
+            ->emptyStateIcon('heroicon-o-building-office-2')
             ->defaultSort('display_name');
     }
 

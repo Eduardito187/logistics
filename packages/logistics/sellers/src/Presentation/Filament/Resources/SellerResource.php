@@ -61,7 +61,7 @@ final class SellerResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -209,6 +209,9 @@ final class SellerResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No sellers yet'))
+            ->emptyStateDescription(__('Sellers are the marketplace partners whose products you list and ship. Add the first seller to onboard a partner.'))
+            ->emptyStateIcon('heroicon-o-building-storefront')
             ->recordActions([
                 ViewAction::make(),
                 // Activar: despacha ActivateSeller al bus. Visible si no está activo.

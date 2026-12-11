@@ -337,43 +337,106 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
     }
 
     /**
-     * Fecha ISO8601 de la entrada más antigua con stock vigente por ubicación, para el heatmap de antigüedad.
-     * Lee TODOS los movimientos del nodo en una consulta (ordenados por ubicación y fecha ascendente) y deja
-     * la reconstrucción FIFO a la política de dominio.
+     * Fecha ISO8601 de la entrada más antigua con stock vigente por ubicación, para el heatmap de antigüedad
+     * (W-029). La reconstrucción FIFO se EMPUJA a SQL con funciones de ventana para NO cargar el ledger del
+     * nodo en memoria: devuelve a lo sumo UNA fila por ubicación (su lote más viejo vigente), no todos los
+     * movimientos.
      *
-     * @return array<string, ?string>
+     * Criterio idéntico a {@see StockAgingCalculator} (FIFO): las salidas
+     * consumen los lotes más antiguos primero; el lote más viejo que todavía conserva unidades es la primera
+     * ENTRADA (delta > 0, ordenada por fecha) cuya suma acumulada de ingresos SUPERA el total de salidas de la
+     * ubicación. Si el saldo es ≤ 0 (sin stock), la ubicación no aparece en el resultado (→ null en el visor).
+     *
+     * @return array<string, string>
      */
     private function oldestStockAtByLocation(string $nodeId): array
     {
-        $rows = DB::table('warehouse_stock_movements')
-            ->where('node_id', $nodeId)
-            ->orderBy('location_id')
-            ->orderBy('occurred_at')
-            ->get(['location_id', 'delta', 'occurred_at']);
+        // DISTINCT ON + funciones de ventana (PostgreSQL): el motor resuelve el FIFO por ubicación y solo
+        // devuelve el lote más viejo vigente de cada una. Expresiones fijas; el único valor de usuario es el
+        // nodo, parametrizado dos veces (ingresos y salidas).
+        $sql = <<<'SQL'
+            SELECT DISTINCT ON (e.location_id) e.location_id AS location_id, e.occurred_at AS occurred_at
+            FROM (
+                SELECT location_id, occurred_at, id,
+                       SUM(delta) OVER (
+                           PARTITION BY location_id
+                           ORDER BY occurred_at, id
+                           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                       ) AS cum_in
+                FROM warehouse_stock_movements
+                WHERE node_id = ? AND delta > 0
+            ) e
+            LEFT JOIN (
+                SELECT location_id, SUM(-delta) AS total_out
+                FROM warehouse_stock_movements
+                WHERE node_id = ? AND delta < 0
+                GROUP BY location_id
+            ) o ON o.location_id = e.location_id
+            WHERE e.cum_in > COALESCE(o.total_out, 0)
+            ORDER BY e.location_id, e.occurred_at, e.id
+            SQL;
 
-        /** @var array<string, list<array{delta: int, occurred_at: string}>> $byLocation */
-        $byLocation = [];
-        foreach ($rows as $row) {
-            $byLocation[(string) $row->location_id][] = [
-                'delta' => (int) $row->delta,
-                'occurred_at' => $this->toIso8601($row->occurred_at),
-            ];
-        }
+        /** @var list<\stdClass> $rows */
+        $rows = DB::select($sql, [$nodeId, $nodeId]);
 
         $result = [];
-        foreach ($byLocation as $locationId => $movements) {
-            $result[$locationId] = StockAgingCalculator::oldestStockAt($movements);
+        foreach ($rows as $row) {
+            $result[(string) $row->location_id] = $this->toIso8601($row->occurred_at);
         }
 
         return $result;
     }
 
     /**
-     * Saldo por ubicación a una fecha: suma de deltas con `occurred_at` <= `$at`. Agregado fijo en SQL.
+     * Saldo por ubicación a una fecha (W-030). Reconstruye desde el SNAPSHOT diario más reciente cuyo corte es
+     * <= `$at` más los deltas posteriores hasta `$at`, para NO escanear todo el ledger: el resultado es
+     * numéricamente idéntico a sumar todos los deltas <= `$at`. Si todavía no hay snapshot aplicable, cae al
+     * cálculo directo sobre el ledger (mismo valor, sin la aceleración).
      *
      * @return array<string, int>
      */
     private function occupancyAt(string $nodeId, string $at): array
+    {
+        $snapshot = $this->latestSnapshotBefore($nodeId, $at);
+        if ($snapshot === null) {
+            return $this->occupancyFromLedger($nodeId, $at);
+        }
+
+        // Base: saldo del snapshot agregado por ubicación.
+        $map = [];
+        $baseRows = DB::table('warehouse_stock_snapshots')
+            ->where('node_id', $nodeId)
+            ->where('snapshot_date', $snapshot['date'])
+            ->groupBy('location_id')
+            ->selectRaw('location_id, SUM(balance) AS saldo')
+            ->get();
+        foreach ($baseRows as $row) {
+            $map[(string) $row->location_id] = (int) $row->saldo;
+        }
+
+        // Delta: movimientos posteriores al corte del snapshot y hasta `$at`, por ubicación.
+        $deltaRows = DB::table('warehouse_stock_movements')
+            ->where('node_id', $nodeId)
+            ->where('occurred_at', '>=', $snapshot['boundary'])
+            ->where('occurred_at', '<=', $at)
+            ->groupBy('location_id')
+            ->selectRaw('location_id, SUM(delta) AS saldo')
+            ->get();
+        foreach ($deltaRows as $row) {
+            $locationId = (string) $row->location_id;
+            $map[$locationId] = ($map[$locationId] ?? 0) + (int) $row->saldo;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Saldo por ubicación a una fecha sumando TODO el ledger <= `$at` (ruta directa sin snapshot). Agregado
+     * fijo en SQL.
+     *
+     * @return array<string, int>
+     */
+    private function occupancyFromLedger(string $nodeId, string $at): array
     {
         $rows = DB::table('warehouse_stock_movements')
             ->select('location_id')
@@ -392,12 +455,65 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
     }
 
     /**
-     * SKUs distintos con saldo > 0 por ubicación a una fecha (deltas con `occurred_at` <= `$at` agrupados por
-     * ubicación y SKU, filtrando saldo positivo). Agregado fijo en SQL.
+     * SKUs distintos con saldo > 0 por ubicación a una fecha (W-030). Reconstruye el saldo por `(ubicación,
+     * SKU)` desde el SNAPSHOT diario más reciente <= `$at` más los deltas posteriores, y cuenta los positivos
+     * por ubicación; idéntico a agrupar todo el ledger <= `$at`. Sin snapshot aplicable, cae a la ruta directa.
      *
      * @return array<string, int>
      */
     private function distinctSkusAt(string $nodeId, string $at): array
+    {
+        $snapshot = $this->latestSnapshotBefore($nodeId, $at);
+        if ($snapshot === null) {
+            return $this->distinctSkusFromLedger($nodeId, $at);
+        }
+
+        // Saldo por (ubicación, SKU): snapshot + delta posterior, en un mapa de dos niveles.
+        /** @var array<string, array<string, int>> $balance */
+        $balance = [];
+        $baseRows = DB::table('warehouse_stock_snapshots')
+            ->where('node_id', $nodeId)
+            ->where('snapshot_date', $snapshot['date'])
+            ->get(['location_id', 'sku', 'balance']);
+        foreach ($baseRows as $row) {
+            $balance[(string) $row->location_id][(string) $row->sku] = (int) $row->balance;
+        }
+
+        $deltaRows = DB::table('warehouse_stock_movements')
+            ->where('node_id', $nodeId)
+            ->where('occurred_at', '>=', $snapshot['boundary'])
+            ->where('occurred_at', '<=', $at)
+            ->groupBy('location_id', 'sku')
+            ->selectRaw('location_id, sku, SUM(delta) AS saldo')
+            ->get();
+        foreach ($deltaRows as $row) {
+            $locationId = (string) $row->location_id;
+            $sku = (string) $row->sku;
+            $balance[$locationId][$sku] = ($balance[$locationId][$sku] ?? 0) + (int) $row->saldo;
+        }
+
+        $map = [];
+        foreach ($balance as $locationId => $skuBalances) {
+            $positive = 0;
+            foreach ($skuBalances as $qty) {
+                if ($qty > 0) {
+                    $positive++;
+                }
+            }
+            if ($positive > 0) {
+                $map[$locationId] = $positive;
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * SKUs distintos con saldo > 0 por ubicación sumando todo el ledger <= `$at` (ruta directa sin snapshot).
+     *
+     * @return array<string, int>
+     */
+    private function distinctSkusFromLedger(string $nodeId, string $at): array
     {
         $rows = DB::table('warehouse_stock_movements')
             ->select('location_id', 'sku')
@@ -414,6 +530,39 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         }
 
         return $map;
+    }
+
+    /**
+     * Ubica el SNAPSHOT diario más reciente del nodo cuyo corte (cierre de su día) es <= `$at`, para
+     * reconstruir el saldo a `$at` como snapshot + deltas posteriores. Devuelve su fecha y el límite (inicio
+     * exclusivo) desde el que hay que sumar los deltas posteriores, o null si no hay snapshot aplicable.
+     *
+     * El corte del snapshot del día D abarca `occurred_at` < inicio del día D+1. Por eso el snapshot usable
+     * para un instante T es el del último día cuyo cierre no pasa de T: el del día anterior a la fecha de T
+     * (así los deltas posteriores cubren exactamente el tramo del propio día de T hasta T).
+     *
+     * @return array{date: string, boundary: Carbon}|null
+     */
+    private function latestSnapshotBefore(string $nodeId, string $at): ?array
+    {
+        $thresholdDate = Carbon::parse($at)->subDay()->toDateString();
+
+        $latest = DB::table('warehouse_stock_snapshots')
+            ->where('node_id', $nodeId)
+            ->where('snapshot_date', '<=', $thresholdDate)
+            ->max('snapshot_date');
+
+        if ($latest === null) {
+            return null;
+        }
+
+        $date = (string) $latest;
+
+        return [
+            'date' => $date,
+            // Los deltas posteriores arrancan en el inicio del día siguiente al corte.
+            'boundary' => Carbon::parse($date)->startOfDay()->addDay(),
+        ];
     }
 
     /**
@@ -547,7 +696,7 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         int $offset = 0,
     ): array {
         // Disponible = cantidad vigente menos lo reservado por picks en curso. Se calcula en SQL con una
-        // expresión fija (sin valores de usuario): recoger primero de donde más hay libre.
+        // expresión fija (sin valores de usuario).
         $query = DB::table('warehouse_location_inventory AS inv')
             ->join('warehouse_locations AS loc', 'loc.id', '=', 'inv.location_id')
             ->where('inv.sku', trim($sku))
@@ -557,7 +706,11 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
             $query->where('inv.node_id', $nodeId);
         }
 
+        // FEFO (W-003/W-087): recoger primero el lote que vence ANTES (expires_at ascendente); las filas sin
+        // vencimiento (stock sin seguimiento de lote) van al final. A igualdad de vencimiento, de donde más
+        // disponible hay (menos viajes) y luego por código (determinista).
         $rows = $query
+            ->orderByRaw('inv.expires_at ASC NULLS LAST')
             ->orderByRaw('inv.quantity - inv.reserved DESC')
             ->orderBy('loc.code')
             ->limit(max(1, $limit))
@@ -567,6 +720,9 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 'inv.node_id',
                 'loc.code',
                 'inv.sku',
+                'inv.lot',
+                'inv.serial',
+                'inv.expires_at',
                 'inv.quantity',
                 'inv.reserved',
             ]);
@@ -580,6 +736,9 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
                 'node_id' => (string) $row->node_id,
                 'code' => (string) $row->code,
                 'sku' => (string) $row->sku,
+                'lot' => $row->lot !== null ? (string) $row->lot : null,
+                'serial' => $row->serial !== null ? (string) $row->serial : null,
+                'expires_at' => $row->expires_at !== null ? $this->toExpiryDate($row->expires_at) : null,
                 'quantity' => $quantity,
                 'reserved' => $reserved,
                 'available' => $quantity - $reserved,
@@ -587,6 +746,14 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         }
 
         return $result;
+    }
+
+    /**
+     * Normaliza la fecha de vencimiento del ledger/inventario a texto `Y-m-d` (la granularidad del FEFO).
+     */
+    private function toExpiryDate(mixed $value): string
+    {
+        return Carbon::parse((string) $value)->format('Y-m-d');
     }
 
     public function resolveBarcode(string $barcode): ?string
@@ -650,11 +817,19 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         return $result;
     }
 
-    public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array
+    public function physicalOnHandByNode(string $nodeId, int $limit = 1000, ?string $afterSku = null): array
     {
         // Suma de cantidad y reservado por SKU para el nodo. Expresiones fijas (sin valores de usuario).
-        $rows = DB::table('warehouse_location_inventory')
-            ->where('node_id', $nodeId)
+        // Paginación por KEYSET: el SKU es la clave de orden, así que la página siguiente filtra `sku > cursor`
+        // (usa el índice `(node_id, sku)`) en vez de un OFFSET profundo. Trunca el filtro antes de agrupar.
+        $query = DB::table('warehouse_location_inventory')
+            ->where('node_id', $nodeId);
+
+        if ($afterSku !== null && $afterSku !== '') {
+            $query->where('sku', '>', $afterSku);
+        }
+
+        $rows = $query
             ->selectRaw('sku, SUM(quantity) AS physical_qty, SUM(reserved) AS reserved')
             ->groupBy('sku')
             ->orderBy('sku')

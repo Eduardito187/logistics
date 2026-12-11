@@ -48,7 +48,7 @@ final class LiveFleetMap extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -261,6 +261,186 @@ final class LiveFleetMap extends Page
         } catch (\Throwable) {
             return [];
         }
+    }
+
+    /**
+     * Línea de tiempo del día para el TIME-LAPSE (MP-009): salidas, entregas e incidentes como eventos
+     * fechados, más la traza GPS muestreada de cada vehículo para moverlo por el mapa al reproducir la
+     * jornada. Se expone como método público para que el navegador la pida bajo demanda (`$wire.replay()`),
+     * no en cada polling. Acotada a la flota visible y con muestreo, para no volcar millones de pings.
+     *
+     * Todo en primitivos; placas ya resueltas (sin UUID visible). Tolerante: cada sección cae a vacío si su
+     * tabla no existe. Sin PII más allá de la placa y el nº de pedido que ya se muestran en el mapa.
+     *
+     * @return array{day: string, from: string, to: string, events: list<array{t: string, type: string, vehicle: string, lat: float, lng: float, label: string}>, tracks: list<array{vehicle: string, points: list<array{t: string, lat: float, lng: float}>}>}
+     */
+    public function replay(?string $day = null): array
+    {
+        $start = $this->operatingDay($day);
+        $from = $start->format(DATE_ATOM);
+        $to = $start->modify('+1 day')->format(DATE_ATOM);
+        $date = $start->format('Y-m-d');
+
+        // Flota a reproducir: la que se ve en vivo (acotada). Mapa id→placa para no exponer UUID.
+        $vehicleIds = [];
+        foreach ($this->livePositions() as $view) {
+            $vehicleIds[] = $view->toArray()['vehicle_id'];
+        }
+        $vehicleIds = array_values(array_unique($vehicleIds));
+
+        return [
+            'day' => $date,
+            'from' => $from,
+            'to' => $to,
+            'events' => $this->replayEvents($date, $from, $to),
+            'tracks' => $this->replayTracks($vehicleIds, $from, $to),
+        ];
+    }
+
+    /**
+     * Eventos fechados del día: entregas (paradas cerradas) e incidentes (alertas de telemetría con punto).
+     * Las salidas no se listan como evento aparte porque el inicio de la traza GPS ya las representa.
+     *
+     * @return list<array{t: string, type: string, vehicle: string, lat: float, lng: float, label: string}>
+     */
+    private function replayEvents(string $date, string $from, string $to): array
+    {
+        $events = [];
+
+        // Entregas: paradas cerradas (COMPLETED o con hora de cierre) de las rutas del día.
+        try {
+            /** @var Collection<int, \stdClass> $rows */
+            $rows = DB::table('execution_driver_route_stops as s')
+                ->join('execution_driver_routes as r', 'r.id', '=', 's.route_id')
+                ->whereDate('r.route_date', $date)
+                ->whereNotNull('s.lat')
+                ->whereNotNull('s.lng')
+                ->where(function ($q): void {
+                    $q->where('s.status', 'COMPLETED')->orWhereNotNull('s.settled_at');
+                })
+                ->orderBy('s.settled_at')
+                ->limit(2000)
+                ->get(['r.vehicle_id', 's.lat', 's.lng', 's.order_reference', 's.settled_at', 's.updated_at']);
+
+            foreach ($rows as $r) {
+                $when = is_string($r->settled_at ?? null) ? $r->settled_at : ($r->updated_at ?? null);
+                if (!is_string($when) || $when === '') {
+                    continue;
+                }
+                $order = is_string($r->order_reference ?? null) && $r->order_reference !== '' ? $r->order_reference : '—';
+                $events[] = [
+                    't' => $when,
+                    'type' => 'delivery',
+                    'vehicle' => VehiclePlates::label((string) $r->vehicle_id) ?? '—',
+                    'lat' => (float) $r->lat,
+                    'lng' => (float) $r->lng,
+                    'label' => __('Delivered').' · '.$order,
+                ];
+            }
+        } catch (\Throwable) {
+            // Sin tabla de ejecución: sin entregas.
+        }
+
+        // Incidentes: alertas de telemetría del día que traen punto geográfico.
+        try {
+            /** @var Collection<int, \stdClass> $rows */
+            $rows = DB::table('telemetry_alerts')
+                ->whereBetween('occurred_at', [$from, $to])
+                ->whereNotNull('lat')
+                ->whereNotNull('lng')
+                ->orderBy('occurred_at')
+                ->limit(2000)
+                ->get(['vehicle_id', 'type', 'lat', 'lng', 'occurred_at']);
+
+            foreach ($rows as $r) {
+                if (!is_string($r->occurred_at ?? null) || $r->occurred_at === '') {
+                    continue;
+                }
+                $events[] = [
+                    't' => $r->occurred_at,
+                    'type' => 'incident',
+                    'vehicle' => VehiclePlates::label((string) $r->vehicle_id) ?? '—',
+                    'lat' => (float) $r->lat,
+                    'lng' => (float) $r->lng,
+                    'label' => __($this->typeLabel((string) $r->type)),
+                ];
+            }
+        } catch (\Throwable) {
+            // Sin tabla de alertas: sin incidentes.
+        }
+
+        return $events;
+    }
+
+    /**
+     * Traza GPS del día por vehículo, muestreada a un tope de puntos para acotar el payload. Un solo
+     * recorrido ordenado por tiempo; el cliente interpola entre puntos. Tolerante a tabla ausente.
+     *
+     * @param  list<string>  $vehicleIds
+     * @return list<array{vehicle: string, points: list<array{t: string, lat: float, lng: float}>}>
+     */
+    private function replayTracks(array $vehicleIds, string $from, string $to): array
+    {
+        $tracks = [];
+        // Cota dura de vehículos para no disparar demasiadas consultas en una reproducción puntual.
+        $vehicleIds = array_slice($vehicleIds, 0, 40);
+        $maxPoints = 240;
+
+        foreach ($vehicleIds as $vehicleId) {
+            try {
+                /** @var Collection<int, \stdClass> $rows */
+                $rows = DB::table('telemetry_pings')
+                    ->where('vehicle_id', $vehicleId)
+                    ->whereBetween('recorded_at', [$from, $to])
+                    ->orderBy('recorded_at')
+                    ->limit(3000)
+                    ->get(['lat', 'lng', 'recorded_at']);
+            } catch (\Throwable) {
+                // Sin tabla de pings: no hay trazas que reproducir.
+                return [];
+            }
+
+            $all = [];
+            foreach ($rows as $r) {
+                if (!is_string($r->recorded_at ?? null) || $r->recorded_at === '') {
+                    continue;
+                }
+                $all[] = ['t' => $r->recorded_at, 'lat' => (float) $r->lat, 'lng' => (float) $r->lng];
+            }
+
+            if ($all === []) {
+                continue;
+            }
+
+            $tracks[] = [
+                'vehicle' => VehiclePlates::label($vehicleId) ?? '—',
+                'points' => $this->sampleEvenly($all, $maxPoints),
+            ];
+        }
+
+        return $tracks;
+    }
+
+    /**
+     * Submuestrea una lista a un máximo de elementos conservando los extremos y el orden (paso uniforme).
+     *
+     * @param  list<array{t: string, lat: float, lng: float}>  $points
+     * @return list<array{t: string, lat: float, lng: float}>
+     */
+    private function sampleEvenly(array $points, int $max): array
+    {
+        $n = count($points);
+        if ($n <= $max || $max < 2) {
+            return $points;
+        }
+
+        $step = ($n - 1) / ($max - 1);
+        $out = [];
+        for ($i = 0; $i < $max; $i++) {
+            $out[] = $points[(int) round($i * $step)];
+        }
+
+        return $out;
     }
 
     /**

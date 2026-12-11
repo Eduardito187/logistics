@@ -89,7 +89,7 @@ final class VehicleRouteResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -187,7 +187,10 @@ final class VehicleRouteResource extends Resource
                     ->native(false)
                     ->options(self::statusOptions()),
             ])
-            ->defaultSort('route_date', 'desc');
+            ->defaultSort('route_date', 'desc')
+            ->emptyStateHeading(__('No routes yet'))
+            ->emptyStateDescription(__('A route is the list of stops a truck follows on a given day. Routes appear once a delivery plan is published.'))
+            ->emptyStateIcon('heroicon-o-map-pin');
     }
 
     public static function infolist(Schema $schema): Schema

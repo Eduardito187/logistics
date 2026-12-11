@@ -63,7 +63,7 @@ final class LegResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -178,6 +178,9 @@ final class LegResource extends Resource
                     ->native(false)
                     ->options(self::corridorOptions()),
             ])
+            ->emptyStateHeading(__('No corridor legs yet'))
+            ->emptyStateDescription(__('Legs are the routes that connect two nodes. Add the first leg to link your network.'))
+            ->emptyStateIcon('heroicon-o-arrows-right-left')
             ->recordActions([
                 ViewAction::make(),
                 self::removeAction(),

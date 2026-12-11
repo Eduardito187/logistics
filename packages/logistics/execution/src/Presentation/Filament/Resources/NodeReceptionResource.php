@@ -66,7 +66,7 @@ final class NodeReceptionResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -192,7 +192,10 @@ final class NodeReceptionResource extends Resource
             ])
             ->deferLoading()
             ->paginationPageOptions([25, 50, 100])
-            ->defaultSort('opened_at', 'desc');
+            ->defaultSort('opened_at', 'desc')
+            ->emptyStateHeading(__('No receptions yet'))
+            ->emptyStateDescription(__('A reception is recorded each time a hub or store receives items from a truck. They appear as goods arrive.'))
+            ->emptyStateIcon('heroicon-o-inbox-arrow-down');
     }
 
     public static function infolist(Schema $schema): Schema

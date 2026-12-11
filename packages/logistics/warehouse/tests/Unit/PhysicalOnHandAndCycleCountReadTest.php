@@ -59,7 +59,7 @@ function readFakeStore(array $onHand = [], array $counts = []): WarehouseQuerySt
             return $this->counts;
         }
 
-        public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array
+        public function physicalOnHandByNode(string $nodeId, int $limit = 1000, ?string $afterSku = null): array
         {
             return $this->onHand;
         }

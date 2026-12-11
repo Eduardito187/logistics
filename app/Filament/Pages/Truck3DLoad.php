@@ -42,7 +42,7 @@ final class Truck3DLoad extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -84,14 +84,25 @@ final class Truck3DLoad extends Page
     public function vehicleOptions(): array
     {
         try {
-            /** @var array<string, string> $options */
-            $options = DB::table('fleet_vehicles')
+            $rows = DB::table('fleet_vehicles')
                 ->orderBy('plate')
-                ->pluck('plate', 'id')
-                ->map(static fn (mixed $plate): string => is_scalar($plate) ? (string) $plate : '')
-                ->all();
+                ->get(['id', 'plate', 'model']);
         } catch (Throwable) {
             return [];
+        }
+
+        /** @var array<string, string> $options */
+        $options = [];
+        foreach ($rows as $row) {
+            $data = (array) $row;
+            $id = isset($data['id']) && is_scalar($data['id']) ? (string) $data['id'] : '';
+            if ($id === '') {
+                continue;
+            }
+            $plate = isset($data['plate']) && is_scalar($data['plate']) ? (string) $data['plate'] : '';
+            $model = isset($data['model']) && is_scalar($data['model']) ? trim((string) $data['model']) : '';
+            // Etiqueta legible: placa — modelo (nunca UUID). El modelo es opcional.
+            $options[$id] = $model !== '' ? $plate.' — '.$model : $plate;
         }
 
         return $options;
@@ -176,9 +187,25 @@ final class Truck3DLoad extends Page
             $out[] = __(':count package(s) have no dimensions in the catalog and could not be placed.', ['count' => $view->noDimensionUnits]);
         }
 
+        // Cobertura por destino (TR-004): avisar si alguna parada no sale completa.
+        if ($view->destinations !== []) {
+            if ($view->hasIncompleteDestination()) {
+                $incomplete = 0;
+                foreach ($view->destinations as $destination) {
+                    if (!$destination['complete']) {
+                        $incomplete++;
+                    }
+                }
+                $out[] = __(':count destination(s) are not fully loaded — some units were left behind.', ['count' => $incomplete]);
+            } else {
+                $out[] = __('All destinations come out complete.');
+            }
+        }
+
         if ($view->fitsAll && $view->placedCount > 0) {
             $out[] = __('All packages fit inside the cargo box.');
             $out[] = __('Load the heaviest and largest packages first, following the loading order.');
+            $out[] = __('First delivery stop is loaded last so it stays near the door (LIFO).');
         }
 
         return $out;
@@ -216,6 +243,17 @@ final class Truck3DLoad extends Page
             'weight_pct' => 0.0,
             'geometric_utilization' => null,
             'plan_date' => $planDate,
+            'metrics' => [
+                'cg_x_cm' => null,
+                'cg_y_cm' => null,
+                'cg_z_cm' => null,
+                'cg_length_fraction' => null,
+                'cg_width_fraction' => null,
+                'cg_height_fraction' => null,
+                'front_axle_share' => 0.5,
+                'rear_axle_share' => 0.5,
+            ],
+            'destinations' => [],
             'facts' => [
                 'plan_exists' => false,
                 'fits_all' => true,
@@ -223,6 +261,7 @@ final class Truck3DLoad extends Page
                 'overflow_units' => 0,
                 'no_dimension_units' => 0,
                 'has_cargo_dimensions' => false,
+                'incomplete_destinations' => 0,
             ],
             'suggestions' => [__('No plan for this vehicle on this date.')],
         ];

@@ -7,13 +7,17 @@ namespace App\Filament\Pages;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
+use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprint;
 use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocation;
 use Logistics\Warehouse\Application\Command\SetLocationGeometry\SetLocationGeometry;
 use Logistics\Warehouse\Application\Command\SetLocationKind\SetLocationKind;
@@ -24,6 +28,7 @@ use Logistics\Warehouse\Application\Query\GetWarehouseLayoutAt\GetWarehouseLayou
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
 use Logistics\Warehouse\Application\ReadModel\WarehouseLayoutView;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
+use Logistics\Warehouse\Presentation\Support\WarehouseBinMetrics;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -58,7 +63,7 @@ final class Warehouse3DTwin extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -255,6 +260,277 @@ final class Warehouse3DTwin extends Page
     }
 
     /**
+     * Salud POR BIN para la capa de "modo de color" del gemelo (roadmap 3D GW-002): reservas, reservas
+     * colgadas, sobre-capacidad, discrepancia de conteo y SKU sin barcode, como MAPA location_id → flags
+     * (primitivos). Es inteligencia DERIVADA de los read models del WMS (misma familia que WarehouseHealthReport,
+     * la fuente de salud de Ola 1), expuesta por-bin para que el navegador la fusione con el layout y pinte cada
+     * bin. Tolerante: mapa vacío si no hay nodo o la lectura falla. Lo pide el navegador al cambiar de nodo o de
+     * modo de color (`$wire.binMetrics(nodeId)`).
+     *
+     * @return array<string, array{reserved: int, dangling: bool, over_capacity: bool, discrepancy: bool, missing_barcode: bool}>
+     */
+    public function binMetrics(string $nodeId): array
+    {
+        if (trim($nodeId) === '') {
+            return [];
+        }
+
+        try {
+            return (new WarehouseBinMetrics)->forNode($nodeId);
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Anotaciones/pins de un nodo para el gemelo (roadmap 3D GW-011): notas cortas ancladas a un bin. Es un
+     * dato PRESENTACIONAL del visor (no dominio): se lee directo de `warehouse_bin_annotations` (tolerante,
+     * primitivos), igual que la lista de nodos del selector. Lo pide el navegador al cambiar de nodo
+     * (`$wire.binAnnotations(nodeId)`). Tolerante: lista vacía si no hay nodo o la tabla no existe todavía.
+     *
+     * @return list<array{id: string, location_id: string, body: string, status: string, created_at: string|null}>
+     */
+    public function binAnnotations(string $nodeId): array
+    {
+        $nodeId = trim($nodeId);
+        if ($nodeId === '') {
+            return [];
+        }
+
+        try {
+            $rows = DB::table('warehouse_bin_annotations')
+                ->where('node_id', $nodeId)
+                ->orderByDesc('created_at')
+                ->limit(500)
+                ->get(['id', 'location_id', 'body', 'status', 'created_at']);
+        } catch (Throwable) {
+            return [];
+        }
+
+        return array_map(static fn (\stdClass $row): array => [
+            'id' => (string) $row->id,
+            'location_id' => (string) $row->location_id,
+            'body' => (string) $row->body,
+            'status' => (string) $row->status,
+            'created_at' => $row->created_at !== null ? Carbon::parse((string) $row->created_at)->toIso8601String() : null,
+        ], $rows->all());
+    }
+
+    /**
+     * Crea una anotación anclada a un bin y devuelve la lista actualizada del nodo. Lo llama el panel de
+     * anotaciones (`$wire.saveBinAnnotation(data)`) tras elegir un bin y escribir la nota. Solo oficina
+     * (la página ya es OfficeOnly; se reverifica por si se llama por Livewire directo). PK UUID v7. Tolerante.
+     *
+     * @param  array<string, mixed>                                                                           $data
+     * @return list<array{id: string, location_id: string, body: string, status: string, created_at: string|null}>
+     */
+    public function saveBinAnnotation(array $data): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        $locationId = trim((string) ($data['location_id'] ?? ''));
+        $body = trim((string) ($data['body'] ?? ''));
+        if (!self::canAccess() || trim($nodeId) === '' || $locationId === '' || $body === '') {
+            return $this->binAnnotations($nodeId);
+        }
+
+        try {
+            DB::table('warehouse_bin_annotations')->insert([
+                'id' => (string) Str::uuid7(),
+                'node_id' => $nodeId,
+                'location_id' => $locationId,
+                // Se acota el largo para que el pin no cargue un texto arbitrariamente grande.
+                'body' => mb_substr($body, 0, 500),
+                'status' => 'open',
+                'author_id' => $this->authorId(),
+                'created_at' => Carbon::now(),
+                'resolved_at' => null,
+            ]);
+            Notification::make()->title(__('Annotation added.'))->success()->send();
+        } catch (Throwable) {
+            Notification::make()->title(__('Could not save the annotation.'))->danger()->send();
+        }
+
+        return $this->binAnnotations($nodeId);
+    }
+
+    /**
+     * Marca una anotación como resuelta (sin borrarla) y devuelve la lista actualizada del nodo. Solo oficina.
+     * Tolerante.
+     *
+     * @return list<array{id: string, location_id: string, body: string, status: string, created_at: string|null}>
+     */
+    public function resolveBinAnnotation(string $id): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        $id = trim($id);
+        if (!self::canAccess() || $id === '') {
+            return $this->binAnnotations($nodeId);
+        }
+
+        try {
+            DB::table('warehouse_bin_annotations')
+                ->where('id', $id)
+                ->update(['status' => 'done', 'resolved_at' => Carbon::now()]);
+        } catch (Throwable) {
+            // Fallo tolerante: se devuelve la lista actual sin romper el visor.
+        }
+
+        return $this->binAnnotations($nodeId);
+    }
+
+    /**
+     * Borra una anotación y devuelve la lista actualizada del nodo. Solo oficina. Tolerante.
+     *
+     * @return list<array{id: string, location_id: string, body: string, status: string, created_at: string|null}>
+     */
+    public function deleteBinAnnotation(string $id): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        $id = trim($id);
+        if (!self::canAccess() || $id === '') {
+            return $this->binAnnotations($nodeId);
+        }
+
+        try {
+            DB::table('warehouse_bin_annotations')->where('id', $id)->delete();
+        } catch (Throwable) {
+            // Fallo tolerante: se devuelve la lista actual sin romper el visor.
+        }
+
+        return $this->binAnnotations($nodeId);
+    }
+
+    /**
+     * Id del usuario autenticado del admin para auditar el autor de la anotación (null si no hay sesión). Se
+     * normaliza a string porque el id del usuario del admin es entero.
+     */
+    private function authorId(): ?string
+    {
+        $id = Auth::id();
+
+        return $id === null ? null : (string) $id;
+    }
+
+    /**
+     * Buscador global del gemelo (roadmap 3D GW-012): resuelve una consulta (SKU con stock, o código de bin)
+     * a las ubicaciones que la contienen y DEVUELVE SU POSICIÓN 3D (de los bins colocados del layout) para que
+     * el navegador VUELE la cámara al match y lo resalte. Incluye `oldest_stock_at` por bin para que el cliente
+     * resalte el lote más antiguo (criterio FEFO: lo que debe salir primero; mejor proxy disponible sin fecha de
+     * vencimiento por lote). Solo lectura por el QueryBus (GetLocationsForSku) + el layout (GetWarehouseLayout);
+     * nunca Eloquent ni dominio directo. Tolerante: lista vacía si no hay match o la lectura falla.
+     *
+     * @return list<array{location_id: string, code: string, path_label: string, quantity: int, pos_x: float | null, pos_y: float | null, pos_z: float | null, oldest_stock_at: string | null, matched_by: string}>
+     */
+    public function searchLocations(string $nodeId, string $query): array
+    {
+        $query = trim($query);
+        $nodeId = trim($nodeId);
+        if ($query === '' || $nodeId === '') {
+            return [];
+        }
+
+        // Posición y antigüedad por bin, desde el layout (una sola lectura CQRS). Clave por id y por código.
+        $binById = [];
+        $binByCode = [];
+        foreach ($this->layout($nodeId)['bins'] as $bin) {
+            $id = (string) ($bin['location_id'] ?? '');
+            if ($id !== '') {
+                $binById[$id] = $bin;
+            }
+            $code = strtoupper((string) ($bin['code'] ?? ''));
+            if ($code !== '') {
+                $binByCode[$code] = $bin;
+            }
+        }
+
+        /** @var array<string, array{location_id: string, code: string, path_label: string, quantity: int, pos_x: float | null, pos_y: float | null, pos_z: float | null, oldest_stock_at: string | null, matched_by: string}> $matches */
+        $matches = [];
+
+        // 1) SKU con stock → sus ubicaciones (con cantidad y ruta legible), enriquecidas con la posición del bin.
+        try {
+            /** @var list<SkuLocationView> $views */
+            $views = app(QueryBus::class)->ask(new GetLocationsForSku(
+                sku: $query,
+                nodeId: $nodeId,
+                withStockOnly: true,
+                limit: 200,
+                offset: 0,
+            ));
+            foreach ($views as $view) {
+                $bin = $binById[$view->locationId] ?? null;
+                $matches[$view->locationId] = [
+                    'location_id' => $view->locationId,
+                    'code' => $view->code,
+                    'path_label' => $view->pathLabel,
+                    'quantity' => $view->quantity,
+                    'pos_x' => $this->binFloat($bin, 'pos_x'),
+                    'pos_y' => $this->binFloat($bin, 'pos_y'),
+                    'pos_z' => $this->binFloat($bin, 'pos_z'),
+                    'oldest_stock_at' => $this->binString($bin, 'oldest_stock_at'),
+                    'matched_by' => 'sku',
+                ];
+            }
+        } catch (Throwable) {
+            // Sin stock o lectura caída: se intenta igual el match por código de bin abajo.
+        }
+
+        // 2) Código de bin EXACTO (case-insensitive): el almacenero suele buscar por ubicación directamente.
+        $codeKey = strtoupper($query);
+        if (isset($binByCode[$codeKey])) {
+            $bin = $binByCode[$codeKey];
+            $id = (string) ($bin['location_id'] ?? '');
+            if ($id !== '' && !isset($matches[$id])) {
+                $matches[$id] = [
+                    'location_id' => $id,
+                    'code' => (string) ($bin['code'] ?? ''),
+                    'path_label' => (string) ($bin['path_label'] ?? ''),
+                    'quantity' => (int) ($bin['occupied_qty'] ?? 0),
+                    'pos_x' => $this->binFloat($bin, 'pos_x'),
+                    'pos_y' => $this->binFloat($bin, 'pos_y'),
+                    'pos_z' => $this->binFloat($bin, 'pos_z'),
+                    'oldest_stock_at' => $this->binString($bin, 'oldest_stock_at'),
+                    'matched_by' => 'bin',
+                ];
+            }
+        }
+
+        return array_values($matches);
+    }
+
+    /**
+     * Lee un campo float opcional de un bin del layout (null si el bin es null o el valor no es numérico).
+     *
+     * @param array<string, mixed>|null $bin
+     */
+    private function binFloat(?array $bin, string $key): ?float
+    {
+        if ($bin === null) {
+            return null;
+        }
+        $value = $bin[$key] ?? null;
+
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    /**
+     * Lee un campo string opcional de un bin del layout (null si el bin es null o el valor es vacío).
+     *
+     * @param array<string, mixed>|null $bin
+     */
+    private function binString(?array $bin, string $key): ?string
+    {
+        if ($bin === null) {
+            return null;
+        }
+        $value = $bin[$key] ?? null;
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        return $value;
+    }
+
+    /**
      * Define (o redefine) la ENVOLVENTE del nodo (ancho/fondo/alto en metros + punto de salida opcional) y
      * devuelve el layout repintado. Lo llama el editor del panel derecho (`$wire.saveEnvelope(data)`). El
      * punto de salida es ambas-o-ninguna: si falta una coordenada, se omiten las dos. Solo oficina (la página ya
@@ -342,6 +618,84 @@ final class Warehouse3DTwin extends Page
             ->send();
 
         return $after;
+    }
+
+    /**
+     * Materializa el PLANO del diseñador visual (vista de planta): fija la envolvente y da de alta/posiciona
+     * las ubicaciones reales de cada celda marcada como rack (una por nivel). Lo llama el lienzo 2D
+     * (`$wire.buildFromBlueprint(data)`). Aditivo e idempotente (ver BuildWarehouseFromBlueprint). Solo
+     * oficina. Tolerante: ante error avisa y devuelve el layout actual sin romper el visor.
+     *
+     * @param  array<string, mixed>                                                                                                                                              $data
+     * @return array{node_id: string, envelope: array{width: float, depth: float, height: float, exit_x: float|null, exit_y: float|null}|null, bins: list<array<string, mixed>>}
+     */
+    public function buildFromBlueprint(array $data): array
+    {
+        $nodeId = (string) ($this->nodeId ?? '');
+        if (!self::canAccess() || trim($nodeId) === '') {
+            return $this->failed($nodeId);
+        }
+
+        try {
+            app(CommandBus::class)->dispatch(new BuildWarehouseFromBlueprint(
+                nodeId: $nodeId,
+                cols: $this->positiveInt($data['cols'] ?? null, 1),
+                rows: $this->positiveInt($data['rows'] ?? null, 1),
+                cellSize: $this->float($data['cell_size'] ?? null, 1.0),
+                levels: $this->positiveInt($data['levels'] ?? null, 1),
+                levelHeight: $this->float($data['level_height'] ?? null, 1.5),
+                rackCells: $this->sanitizeCells($data['rack_cells'] ?? null),
+                exitCol: $this->optionalInt($data['exit_col'] ?? null),
+                exitRow: $this->optionalInt($data['exit_row'] ?? null),
+            ));
+        } catch (Throwable) {
+            return $this->failed($nodeId, __('Could not build the warehouse. Check the grid size and cells.'));
+        }
+
+        $after = $this->layout($nodeId);
+        Notification::make()->title(__('Warehouse built from the floor plan.'))->success()->send();
+
+        return $after;
+    }
+
+    /**
+     * Normaliza la lista de celdas del plano a `list<array{col:int,row:int}>` (descarta entradas mal formadas).
+     *
+     * @return list<array{col: int, row: int}>
+     */
+    private function sanitizeCells(mixed $cells): array
+    {
+        if (!is_array($cells)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($cells as $cell) {
+            if (!is_array($cell) || !isset($cell['col'], $cell['row']) || !is_numeric($cell['col']) || !is_numeric($cell['row'])) {
+                continue;
+            }
+            $out[] = ['col' => (int) $cell['col'], 'row' => (int) $cell['row']];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Entero positivo con valor por defecto (las entradas llegan como string/number).
+     */
+    private function positiveInt(mixed $value, int $default): int
+    {
+        $int = is_numeric($value) ? (int) $value : $default;
+
+        return $int >= 1 ? $int : $default;
+    }
+
+    /**
+     * Entero opcional (null si viene vacío o no numérico).
+     */
+    private function optionalInt(mixed $value): ?int
+    {
+        return is_numeric($value) ? (int) $value : null;
     }
 
     /**
@@ -736,6 +1090,8 @@ final class Warehouse3DTwin extends Page
             'nodeOptions' => $this->nodeOptions(),
             'nodeId' => $nodeId,
             'initialLayout' => $nodeId !== '' ? $this->layout($nodeId) : ['node_id' => '', 'envelope' => null, 'bins' => []],
+            // Anotaciones/pins del nodo inicial (GW-011); el navegador las repide al cambiar de nodo.
+            'initialAnnotations' => $nodeId !== '' ? $this->binAnnotations($nodeId) : [],
         ];
     }
 }

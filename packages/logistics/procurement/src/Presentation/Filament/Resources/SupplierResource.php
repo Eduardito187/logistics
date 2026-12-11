@@ -46,7 +46,7 @@ final class SupplierResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -153,6 +153,9 @@ final class SupplierResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No suppliers yet'))
+            ->emptyStateDescription(__('Suppliers are the companies you buy goods from. Add the first supplier to start purchasing.'))
+            ->emptyStateIcon('heroicon-o-truck')
             ->recordActions([
                 EditAction::make(),
                 // Suspender: despacha SuspendSupplier al bus. Visible si no está suspendido.

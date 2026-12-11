@@ -37,6 +37,8 @@ final class RealtimeChannels
 
     public const string TOPIC_LOADING = 'loading';
 
+    public const string TOPIC_WAREHOUSE = 'warehouse';
+
     /**
      * Canales a los que se EMITE un hecho del tema, según la ciudad a la que pertenece (compatibilidad:
      * `all` + ciudad). Para hechos con más dimensiones usar `forEntity`.

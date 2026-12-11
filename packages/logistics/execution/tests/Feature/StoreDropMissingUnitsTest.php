@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Logistics\Execution\Application\Command\RecordStoreDrop\RecordStoreDrop;
 use Logistics\Execution\Application\Query\GetDeliveryState\GetDeliveryState;
@@ -17,10 +16,6 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\ShipmentRecord;
 // chofer en su entrega en tienda (`missing_units`: producto + motivo). El pedido queda igual «listo para
 // retirar»; el faltante queda en la entrega, en el hecho del outbox y en la lectura de la entrega.
 beforeEach(function (): void {
-    if (!Schema::hasColumn('execution_deliveries', 'store_drop_missing_units')) {
-        test()->markTestSkipped('execution_deliveries.store_drop_missing_units todavía no existe (migración pendiente).');
-    }
-
     $this->withoutMiddleware();
 })->skip(
     env('DB_CONNECTION') !== 'pgsql',

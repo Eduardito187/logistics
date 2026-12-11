@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Procurement\Domain\Model;
 
+use Logistics\Procurement\Domain\Event\ImportGoodsReceived;
 use Logistics\Procurement\Domain\Event\PurchaseOrderApproved;
 use Logistics\Procurement\Domain\Event\PurchaseOrderCancelled;
 use Logistics\Procurement\Domain\Event\PurchaseOrderClosed;
@@ -40,6 +41,7 @@ final class PurchaseOrder extends AggregateRoot
         private readonly string $incoterm,
         private PurchaseOrderStatus $status,
         private array $lines,
+        private readonly bool $isImport,
     ) {}
 
     /**
@@ -54,6 +56,7 @@ final class PurchaseOrder extends AggregateRoot
         string $currency,
         string $incoterm,
         array $lines,
+        bool $isImport = false,
     ): self {
         $number = trim($number);
         if ($number === '') {
@@ -63,7 +66,7 @@ final class PurchaseOrder extends AggregateRoot
         $incoterm = self::normalizeIncoterm($incoterm);
         $lines = self::normalizeLines($lines);
 
-        $po = new self($id, $supplierId, $number, $currency, $incoterm, PurchaseOrderStatus::Draft, $lines);
+        $po = new self($id, $supplierId, $number, $currency, $incoterm, PurchaseOrderStatus::Draft, $lines, $isImport);
         $po->recordEvent(new PurchaseOrderCreated(
             $id->toString(),
             $number,
@@ -89,8 +92,9 @@ final class PurchaseOrder extends AggregateRoot
         string $incoterm,
         PurchaseOrderStatus $status,
         array $lines,
+        bool $isImport = false,
     ): self {
-        return new self($id, $supplierId, $number, $currency, $incoterm, $status, $lines);
+        return new self($id, $supplierId, $number, $currency, $incoterm, $status, $lines, $isImport);
     }
 
     /**
@@ -183,6 +187,24 @@ final class PurchaseOrder extends AggregateRoot
 
         $this->lines = array_values($lines);
         $this->status = $this->recalculateStatus();
+
+        // Camino ÚNICO de stock (I-040/I-082): una OC de IMPORTACIÓN NO crea stock en inventory al recibir;
+        // emite el hecho que `customs` consume para abrir/alimentar la entrada bonded. El stock nacerá recién
+        // al NACIONALIZAR (customs.goods_nationalized). Una OC nacional sigue emitiendo el PIN a inventory.
+        if ($this->isImport) {
+            $this->recordEvent(new ImportGoodsReceived(
+                $this->id->toString(),
+                $this->number,
+                $this->supplierId->toString(),
+                $warehouseId,
+                $this->currency,
+                $this->incoterm,
+                $eventLines,
+            ));
+
+            return;
+        }
+
         $this->recordEvent(new PurchaseOrderReceived(
             $this->id->toString(),
             $this->number,
@@ -331,6 +353,15 @@ final class PurchaseOrder extends AggregateRoot
     public function status(): PurchaseOrderStatus
     {
         return $this->status;
+    }
+
+    /**
+     * ¿Es una OC de IMPORTACIÓN? Si lo es, su recepción NO crea stock directo: pasa por el depósito
+     * transitorio aduanero (bonded) y el stock nace al nacionalizar (camino único de stock, I-040/I-082).
+     */
+    public function isImport(): bool
+    {
+        return $this->isImport;
     }
 
     /**

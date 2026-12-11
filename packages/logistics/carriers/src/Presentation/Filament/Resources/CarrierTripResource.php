@@ -62,7 +62,7 @@ final class CarrierTripResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -184,7 +184,10 @@ final class CarrierTripResource extends Resource
                 ViewAction::make(),
                 self::startAction(),
                 self::closeAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No carrier trips yet'))
+            ->emptyStateDescription(__('A carrier trip is a journey you schedule for an outside transport company and fill with shipments. Use the create button to schedule the first one.'))
+            ->emptyStateIcon('heroicon-o-truck');
     }
 
     public static function infolist(Schema $schema): Schema

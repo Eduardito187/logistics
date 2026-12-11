@@ -90,7 +90,7 @@ final class PromiseResource extends Resource
      */
     public static function getNavigationGroup(): string
     {
-        return __('Customer experience');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -346,6 +346,9 @@ final class PromiseResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
+            ->emptyStateHeading(__('No delivery promises yet'))
+            ->emptyStateDescription(__('Promises are the delivery dates and time slots offered to customers. The first one appears when a promise is quoted.'))
+            ->emptyStateIcon('heroicon-o-clock')
             ->defaultSort('slot_date', 'desc');
     }
 

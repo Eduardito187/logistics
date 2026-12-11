@@ -58,7 +58,7 @@ final class TelemetryAlertResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -273,7 +273,10 @@ final class TelemetryAlertResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No alerts yet'))
+            ->emptyStateDescription(__('Alerts flag when a vehicle is used in a way it should not be, such as speeding or entering a no-go area. They show up here on their own when that happens.'))
+            ->emptyStateIcon('heroicon-o-exclamation-triangle');
     }
 
     /**

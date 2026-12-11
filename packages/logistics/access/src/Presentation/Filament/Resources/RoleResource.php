@@ -51,7 +51,7 @@ final class RoleResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -277,7 +277,10 @@ final class RoleResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No roles yet'))
+            ->emptyStateDescription(__('A role is a group of permissions you can give to people, so you set them up once instead of one by one. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-user-group');
     }
 
     /**

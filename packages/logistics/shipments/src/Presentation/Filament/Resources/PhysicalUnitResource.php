@@ -91,7 +91,7 @@ final class PhysicalUnitResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getModelLabel(): string
@@ -194,7 +194,10 @@ final class PhysicalUnitResource extends Resource
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
-            ]);
+            ])
+            ->emptyStateHeading(__('No items yet'))
+            ->emptyStateDescription(__('Each row is one physical item of an order, shown by product name and SKU. They appear once an order is split into items to ship.'))
+            ->emptyStateIcon('heroicon-o-cube');
     }
 
     /**

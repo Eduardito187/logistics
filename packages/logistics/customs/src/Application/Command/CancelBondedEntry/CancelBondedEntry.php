@@ -14,5 +14,8 @@ final readonly class CancelBondedEntry implements Command
     public function __construct(
         public string $bondedEntryId,
         public string $reason,
+        // Actor auditado (I-035): sale del token en Presentation, nunca del body.
+        public ?string $actorUserId = null,
+        public ?string $actorDeviceId = null,
     ) {}
 }

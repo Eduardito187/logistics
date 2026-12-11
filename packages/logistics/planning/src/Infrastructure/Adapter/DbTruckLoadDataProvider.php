@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Planning\Infrastructure\Adapter;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Logistics\Planning\Application\Contract\TruckLoadDataProvider;
 use Logistics\Planning\Application\ReadModel\TruckLoadData;
 use Logistics\Planning\Domain\ValueObject\LoadItem;
@@ -111,51 +112,72 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
     }
 
     /**
-     * Bultos del plan agrupados por SKU (una caja por producto con su cantidad total), con medidas y peso
-     * del catálogo. Lee las paradas → envíos → líneas en lote y une con el catálogo por canonical_sku.
+     * Bultos del plan agrupados por PARADA + SKU (una caja por producto y destino, con su cantidad total),
+     * con medidas y peso del catálogo, y la parada de entrega a la que pertenecen (para la estiba LIFO y la
+     * cobertura por destino). Lee las paradas → envíos → líneas en lote y une con el catálogo por
+     * canonical_sku.
      *
      * @return list<LoadItem>
      */
     private function itemsForPlan(string $planId): array
     {
-        $shipmentIds = $this->shipmentIds($planId);
-        if ($shipmentIds === []) {
+        $stops = $this->stops($planId);
+        if ($stops === []) {
             return [];
         }
 
-        // Líneas de los envíos del plan, agregadas por SKU: cantidad total y un nombre legible por SKU.
-        /** @var array<string, array{qty: int, name: string}> $bySku */
-        $bySku = [];
+        // Las claves numéricas se vuelven int en PHP: se normalizan a string para las consultas por lote.
+        $shipmentIds = array_values(array_unique(array_map(
+            static fn (int | string $id): string => (string) $id,
+            array_keys($stops),
+        )));
+
+        // Líneas de los envíos del plan, agregadas por PARADA + SKU: cantidad y un nombre legible por SKU.
+        // La clave combina la secuencia de parada y el SKU para no mezclar el mismo producto de dos destinos.
+        /** @var array<string, array{sku: string, name: string, sequence: int|null, destination: string, qty: int}> $byStopSku */
+        $byStopSku = [];
         foreach (array_chunk($shipmentIds, self::CHUNK_SIZE) as $chunk) {
             foreach ($this->lines($chunk) as $line) {
                 $sku = $line['sku'];
                 if ($sku === '') {
                     continue;
                 }
-                if (!isset($bySku[$sku])) {
-                    $bySku[$sku] = ['qty' => 0, 'name' => $line['name']];
+                $stop = $stops[$line['shipment_id']] ?? ['sequence' => null, 'destination' => ''];
+                $key = ($stop['sequence'] ?? 0).'|'.$sku;
+                if (!isset($byStopSku[$key])) {
+                    $byStopSku[$key] = [
+                        'sku' => $sku,
+                        'name' => $line['name'],
+                        'sequence' => $stop['sequence'],
+                        'destination' => $stop['destination'],
+                        'qty' => 0,
+                    ];
                 }
-                $bySku[$sku]['qty'] += $line['qty'];
-                if ($bySku[$sku]['name'] === '' && $line['name'] !== '') {
-                    $bySku[$sku]['name'] = $line['name'];
+                $byStopSku[$key]['qty'] += $line['qty'];
+                if ($byStopSku[$key]['name'] === '' && $line['name'] !== '') {
+                    $byStopSku[$key]['name'] = $line['name'];
                 }
             }
         }
 
-        if ($bySku === []) {
+        if ($byStopSku === []) {
             return [];
         }
 
-        // Las claves numéricas de $bySku se convierten a int en PHP: se normalizan a string para el catálogo.
-        $skus = array_map(static fn (int | string $sku): string => (string) $sku, array_keys($bySku));
-        $specs = $this->catalogSpecs($skus);
+        /** @var array<string, true> $skuSet */
+        $skuSet = [];
+        foreach ($byStopSku as $agg) {
+            $skuSet[$agg['sku']] = true;
+        }
+        // Las claves numéricas se vuelven int en PHP: se normalizan a string para el catálogo.
+        $specs = $this->catalogSpecs(array_map(static fn (int | string $sku): string => (string) $sku, array_keys($skuSet)));
 
         $items = [];
-        foreach ($bySku as $skuKey => $agg) {
+        foreach ($byStopSku as $agg) {
             if ($agg['qty'] < 1) {
                 continue;
             }
-            $sku = (string) $skuKey;
+            $sku = $agg['sku'];
             $spec = $specs[$sku] ?? null;
             // Nombre del catálogo primero; si no, el nombre de la línea; nunca vacío (cae al propio SKU).
             $name = $spec['name'] ?? '';
@@ -174,52 +196,69 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
                 heightCm: $spec['height_cm'] ?? null,
                 weightKg: $spec['weight_kg'] ?? null,
                 quantity: $agg['qty'],
+                stopSequence: $agg['sequence'],
+                destinationLabel: $agg['destination'],
+                fragile: $spec['fragile'] ?? false,
+                stackable: $spec['stackable'] ?? true,
+                rotatable: $spec['rotatable'] ?? true,
+                maxStackWeightKg: $spec['max_stack_weight_kg'] ?? null,
             );
         }
 
-        // Orden estable por etiqueta para que la lista no dependa del orden del hash del agrupado.
+        // Orden estable por parada + etiqueta para que la lista no dependa del orden del hash del agrupado.
         // usort conserva la lista (claves 0..n), así que no hace falta array_values.
-        usort($items, static fn (LoadItem $a, LoadItem $b): int => [$a->label, $a->sku] <=> [$b->label, $b->sku]);
+        usort($items, static fn (LoadItem $a, LoadItem $b): int => [$a->stopSequence ?? 0, $a->label, $a->sku] <=> [$b->stopSequence ?? 0, $b->label, $b->sku]);
 
         return $items;
     }
 
     /**
-     * Ids de envío de las paradas del plan. Tolerante: vacío si falla.
+     * Paradas del plan: map shipment_id → {secuencia de entrega, destino legible}. El destino es el nombre
+     * del cliente o, en su defecto, la referencia del pedido (nunca un UUID). Tolerante: vacío si falla.
      *
-     * @return list<string>
+     * @return array<string, array{sequence: int|null, destination: string}>
      */
-    private function shipmentIds(string $planId): array
+    private function stops(string $planId): array
     {
         try {
-            /** @var list<string> $ids */
-            $ids = DB::table('planning_plan_stops')
+            $rows = DB::table('planning_plan_stops')
                 ->where('plan_id', $planId)
-                ->pluck('shipment_id')
-                ->map(static fn (mixed $id): string => is_scalar($id) ? (string) $id : '')
-                ->filter(static fn (string $id): bool => $id !== '')
-                ->unique()
-                ->values()
-                ->all();
+                ->get(['shipment_id', 'sequence', 'customer_name', 'order_reference']);
         } catch (Throwable) {
             return [];
         }
 
-        return $ids;
+        /** @var array<string, array{sequence: int|null, destination: string}> $stops */
+        $stops = [];
+        foreach ($rows as $row) {
+            $data = (array) $row;
+            $shipmentId = isset($data['shipment_id']) && is_scalar($data['shipment_id']) ? (string) $data['shipment_id'] : '';
+            if ($shipmentId === '') {
+                continue;
+            }
+            $customer = isset($data['customer_name']) && is_scalar($data['customer_name']) ? trim((string) $data['customer_name']) : '';
+            $reference = isset($data['order_reference']) && is_scalar($data['order_reference']) ? trim((string) $data['order_reference']) : '';
+            $stops[$shipmentId] = [
+                'sequence' => isset($data['sequence']) && is_numeric($data['sequence']) ? (int) $data['sequence'] : null,
+                'destination' => $customer !== '' ? $customer : $reference,
+            ];
+        }
+
+        return $stops;
     }
 
     /**
-     * Líneas (sku, nombre, cantidad) de un lote de envíos. Tolerante: vacío si falla.
+     * Líneas (envío, sku, nombre, cantidad) de un lote de envíos. Tolerante: vacío si falla.
      *
-     * @param  list<string>                                     $shipmentIds
-     * @return list<array{sku: string, name: string, qty: int}>
+     * @param  list<string>                                                          $shipmentIds
+     * @return list<array{shipment_id: string, sku: string, name: string, qty: int}>
      */
     private function lines(array $shipmentIds): array
     {
         try {
             $rows = DB::table('shipment_lines')
                 ->whereIn('shipment_id', $shipmentIds)
-                ->get(['sku', 'product_name', 'quantity']);
+                ->get(['shipment_id', 'sku', 'product_name', 'quantity']);
         } catch (Throwable) {
             return [];
         }
@@ -228,6 +267,7 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
         foreach ($rows as $row) {
             $data = (array) $row;
             $lines[] = [
+                'shipment_id' => isset($data['shipment_id']) && is_scalar($data['shipment_id']) ? (string) $data['shipment_id'] : '',
                 'sku' => isset($data['sku']) && is_scalar($data['sku']) ? trim((string) $data['sku']) : '',
                 'name' => isset($data['product_name']) && is_scalar($data['product_name']) ? trim((string) $data['product_name']) : '',
                 'qty' => isset($data['quantity']) && is_numeric($data['quantity']) ? (int) $data['quantity'] : 0,
@@ -238,20 +278,43 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
     }
 
     /**
-     * Medidas físicas y nombre del catálogo por canonical_sku, en lote. Tolerante: vacío si el catálogo no
-     * está desplegado o la consulta falla (los bultos quedan sin dimensiones → no colocados).
+     * Medidas físicas, nombre y banderas de estiba del catálogo por canonical_sku, en lote. Tolerante:
+     * vacío si el catálogo no está desplegado o la consulta falla (los bultos quedan sin dimensiones → no
+     * colocados). Las banderas de estiba (fragile/stackable/rotatable/max_stack_weight_kg) son OPCIONALES:
+     * solo se leen si la columna existe en el catálogo; si no, el planificador usa defaults seguros
+     * (no frágil, apilable, rotable, sin límite de carga encima).
      *
-     * @param  list<string>                                                                                                                  $skus
-     * @return array<string, array{name: string, length_cm: float|null, width_cm: float|null, height_cm: float|null, weight_kg: float|null}>
+     * @param  list<string>                                                                                                                                                                                                    $skus
+     * @return array<string, array{name: string, length_cm: float|null, width_cm: float|null, height_cm: float|null, weight_kg: float|null, fragile: bool, stackable: bool, rotatable: bool, max_stack_weight_kg: float|null}>
      */
     private function catalogSpecs(array $skus): array
     {
+        // Columnas de estiba opcionales que puede o no tener el catálogo (TR-002). Se detectan una vez.
+        $hasFragile = $this->catalogHasColumn('fragile');
+        $hasStackable = $this->catalogHasColumn('stackable');
+        $hasRotatable = $this->catalogHasColumn('rotatable');
+        $hasMaxStack = $this->catalogHasColumn('max_stack_weight_kg');
+
+        $columns = ['canonical_sku', 'name', 'length_cm', 'width_cm', 'height_cm', 'weight_kg'];
+        if ($hasFragile) {
+            $columns[] = 'fragile';
+        }
+        if ($hasStackable) {
+            $columns[] = 'stackable';
+        }
+        if ($hasRotatable) {
+            $columns[] = 'rotatable';
+        }
+        if ($hasMaxStack) {
+            $columns[] = 'max_stack_weight_kg';
+        }
+
         $specs = [];
         foreach (array_chunk($skus, self::CHUNK_SIZE) as $chunk) {
             try {
                 $rows = DB::table('commerce_products')
                     ->whereIn('canonical_sku', $chunk)
-                    ->get(['canonical_sku', 'name', 'length_cm', 'width_cm', 'height_cm', 'weight_kg']);
+                    ->get($columns);
             } catch (Throwable) {
                 return $specs;
             }
@@ -268,11 +331,45 @@ final class DbTruckLoadDataProvider implements TruckLoadDataProvider
                     'width_cm' => $this->floatOrNull($data['width_cm'] ?? null),
                     'height_cm' => $this->floatOrNull($data['height_cm'] ?? null),
                     'weight_kg' => $this->floatOrNull($data['weight_kg'] ?? null),
+                    'fragile' => $hasFragile && $this->boolFlag($data['fragile'] ?? null),
+                    'stackable' => !$hasStackable || $this->boolFlag($data['stackable'] ?? null, true),
+                    'rotatable' => !$hasRotatable || $this->boolFlag($data['rotatable'] ?? null, true),
+                    'max_stack_weight_kg' => $hasMaxStack ? $this->floatOrNull($data['max_stack_weight_kg'] ?? null) : null,
                 ];
             }
         }
 
         return $specs;
+    }
+
+    /**
+     * ¿El catálogo tiene esta columna opcional de estiba? Tolerante: false si la tabla no existe o falla.
+     */
+    private function catalogHasColumn(string $column): bool
+    {
+        try {
+            return Schema::hasColumn('commerce_products', $column);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Interpreta una bandera booleana del catálogo (1/0, true/false, "1"/"0"). Con valor nulo usa el default.
+     */
+    private function boolFlag(mixed $value, bool $default = false): bool
+    {
+        if ($value === null) {
+            return $default;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_numeric($value)) {
+            return (int) $value === 1;
+        }
+
+        return $default;
     }
 
     private function floatOrNull(mixed $value): ?float

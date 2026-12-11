@@ -59,7 +59,7 @@ final class PreTripChecklistResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -137,6 +137,9 @@ final class PreTripChecklistResource extends Resource
             ->recordActions([
                 ViewAction::make(),
             ])
+            ->emptyStateHeading(__('No pre-trip checklists yet'))
+            ->emptyStateDescription(__('Drivers fill in pre-trip checklists from the truck before a trip. Once they do, the checklists show up here.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-check')
             ->defaultSort('performed_on', 'desc');
     }
 

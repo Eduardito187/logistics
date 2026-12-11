@@ -53,7 +53,7 @@ final class SettingVersionResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     // Anidada BAJO "Configuración" en la navegación (el dueño la ve como opción de configuración): cuelga del
@@ -192,7 +192,10 @@ final class SettingVersionResource extends Resource
                     ->collapsible(),
             ])
             ->defaultGroup('key')
-            ->defaultSort('version', 'desc');
+            ->defaultSort('version', 'desc')
+            ->emptyStateHeading(__('No saved settings yet'))
+            ->emptyStateDescription(__('Each entry here keeps one saved version of a platform setting, so you can see how it changed over time. Use the create button to publish the first one.'))
+            ->emptyStateIcon('heroicon-o-adjustments-horizontal');
     }
 
     /**
