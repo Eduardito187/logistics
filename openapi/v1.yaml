@@ -15123,6 +15123,214 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
+  /app/warehouse/ai/slotting:
+    get:
+      operationId: getWarehouseAiSlotting
+      summary: Auto-slotting plan for a warehouse node (AI-001)
+      description: 'Deterministic rule-based before/after suggestions to move high-rotation stock toward the picking/dock front. No ML. Scope W-058.'
+      tags:
+      - Warehouse
+      parameters:
+      - name: node_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+        description: Cap of highest-gain suggestions; defaults to 10.
+      responses:
+        '200':
+          description: Slotting plan (moves with from/to and gain).
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+        '403':
+          description: Out of the caller's warehouse scope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation or business-rule failure.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
+  /app/warehouse/ai/anomalies:
+    get:
+      operationId: getWarehouseAiAnomalies
+      summary: Warehouse anomalies for a node (AI-002)
+      description: 'Deterministic rule-based anomaly list (most severe first) to highlight each bin and show a plain-language reason. No ML. Scope W-058.'
+      tags:
+      - Warehouse
+      parameters:
+      - name: node_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: z_threshold
+        in: query
+        required: false
+        schema:
+          type: number
+          minimum: 0
+          maximum: 10
+        description: Standard-deviation sensitivity; defaults to 2.0.
+      - name: stale_days
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 3650
+        description: Days without movement to flag dormant stock; defaults to 180.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+        description: List cap; defaults to 50.
+      responses:
+        '200':
+          description: Anomaly list per bin.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+        '403':
+          description: Out of the caller's warehouse scope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation or business-rule failure.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
+  /app/warehouse/ai/congestion:
+    get:
+      operationId: getWarehouseAiCongestion
+      summary: Aisle and dock congestion simulation for a node (AI-003)
+      description: 'Deterministic rule-based ESTIMATE (not a forecast; response is flagged estimate=true) to color aisles in the twin/map. No ML. Scope W-058.'
+      tags:
+      - Warehouse
+      parameters:
+      - name: node_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: dock_doors
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+        description: Dock doors for the bottleneck; defaults to 2.
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+        description: Row cap; defaults to 50.
+      responses:
+        '200':
+          description: Congestion estimate per aisle and dock.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+        '403':
+          description: Out of the caller's warehouse scope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation or business-rule failure.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
+  /app/warehouse/ai/narration:
+    get:
+      operationId: getWarehouseAiNarration
+      summary: Guided narrated tour of a warehouse node (AI-004)
+      description: 'Deterministic ordered stops with camera focus and templated text (template key + params with real numbers). No prose: the client resolves templates via i18n. Scope W-058.'
+      tags:
+      - Warehouse
+      parameters:
+      - name: node_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Ordered narration stops.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+        '403':
+          description: Out of the caller's warehouse scope.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          description: Validation or business-rule failure.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - appBearer: []
   /app/warehouse/scene.gltf:
     get:
       operationId: exportWarehouseSceneGltf

@@ -11,7 +11,7 @@ use Logistics\Warehouse\Infrastructure\Snapshot\WarehouseStockSnapshotBuilder;
 /**
  * BACKFILL idempotente del snapshot de saldo del WMS (W-030): siembra el corte BASE a un día dado (por defecto
  * ayer) para todos los nodos con historial, de modo que el time-travel a partir de ese día ya se acelere sin
- * esperar a que el scheduler acumule cortes diarios. El cálculo del corte es cumulativo (toma todo el ledger
+ * esperar a que el scheduler acumule cortes diarios. El cálculo del corte es cumulativo (toma el ledger completo
  * hasta el cierre del día), así que una sola corrida deja un baseline completo por nodo.
  *
  * Idempotente: el corte de un día pasado es estable (ledger append-only); correrlo de nuevo no cambia nada

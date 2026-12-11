@@ -17,7 +17,7 @@ use Logistics\Planning\Domain\ValueObject\PackedBox;
  * huella de la tarima (ni girada 90°) NO se puede paletizar y queda SUELTA. Cada tarima reporta su pila
  * (altura, peso, cantidad) y marca `overHeight` si la pila supera la altura máxima admitida.
  *
- * GOTCHA de unidades: todo en CENTÍMETROS, igual que PackedBox y el cajón. Determinista: misma entrada →
+ * GOTCHA de unidades: cada medida en CENTÍMETROS, igual que PackedBox y el cajón. Determinista: misma entrada →
  * misma agrupación, ordenada por celda (y, luego x) para estabilidad.
  */
 final readonly class Palletizer

@@ -308,7 +308,7 @@ final class BondedEntry extends AggregateRoot
     }
 
     /**
-     * Nacionaliza TODO el saldo pendiente (in_bond/… → nationalized). Emite el PIN con el almacén destino
+     * Nacionaliza por completo el saldo pendiente (in_bond/… → nationalized). Emite el PIN con el almacén destino
      * (override opcional) y cada línea con su saldo como stock propio a crear. Terminal.
      *
      * Con costeo ({@see NationalizedCosting}), el `unit_cost_cents` de cada línea es el LANDED COST unitario

@@ -1874,10 +1874,12 @@
                     onMeasure: (meters) => { if (measureResult) { measureResult.textContent = L.measureResult.replace(':m', (Math.round(meters * 100) / 100).toString()); } },
                 });
                 live.onDispose(() => { if (viewer) { viewer.dispose(); viewer = null; } });
+                // DEFENSIVO (nunca bloquear): el visor SIEMPRE llega (3D o fallback 2D con métodos no-op), pero
+                // guardamos cada llamada por si algún método faltara, para que la vista de datos nunca se caiga.
                 // Sincroniza el visor con los controles de la vista (etiquetas/minimapa/modo de color).
-                if (toggleLabels) { viewer.setLabels(toggleLabels.checked); }
-                if (toggleMinimap) { viewer.setMinimap(toggleMinimap.checked); }
-                if (colorModeSel) { viewer.setColorMode(colorModeSel.value); }
+                if (viewer && toggleLabels && typeof viewer.setLabels === 'function') { viewer.setLabels(toggleLabels.checked); }
+                if (viewer && toggleMinimap && typeof viewer.setMinimap === 'function') { viewer.setMinimap(toggleMinimap.checked); }
+                if (viewer && colorModeSel && typeof viewer.setColorMode === 'function') { viewer.setColorMode(colorModeSel.value); }
                 renderUnplaced(initialLayout);
                 updateEmptyState(initialLayout);
                 refreshEditPanel(initialLayout);
@@ -1890,7 +1892,7 @@
 
                 // GW-006/007/009/013/016 — monta los submódulos del visor sobre el CONTEXTO del dominio (núcleo
                 // 3D + posiciones de bin). En el fallback 2D (sin WebGL) getContext() es null y no se montan.
-                const wh3dCtx = (typeof viewer.getContext === 'function') ? viewer.getContext() : null;
+                const wh3dCtx = (viewer && typeof viewer.getContext === 'function') ? viewer.getContext() : null;
                 if (wh3dCtx) {
                     if (window.DismacWarehouse3DOps) { ops = window.DismacWarehouse3DOps.create(wh3dCtx, { layout: initialLayout }); }
                     if (window.DismacWarehouse3DAvatars) { avatars = window.DismacWarehouse3DAvatars.create(wh3dCtx); }
@@ -1918,8 +1920,9 @@
                         }
                     } catch (e) { /* sin socket: modo demo */ }
                 }
-                // time-diff (GW-013) solo usa la API pública del visor (showDiff/clearDiff); se crea siempre.
-                if (window.DismacWarehouse3DTimeDiff) {
+                // time-diff (GW-013) solo usa la API pública del visor (showDiff/clearDiff); se crea siempre que
+                // haya visor (en el fallback 2D sus métodos son no-op, así no rompe).
+                if (viewer && window.DismacWarehouse3DTimeDiff) {
                     timeDiff = window.DismacWarehouse3DTimeDiff.create({ viewer: viewer });
                 }
 

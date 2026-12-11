@@ -15,6 +15,10 @@ use Logistics\Customs\Infrastructure\Persistence\Eloquent\Model\BondedEntryRecor
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 
+// Identificadores reutilizados en todo el archivo (prefijo único para no colisionar con otros tests).
+const CUSTOMS_FLOW_BONDED_NODE_ID = '01935000-0000-7000-8000-0000000cb001';
+const CUSTOMS_FLOW_WAREHOUSE_ID = '01935000-0000-7000-8000-0000000cb0d0';
+
 /**
  * Stack completo del contexto Customs contra logistics_test: command → handler → repositorio + outbox, y
  * las consultas CQRS. Skip sin PostgreSQL.
@@ -30,8 +34,8 @@ beforeEach(function (): void {
 function customsRegisterViaBus(CommandBus $bus): string
 {
     $bus->dispatch(new RegisterBondedEntry(
-        bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
-        destinationWarehouseId: '01935000-0000-7000-8000-0000000cb0d0',
+        bondedNodeId: CUSTOMS_FLOW_BONDED_NODE_ID,
+        destinationWarehouseId: CUSTOMS_FLOW_WAREHOUSE_ID,
         currency: 'BOB',
         deadline: '2026-12-31',
         lines: [
@@ -86,7 +90,7 @@ it('lista entradas con filtro por estado y nodo', function (): void {
     /** @var list<BondedEntryView> $inBond */
     $inBond = $this->queries->ask(new ListBondedEntries(
         status: 'in_bond',
-        bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
+        bondedNodeId: CUSTOMS_FLOW_BONDED_NODE_ID,
     ));
 
     $ids = array_map(static fn (BondedEntryView $v): string => $v->id, $inBond);
@@ -98,8 +102,8 @@ it('es idempotente al abrir entradas por OC de importación (no duplica por purc
 
     $register = function () use ($poId): void {
         $this->commands->dispatch(new RegisterBondedEntry(
-            bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
-            destinationWarehouseId: '01935000-0000-7000-8000-0000000cb0d0',
+            bondedNodeId: CUSTOMS_FLOW_BONDED_NODE_ID,
+            destinationWarehouseId: CUSTOMS_FLOW_WAREHOUSE_ID,
             currency: 'USD',
             deadline: '2027-02-08',
             lines: [['sku' => 'DIS-TV-55', 'quantity' => 10, 'unit_cost_cents' => 123450]],
@@ -119,8 +123,8 @@ it('nacionaliza con gastos de cabecera y guarda el landed cost como unit_cost_ce
     // Flete 20000 sobre una sola línea (FOB 20000): CIF 40000. Con GA/ICE/IVA por defecto 0 y sin capitalizar
     // IVA, el costo nacionalizado unitario = 40000 (contra 20000 crudo): confirma que el prorrateo llega al PIN.
     $this->commands->dispatch(new RegisterBondedEntry(
-        bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
-        destinationWarehouseId: '01935000-0000-7000-8000-0000000cb0d0',
+        bondedNodeId: CUSTOMS_FLOW_BONDED_NODE_ID,
+        destinationWarehouseId: CUSTOMS_FLOW_WAREHOUSE_ID,
         currency: 'BOB',
         deadline: '2027-01-31',
         lines: [['sku' => 'DIS-LAND-1', 'quantity' => 1, 'unit_cost_cents' => 20000]],

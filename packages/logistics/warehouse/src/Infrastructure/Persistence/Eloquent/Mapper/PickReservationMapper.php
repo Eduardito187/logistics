@@ -17,6 +17,9 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Model\WarehousePickR
  */
 final class PickReservationMapper
 {
+    /** Formato de fecha-hora con offset usado al persistir las columnas timestamptz. */
+    private const string DATETIME_FORMAT = 'Y-m-d H:i:sP';
+
     public function toDomain(WarehousePickReservationRecord $record): PickReservation
     {
         return PickReservation::reconstitute(
@@ -58,11 +61,11 @@ final class PickReservationMapper
             'pick_ref' => $reservation->pickRef(),
             'order_ref' => $reservation->orderRef(),
             'status' => $reservation->status()->value,
-            'expires_at' => $reservation->expiresAt()?->format('Y-m-d H:i:sP'),
+            'expires_at' => $reservation->expiresAt()?->format(self::DATETIME_FORMAT),
             'actor_id' => $reservation->actorId(),
             'actor_type' => $reservation->actorType(),
-            'created_at' => $reservation->createdAt()->format('Y-m-d H:i:sP'),
-            'resolved_at' => $reservation->resolvedAt()?->format('Y-m-d H:i:sP'),
+            'created_at' => $reservation->createdAt()->format(self::DATETIME_FORMAT),
+            'resolved_at' => $reservation->resolvedAt()?->format(self::DATETIME_FORMAT),
         ];
     }
 }

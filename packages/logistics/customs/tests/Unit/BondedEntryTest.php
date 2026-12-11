@@ -17,13 +17,16 @@ use Logistics\Customs\Domain\ValueObject\CustomsDocumentType;
 use Logistics\Customs\Domain\ValueObject\ImportCharges;
 use Logistics\Customs\Domain\ValueObject\TaxRate;
 
+// Almacén destino reutilizado en el archivo (prefijo único para no colisionar con otros tests).
+const BONDED_ENTRY_WAREHOUSE_ID = '01935000-0000-7000-8000-0000000cb0d0';
+
 function customsEntry(?array $lines = null, array $documents = []): BondedEntry
 {
     return BondedEntry::register(
         BondedEntryId::generate(),
         'BOND-000123',
         '01935000-0000-7000-8000-0000000cb001',
-        '01935000-0000-7000-8000-0000000cb0d0',
+        BONDED_ENTRY_WAREHOUSE_ID,
         'BOB',
         new DateTimeImmutable('2026-12-31'),
         $lines ?? [BondedLine::of('DIS-TV-55', 10, 123450)],
@@ -73,7 +76,7 @@ it('nacionaliza (in_bond → nationalized) y emite el PIN con el payload EXACTO'
     expect($event->payload())->toBe([
         'bonded_entry_id' => $entry->id()->toString(),
         'reference' => 'BOND-000123',
-        'warehouse_id' => '01935000-0000-7000-8000-0000000cb0d0',
+        'warehouse_id' => BONDED_ENTRY_WAREHOUSE_ID,
         'fulfillment_mode' => 'owned',
         'owner_party_id' => null,
         'currency' => 'BOB',
@@ -92,7 +95,7 @@ it('nacionaliza con costeo: propaga el landed cost como unit_cost_cents y enriqu
         BondedEntryId::generate(),
         'BOND-000900',
         '01935000-0000-7000-8000-0000000cb001',
-        '01935000-0000-7000-8000-0000000cb0d0',
+        BONDED_ENTRY_WAREHOUSE_ID,
         'BOB',
         new DateTimeImmutable('2026-12-31'),
         [BondedLine::of('DIS-TV-55', 2, 10000)],

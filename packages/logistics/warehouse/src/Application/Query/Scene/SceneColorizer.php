@@ -28,16 +28,19 @@ final readonly class SceneColorizer
     /** Gris neutro del bucket 0 (sin dato) en todos los modos. */
     private const string NO_DATA = '#9ca3af';
 
+    /** Rojo de alerta (tope de las rampas: lleno / clase rápida / muy viejo). */
+    private const string HEX_RED = '#dc2626';
+
     /** Rampa de ocupación (6 pasos, verde→rojo); el índice 0 reservado al «sin dato». */
     private const array OCCUPANCY_RAMP = [
-        self::NO_DATA, '#2563eb', '#16a34a', '#84cc16', '#eab308', '#f97316', '#dc2626',
+        self::NO_DATA, '#2563eb', '#16a34a', '#84cc16', '#eab308', '#f97316', self::HEX_RED,
     ];
 
     /** Paleta categórica de rotación: 0 sin dato, luego A (rápida), B, C (lenta). */
-    private const array ROTATION_RAMP = [self::NO_DATA, '#dc2626', '#f59e0b', '#2563eb'];
+    private const array ROTATION_RAMP = [self::NO_DATA, self::HEX_RED, '#f59e0b', '#2563eb'];
 
     /** Rampa de antigüedad: 0 sin dato, luego fresco→muy viejo. */
-    private const array AGING_RAMP = [self::NO_DATA, '#16a34a', '#eab308', '#f97316', '#dc2626'];
+    private const array AGING_RAMP = [self::NO_DATA, '#16a34a', '#eab308', '#f97316', self::HEX_RED];
 
     /** Cortes (días) de la antigüedad: <=7 fresco, <=30, <=90, >90 muy viejo. */
     private const array AGING_DAYS = [7, 30, 90];

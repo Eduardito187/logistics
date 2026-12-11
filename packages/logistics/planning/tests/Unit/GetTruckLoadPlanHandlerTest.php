@@ -89,7 +89,7 @@ it('reports per-destination coverage and a center of gravity', function (): void
     $array = $handler->handle(new GetTruckLoadPlan('veh-1', '2026-12-06'))->toArray();
 
     expect($array['destinations'])->toHaveCount(2)
-        // Ordenadas por secuencia de parada; ambas salen completas (todo cupo).
+        // Ordenadas por secuencia de parada; ambas salen completas (cupo por completo).
         ->and($array['destinations'][0]['sequence'])->toBe(1)
         ->and($array['destinations'][0]['label'])->toBe('Alice')
         ->and($array['destinations'][0]['complete'])->toBeTrue()

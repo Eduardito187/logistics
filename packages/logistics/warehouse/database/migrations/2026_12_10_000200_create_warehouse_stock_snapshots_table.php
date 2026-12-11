@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * donde D* es el snapshot diario más reciente cuyo cierre de día es <= T. Así el escaneo del ledger queda
  * acotado al tramo posterior al último snapshot (≈ un día), no al historial completo. El resultado es
- * numéricamente IDÉNTICO a sumar todo el ledger (el snapshot es la suma exacta hasta su corte).
+ * numéricamente IDÉNTICO a sumar el ledger completo (el snapshot es la suma exacta hasta su corte).
  *
  * `balance` es con signo (los deltas netos pueden ser cualquier entero); el lado de lectura ya recorta a
  * saldo >= 0 para la ocupación visible.
@@ -39,7 +39,7 @@ return new class extends Migration
             $table->uuid('node_id');
             $table->uuid('location_id');
             $table->string('sku');
-            // Día del corte (cierre de ese día): el saldo acumula todo `occurred_at` <= fin de este día.
+            // Día del corte (cierre de ese día): el saldo acumula cada `occurred_at` <= fin de este día.
             $table->date('snapshot_date');
             // Saldo acumulado EXACTO hasta el corte. Con signo por robustez (deltas netos).
             $table->bigInteger('balance');
