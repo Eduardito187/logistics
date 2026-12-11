@@ -138,9 +138,9 @@
                 boxes.dispose();
                 boxes = null;
             }
-            for (var i = 0; i < extras.length; i++) {
-                viewer.remove(extras[i]);
-                disposeObject(extras[i]);
+            for (const extra of extras) {
+                viewer.remove(extra);
+                disposeObject(extra);
             }
             extras = [];
             drawnBoxes = [];
@@ -270,8 +270,8 @@
         function computeDistinctStops(list) {
             var seen = {};
             var out = [];
-            for (var i = 0; i < list.length; i++) {
-                var s = list[i].stop;
+            for (const item of list) {
+                var s = item.stop;
                 if (typeof s === 'number' && !seen[s]) { seen[s] = true; out.push(s); }
             }
             out.sort(function (a, b) { return a - b; });
@@ -319,7 +319,7 @@
             });
         }
 
-        // Pinta TODO el estado actual de la secuencia y lo sube a la GPU.
+        // Pinta por completo el estado actual de la secuencia y lo sube a la GPU.
         function writeAllInstances() {
             if (!boxes) { return; }
             var total = drawnBoxes.length;
@@ -442,8 +442,7 @@
             if (!viewer) { return; }
             var list = Array.isArray(pallets) ? pallets : [];
             var slabH = 0.12; // alto de la tarima (m), bajo el piso de las cajas.
-            for (var i = 0; i < list.length; i++) {
-                var p = list[i];
+            for (const p of list) {
                 if (!p || !(p.l > 0) || !(p.w > 0)) { continue; }
                 var color = p.over_height ? 0xf59e0b : 0xb5835a; // ámbar si excede altura; madera si no.
                 var slab = new THREE.Mesh(
@@ -458,9 +457,9 @@
         }
 
         function clearPallets() {
-            for (var i = 0; i < palletMeshes.length; i++) {
-                viewer.remove(palletMeshes[i]);
-                disposeObject(palletMeshes[i]);
+            for (const mesh of palletMeshes) {
+                viewer.remove(mesh);
+                disposeObject(mesh);
             }
             palletMeshes = [];
         }

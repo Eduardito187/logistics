@@ -68,7 +68,7 @@ export function createDashboard(el, opts) {
     // Carga inicial del layout guardado (async-tolerante); si no hay, usa el default. Fire-and-forget:
     // la carga del layout no bloquea el montaje (el default ya está pintado).
     void Promise.resolve(safeLoad(persistence)).then((saved) => {
-        layout = sanitize(saved && saved.length ? saved : defaults, byId);
+        layout = sanitize(saved?.length ? saved : defaults, byId);
         repaint();
     });
 
@@ -328,7 +328,7 @@ function tryRun(fn) {
 }
 
 function debug(msg, e) {
-    if (window.console && window.console.debug) {
+    if (window.console?.debug) {
         window.console.debug(msg, e);
     }
 }

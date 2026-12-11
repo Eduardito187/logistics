@@ -88,7 +88,7 @@ export function resolveMode(requested) {
     if (root.classList.contains('fi-theme-dark') || document.body.classList.contains('fi-theme-dark')) {
         return 'dark';
     }
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
         return 'dark';
     }
     return 'light';
@@ -96,7 +96,7 @@ export function resolveMode(requested) {
 
 /** ¿El visor pidió menos movimiento? Respeta `prefers-reduced-motion`. */
 export function prefersReducedMotion() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return !!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 /**

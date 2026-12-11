@@ -60,8 +60,8 @@ export function createForceGraph(canvasOrContainer, opts) {
     }
 
     const ctx = canvas.getContext('2d');
-    const theme = Object.assign({}, DEFAULT_THEME, opts.theme || {});
-    theme.sla = Object.assign({}, DEFAULT_THEME.sla, (opts.theme && opts.theme.sla) || {});
+    const theme = { ...DEFAULT_THEME, ...(opts.theme || {}) };
+    theme.sla = { ...DEFAULT_THEME.sla, ...(opts.theme?.sla || {}) };
     const labels = opts.labels || {};
     const reducedMotion = !!opts.reducedMotion;
 
@@ -269,7 +269,7 @@ export function createForceGraph(canvasOrContainer, opts) {
     }
 
     function onPointerDown(ev) {
-        canvas.setPointerCapture && canvas.setPointerCapture(ev.pointerId);
+        canvas.setPointerCapture?.(ev.pointerId);
         const p = localXY(ev);
         lastPointer = p; pointerMoved = false;
         const hit = nodeAt(p.x, p.y);
@@ -298,7 +298,6 @@ export function createForceGraph(canvasOrContainer, opts) {
         }
     }
     function onPointerUp(ev) {
-        const p = localXY(ev);
         if (dragNode && !pointerMoved) {
             // Clic sin arrastre sobre un nodo = seleccionar.
             select(dragNode.key);
@@ -308,7 +307,7 @@ export function createForceGraph(canvasOrContainer, opts) {
         }
         if (dragNode) { dragNode.pinned = false; }
         dragNode = null; panning = false; lastPointer = null;
-        canvas.releasePointerCapture && canvas.releasePointerCapture(ev.pointerId);
+        canvas.releasePointerCapture?.(ev.pointerId);
     }
     function onWheel(ev) {
         ev.preventDefault();
@@ -424,7 +423,7 @@ export function createForceGraph(canvasOrContainer, opts) {
 function resolveCanvas(target) {
     let el = typeof target === 'string' ? document.getElementById(target) : target;
     if (!el) { return null; }
-    if (el.tagName && el.tagName.toLowerCase() === 'canvas') { return el; }
+    if (el.tagName?.toLowerCase() === 'canvas') { return el; }
     // Contenedor: crear (o reusar) un canvas que lo llene.
     let canvas = el.querySelector('canvas[data-dismac-graph]');
     if (!canvas) {

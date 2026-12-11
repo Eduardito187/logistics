@@ -120,10 +120,11 @@ así: ahí el fix va en el código.
   `USER 101` al final. Probar que `uid 101` NO puede escribir (`touch` falla) y que igual sirve (200).
 
 ### Reliability (bugs) — en esta plataforma casi siempre son de accesibilidad en blades
-- **🔴 GOTCHA REcurrente #1 (3 veces ya): un TAG HTML literal DENTRO de un comentario Blade `{{-- … --}}`
+- **🔴 GOTCHA REcurrente #1 (4 veces ya): un TAG HTML literal DENTRO de un comentario Blade `{{-- … --}}`
   dispara un BUG de Sonar.** El parser HTML de Sonar NO entiende `{{-- --}}` y lee el tag del texto como un
   elemento real sin sus atributos → `Web:InputWithoutLabelCheck` (por un `<select>`/`<input>`/`<textarea>` en
-  un comentario, PR 115), `Web:FrameWithoutTitleCheck` (por un `<iframe>` en un comentario, PR 120), etc. El
+  un comentario, PR 115), `Web:FrameWithoutTitleCheck` (por un `<iframe>` en un comentario, PR 120 y otra vez
+  PR 131 en `network-graph.blade.php`/`state-flow.blade.php`), etc. El
   elemento real de abajo suele estar perfecto; el culpable es el COMENTARIO. Fix: sacar los `<>` del comentario
   (escribir "lista desplegable"/"iframe"/"campo" sin corchetes angulares). **REGLA DURA: nunca escribir
   `<select>`/`<input>`/`<textarea>`/`<iframe>`/`<img>`/`<a>` con corchetes en un comentario Blade.** Grep útil:
@@ -134,6 +135,26 @@ así: ahí el fix va en el código.
 - **`<x-slot:head>` pide `<title>`** (FP: el analizador lo lee como `<head>`) → usar `<x-slot name="head">`.
 - **FP de data-flow en test** ("use of uninitialized value" sobre `foreach`/clase anónima) → `// NOSONAR`
   con explicación en español en la misma línea.
+
+### JavaScript (bugs y smells) — el front self-host de `public/js/**` (roadmap 3D/mapas/gráficos)
+Verificado PR 131 (2026-12-11). SIEMPRE `node --check <archivo>` tras cada edit (no hay transpilado).
+Bugs que BLOQUEAN (bajan Reliability/Security):
+- **javascript:S2819 "verify the origin"** en un Service Worker: el handler `message` acepta mensajes de
+  cualquier origen → `if (event.origin && event.origin !== self.location.origin) { return; }` al tope.
+- **javascript:S2189 loop infinito** (BLOCKER): un `while (cond && !flag)` donde Sonar no ve cómo sale →
+  reescribir con salida explícita: `while (cond) { if (flag) { break; } … }` (misma semántica).
+- **Promesa flotante / valor de retorno ignorado**: anteponer `void` a la promesa fire-and-forget
+  (`void cache.put(...)`, `void exporter.exportCanvas(...)`). NO envolver en `.catch(()=>{})` vacío.
+- **javascript:S930 "too many arguments"**: pasar args a una fn que no los toma (`cb(dt)` donde `cb` es
+  `function(){}`) → quitar el arg. Sonar cuenta la aridad declarada del callee.
+- **javascript:S3923 "both branches identical"**: `cond ? 0 : 0` → `0`.
+Smells que NO bloquean (barrer solo con "fix all", y SOLO si son mecánicos):
+- **javascript:S905 `'use strict';` sin efecto en un MÓDULO ES** (ya es strict por `import`/`export`):
+  borrarlo. OJO: solo en módulos; en un script plano `'use strict';` SÍ hace falta.
+- Mecánicos de bajo riesgo: optional chaining S6582 (`a && a.b` → `a?.b`), `Math.trunc(x)` por `x|0`,
+  `for...of` por `for(;;)`, `.at(-1)`, spread, var sin usar.
+- **🔴 NO refactorizar complejidad cognitiva/ciclomática ni "mover función a scope" en JS SIN TESTS**: mete
+  bugs y re-rompe el gate. No bloquean; dejarlos o avisar. (Los equivalentes en PHP sí tienen tests → ok.)
 
 ### Duplication (CPD)
 - Va en `sonar.cpd.exclusions` de `.sonarcloud.properties` (ESO sí se honra). Ya excluidos a propósito:

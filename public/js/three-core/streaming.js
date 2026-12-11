@@ -50,7 +50,7 @@ export function createSceneStreamer(viewer, opts) {
     const maxConcurrent = Math.max(1, opts.maxConcurrent | 0 || 3);
     const sortByCamera = opts.sortByCamera !== false;
     const sharedMaterial = opts.material || null;
-    const headers = Object.assign({ Accept: 'application/json' }, opts.headers || {});
+    const headers = { Accept: 'application/json', ...(opts.headers || {}) };
     const doFetch = opts.fetchImpl || (typeof window !== 'undefined' ? window.fetch.bind(window) : null);
 
     let meta = null;              // tiling + envelope + chunks del manifiesto
@@ -78,7 +78,7 @@ export function createSceneStreamer(viewer, opts) {
         const response = await doFetch(buildUrl(col, row), { headers: headers, credentials: 'same-origin' });
         if (!response.ok) { throw new Error('Scene request failed: ' + response.status); }
         const json = await response.json();
-        return json && json.data ? json.data : json;
+        return json?.data ? json.data : json;
     }
 
     // Monta un payload columnar (packed) como un InstancedBoxes y lo agrega al visor. Devuelve el handle o null.
@@ -116,7 +116,7 @@ export function createSceneStreamer(viewer, opts) {
 
     // Ordena la lista de chunks del manifiesto por cercanía (plano del piso) a la cámara.
     function orderChunks(chunks) {
-        if (!sortByCamera || !meta || !meta.tiling) { return chunks.slice(); }
+        if (!sortByCamera || !meta?.tiling) { return chunks.slice(); }
         const tiling = meta.tiling;
         const cam = viewer.camera ? viewer.camera.position : { x: 0, z: 0 };
         const side = tiling.cell || 1;
@@ -223,8 +223,7 @@ export function createSceneStreamer(viewer, opts) {
     // Libera cada chunk montado y lo quita del visor.
     function dispose() {
         disposed = true;
-        for (let i = 0; i < mountedChunks.length; i++) {
-            const entry = mountedChunks[i];
+        for (const entry of mountedChunks) {
             viewer.remove(entry.boxes.object3d);
             if (viewer.resources && typeof viewer.resources.untrack === 'function') {
                 viewer.resources.untrack(entry.boxes.object3d);
