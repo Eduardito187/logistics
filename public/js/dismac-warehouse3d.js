@@ -139,37 +139,204 @@
     }
 
     // ───────────────────────────────────────────────────────────────────────────────────────────────────────
-    // FALLBACK 2D (QA-001): sin WebGL mostramos una lista legible de bins en vez de una pantalla en blanco.
+    // FALLBACK 2D universal (QA-001): sin WebGL dibujamos un PLANO CENITAL con Canvas 2D (soportado por TODOS los
+    // navegadores, incl. antiguos). Colorea cada bin por ocupación, es clickeable y resalta por SKU, igual que el
+    // 3D. Si ni Canvas 2D existe (navegador prehistórico), cae a una lista de texto. API idéntica a la del visor
+    // 3D para que la vista llame los mismos métodos sin romperse.
     // ───────────────────────────────────────────────────────────────────────────────────────────────────────
+    var FALLBACK_COLORS = { empty: '#334155', partial: '#f59e0b', full: '#22c55e', stroke: '#0b1220', highlight: '#38bdf8' };
+
     function mountFallback(container, opts) {
+        opts = opts || {};
+        var onBinClick = typeof opts.onBinClick === 'function' ? opts.onBinClick : function () {};
+        var currentLayout = null;
+        var highlighted = {}; // location_id -> true
         var box = document.createElement('div');
-        box.style.cssText = 'position:absolute;inset:0;overflow:auto;padding:1rem;color:#e5e7eb;'
-            + 'background:#0b1220;font:13px/1.4 ui-sans-serif,system-ui,sans-serif;';
+        box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;background:#0b1220;'
+            + 'color:#e5e7eb;font:12px/1.4 ui-sans-serif,system-ui,sans-serif;';
         container.appendChild(box);
-        function render(layout) {
-            var bins = (layout && Array.isArray(layout.bins)) ? layout.bins : [];
-            var rows = bins.map(function (b) {
-                var occ = typeof b.occupied_qty === 'number' ? (b.occupied_qty + ' u') : '0';
-                return '<li style="padding:2px 0;border-bottom:1px solid rgba(148,163,184,.15)">'
-                    + escapeHtml(b.code) + ' <span style="color:#94a3b8">· ' + escapeHtml(b.path_label || '') + '</span>'
-                    + ' <span style="color:#cbd5e1">· ' + occ + '</span></li>';
-            }).join('');
-            box.innerHTML = '<p style="margin:0 0 .5rem;color:#fbbf24">'
-                + escapeHtml(opts.noWebglText || '3D is not available on this device. Showing the location list.')
-                + '</p><ul style="list-style:none;margin:0;padding:0">' + rows + '</ul>';
+
+        // Aviso (no bloquea: el plano 2D es plenamente usable).
+        var banner = document.createElement('div');
+        banner.style.cssText = 'flex:0 0 auto;padding:.45rem .75rem;color:#fbbf24;border-bottom:1px solid rgba(148,163,184,.15)';
+        banner.textContent = opts.noWebglText || '3D is not available on this device. Showing a 2D top-down plan.';
+        box.appendChild(banner);
+
+        var canvas = document.createElement('canvas');
+        var ctx = (canvas.getContext) ? canvas.getContext('2d') : null;
+
+        // Camino sin Canvas 2D (navegador prehistórico): lista de texto.
+        if (!ctx) {
+            var list = document.createElement('div');
+            list.style.cssText = 'flex:1 1 auto;overflow:auto;padding:.5rem .75rem';
+            box.appendChild(list);
+            renderList(opts.layout || null, list);
+            return fallbackApi(box, container, function (layout) { currentLayout = layout; renderList(layout, list); });
         }
+
+        canvas.style.cssText = 'flex:1 1 auto;display:block;width:100%;height:100%;cursor:pointer';
+        box.appendChild(canvas);
+
+        // Leyenda de ocupación.
+        var legend = document.createElement('div');
+        legend.style.cssText = 'flex:0 0 auto;display:flex;gap:1rem;padding:.4rem .75rem;border-top:1px solid rgba(148,163,184,.15);color:#94a3b8';
+        legend.innerHTML = swatch(FALLBACK_COLORS.empty, 'empty') + swatch(FALLBACK_COLORS.partial, 'partial') + swatch(FALLBACK_COLORS.full, 'full');
+        box.appendChild(legend);
+
+        var tf = null; // transform mundo->canvas de la última pintura (para el hit-test del click)
+
+        function worldBounds(layout) {
+            var env = layout && layout.envelope;
+            if (env && env.width > 0 && env.depth > 0) { return { w: env.width, d: env.depth, exitX: env.exit_x, exitY: env.exit_y }; }
+            // Sin envolvente: encuadre por la extensión de los bins.
+            var bins = (layout && Array.isArray(layout.bins)) ? layout.bins : [];
+            var maxX = 1, maxY = 1;
+            for (var i = 0; i < bins.length; i++) {
+                var b = bins[i];
+                if (typeof b.pos_x === 'number') { maxX = Math.max(maxX, b.pos_x + dimOf(b, 'dim_w')); }
+                if (typeof b.pos_y === 'number') { maxY = Math.max(maxY, b.pos_y + dimOf(b, 'dim_d')); }
+            }
+            return { w: maxX, d: maxY, exitX: null, exitY: null };
+        }
+
+        function fillFor(bin) {
+            var r = occupancyRatio(bin);
+            if (r <= 0) { return FALLBACK_COLORS.empty; }
+            if (r >= 0.85) { return FALLBACK_COLORS.full; }
+            return FALLBACK_COLORS.partial;
+        }
+
+        function draw() {
+            var dpr = window.devicePixelRatio || 1;
+            var cw = canvas.clientWidth || container.clientWidth || 300;
+            var ch = canvas.clientHeight || 200;
+            canvas.width = Math.max(1, Math.floor(cw * dpr));
+            canvas.height = Math.max(1, Math.floor(ch * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, cw, ch);
+            ctx.fillStyle = '#0b1220';
+            ctx.fillRect(0, 0, cw, ch);
+
+            var wb = worldBounds(currentLayout);
+            var pad = 16;
+            var scale = Math.min((cw - 2 * pad) / wb.w, (ch - 2 * pad) / wb.d);
+            if (!isFinite(scale) || scale <= 0) { scale = 1; }
+            var offX = (cw - wb.w * scale) / 2;
+            var offY = (ch - wb.d * scale) / 2;
+            tf = { scale: scale, offX: offX, offY: offY };
+
+            // Envolvente.
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(offX, offY, wb.w * scale, wb.d * scale);
+
+            var bins = (currentLayout && Array.isArray(currentLayout.bins)) ? currentLayout.bins : [];
+            for (var i = 0; i < bins.length; i++) {
+                var b = bins[i];
+                if (typeof b.pos_x !== 'number' || typeof b.pos_y !== 'number') { continue; }
+                var x = offX + b.pos_x * scale;
+                var y = offY + b.pos_y * scale;
+                var w = Math.max(1, dimOf(b, 'dim_w') * scale);
+                var h = Math.max(1, dimOf(b, 'dim_d') * scale);
+                ctx.fillStyle = fillFor(b);
+                ctx.fillRect(x, y, w, h);
+                var isHi = b.location_id && highlighted[b.location_id];
+                ctx.strokeStyle = isHi ? FALLBACK_COLORS.highlight : FALLBACK_COLORS.stroke;
+                ctx.lineWidth = isHi ? 2 : 0.5;
+                ctx.strokeRect(x, y, w, h);
+            }
+
+            // Punto de salida.
+            if (typeof wb.exitX === 'number' && typeof wb.exitY === 'number') {
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(offX + wb.exitX * scale, offY + wb.exitY * scale, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function render(layout) { currentLayout = layout; draw(); }
+
+        function binAt(cx, cy) {
+            if (!tf || !currentLayout) { return null; }
+            var wx = (cx - tf.offX) / tf.scale;
+            var wy = (cy - tf.offY) / tf.scale;
+            var bins = Array.isArray(currentLayout.bins) ? currentLayout.bins : [];
+            for (var i = 0; i < bins.length; i++) {
+                var b = bins[i];
+                if (typeof b.pos_x !== 'number' || typeof b.pos_y !== 'number') { continue; }
+                if (wx >= b.pos_x && wx <= b.pos_x + dimOf(b, 'dim_w') && wy >= b.pos_y && wy <= b.pos_y + dimOf(b, 'dim_d')) { return b; }
+            }
+            return null;
+        }
+
+        function onClick(ev) {
+            var rect = canvas.getBoundingClientRect();
+            var b = binAt(ev.clientX - rect.left, ev.clientY - rect.top);
+            if (b) { onBinClick(b); }
+        }
+        canvas.addEventListener('click', onClick);
+
+        var onResize = function () { draw(); };
+        var ro = null;
+        if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(onResize); ro.observe(container); }
+        else { window.addEventListener('resize', onResize); }
+
         render(opts.layout || null);
+
+        function highlight(ids) {
+            highlighted = {};
+            var arr = Array.isArray(ids) ? ids : (ids != null ? [ids] : []);
+            for (var i = 0; i < arr.length; i++) {
+                var v = arr[i];
+                var id = (v && typeof v === 'object') ? (v.location_id || v.id) : v;
+                if (id) { highlighted[id] = true; }
+            }
+            draw();
+        }
+        function clearHighlight() { highlighted = {}; draw(); }
+
+        var api = fallbackApi(box, container, render);
+        api.highlight = highlight;
+        api.clearHighlight = clearHighlight;
+        api.setColorMode = function () { draw(); }; // en 2D solo hay ocupación; re-pinta sin romper
+        api.dispose = function () {
+            canvas.removeEventListener('click', onClick);
+            if (ro) { ro.disconnect(); } else { window.removeEventListener('resize', onResize); }
+            if (box.parentNode === container) { container.removeChild(box); }
+        };
+        return api;
+    }
+
+    // Lista de texto (camino sin Canvas 2D) — contenido legible de los bins.
+    function renderList(layout, el) {
+        var bins = (layout && Array.isArray(layout.bins)) ? layout.bins : [];
+        var rows = bins.map(function (b) {
+            var occ = typeof b.occupied_qty === 'number' ? (b.occupied_qty + ' u') : '0';
+            return '<li style="padding:2px 0;border-bottom:1px solid rgba(148,163,184,.15)">'
+                + escapeHtml(b.code) + ' <span style="color:#94a3b8">· ' + escapeHtml(b.path_label || '') + '</span>'
+                + ' <span style="color:#cbd5e1">· ' + occ + '</span></li>';
+        }).join('');
+        el.innerHTML = '<ul style="list-style:none;margin:0;padding:0">' + rows + '</ul>';
+    }
+
+    // Swatch de la leyenda de ocupación.
+    function swatch(color, label) {
+        return '<span style="display:inline-flex;align-items:center;gap:.35rem">'
+            + '<span style="width:12px;height:12px;border-radius:2px;background:' + color + '"></span>' + escapeHtml(label) + '</span>';
+    }
+
+    // API común del fallback (métodos no-op + los que el renderer sobrescribe). Idéntica a la del visor 3D.
+    function fallbackApi(box, container, setLayout) {
         var noop = function () {};
         return {
-            setLayout: render, highlight: noop, clearHighlight: noop, flyTo: noop, showDiff: noop,
+            setLayout: setLayout, highlight: noop, clearHighlight: noop, flyTo: noop, showDiff: noop,
             clearDiff: noop, applyMetrics: noop, setLabels: noop, setMinimap: noop, setColorMode: noop,
             setPickingRoute: noop, snapshot: noop,
-            // Ola 2 (GW-003/008/010/011): sin WebGL no hay escena 3D; se exponen como no-ops para que la vista
-            // llame la misma API sin romperse. getLevelCount reporta 1 (un solo "piso" lógico).
             getLevelCount: function () { return 1; }, setVisibleLevels: noop, setExplode: noop,
             applyView: noop, startTour: noop, stopTour: noop, getCameraState: function () { return null; },
             setCameraState: noop, setMeasureMode: noop, clearMeasure: noop, setClip: noop, setAnnotations: noop,
-            // GW-006/007/009/016: sin WebGL no hay escena 3D; sin contexto los submódulos del visor no se montan.
+            // Sin contexto 3D los submódulos del visor (ops/avatares/1ª persona/glTF) no se montan.
             getContext: function () { return null; },
             dispose: function () { if (box.parentNode === container) { container.removeChild(box); } },
         };
@@ -180,7 +347,14 @@
         opts = opts || {};
         var core = opts.core;
         var container = opts.container;
-        if (!core || typeof core.createViewer !== 'function' || !container) { return null; }
+        // Sin contenedor no hay dónde pintar: único caso que devuelve null (la vista lo maneja sin romper).
+        if (!container) { return null; }
+        // DEFENSIVO (nunca bloquear): si el núcleo 3D no está disponible (módulo no cargó, sin createViewer),
+        // caemos a la vista 2D de datos en vez de null. Así el consumidor nunca llama métodos sobre null.
+        if (!core || typeof core.createViewer !== 'function') {
+            if (typeof console !== 'undefined' && console.warn) { console.warn('[dismac][gemelo-3d] núcleo 3D no disponible; vista 2D.'); }
+            return mountFallback(container, opts);
+        }
         var onBinClick = typeof opts.onBinClick === 'function' ? opts.onBinClick : function () {};
 
         if (typeof core.supportsWebGL === 'function' && !core.supportsWebGL()) {

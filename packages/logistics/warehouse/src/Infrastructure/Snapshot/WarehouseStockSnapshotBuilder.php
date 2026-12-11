@@ -52,7 +52,7 @@ final class WarehouseStockSnapshotBuilder
     public function snapshotNode(string $nodeId, Carbon $date): int
     {
         $snapshotDate = $date->toDateString();
-        // Cierre del día (exclusivo): inicio del día siguiente. Incluye todo `occurred_at` del día o anteriores.
+        // Cierre del día (exclusivo): inicio del día siguiente. Incluye cada `occurred_at` del día o anteriores.
         $endExclusive = $date->copy()->startOfDay()->addDay();
         $now = Carbon::now();
 

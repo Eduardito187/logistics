@@ -21,7 +21,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  * el Resource): KPIs (en depósito, vencidas, por vencer, nacionalizadas, landed cost estimado) y los buckets
  * de semáforo de las entradas EN DEPÓSITO por urgencia del plazo (vencidas → por vencer 7d → 30d → después),
  * cada una con su referencia humana, depósito, proveedor, plazo, días al plazo, nº de líneas y costo
- * estimado. Todo texto visible en inglés (regla 5); comentarios en español (regla 6); CERO UUID a la vista.
+ * estimado. Cada texto visible en inglés (regla 5); comentarios en español (regla 6); CERO UUID a la vista.
  *
  * NOTA (ola de dominio en paralelo): el costeo mostrado es una ESTIMACIÓN de los campos actuales (FOB +
  * gastos de cabecera). Cuando el dominio enriquezca tributos/landed cost oficial por línea, se reemplaza

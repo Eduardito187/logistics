@@ -125,7 +125,7 @@ enum Role: string
                 Ability::NOTIFICATIONS_READ,
             ],
             // Almacenero (keeper del WMS): opera el almacén —recepción, put-away, conteo cíclico, picking,
-            // transferencias y ajustes de inventario—, todo bajo ejecución en escritura. Lee la red (nodos)
+            // transferencias y ajustes de inventario—, íntegramente bajo ejecución en escritura. Lee la red (nodos)
             // y los envíos para ubicar mercadería. No planifica ni administra cuentas.
             self::Almacenero => [
                 Ability::NETWORK_READ,

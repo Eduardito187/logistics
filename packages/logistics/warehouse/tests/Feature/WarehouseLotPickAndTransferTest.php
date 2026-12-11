@@ -28,12 +28,17 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentP
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentStockTransferRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLocationRepository;
 
+// Fecha de vencimiento del lote más próximo (LOT-A), reutilizada en los escenarios FEFO.
+const WLT_LOT_EXPIRY_EARLY = '2027-01-01';
+
 /**
  * Núcleo de escritura del WMS contra PostgreSQL real (base logistics_test): dimensión de lote + FEFO
  * (W-003/W-087), reservas identificables con idempotencia y expiración (W-002/W-088/W-021) y transferencia
  * de stock con doble asiento e idempotencia (W-004/W-089). Skip sin PostgreSQL.
  */
-beforeEach(function (): void {})->skip(
+beforeEach(function (): void {
+    // Sin preparación común: solo se usa el encadenamiento ->skip() para saltar sin PostgreSQL.
+})->skip(
     env('DB_CONNECTION') !== 'pgsql',
     'Requiere PostgreSQL (base logistics_test). Correr dentro de los containers.',
 );
@@ -55,7 +60,10 @@ function wltOutbox(): OutboxStore
             return [];
         }
 
-        public function save(OutboxMessage $message): void {}
+        public function save(OutboxMessage $message): void
+        {
+            // Doble de test: este escenario no ejercita el guardado del outbox; no-op a propósito.
+        }
     };
 }
 
@@ -138,14 +146,14 @@ it('ordena el plan de picking por FEFO: el lote que vence antes, primero', funct
     $sku = 'SKU-'.Str::upper(Str::random(6));
 
     wltInventory($node, $loc, $sku, 5, 'LOT-B', '2027-03-01');
-    wltInventory($node, $loc, $sku, 5, 'LOT-A', '2027-01-01');
+    wltInventory($node, $loc, $sku, 5, 'LOT-A', WLT_LOT_EXPIRY_EARLY);
     wltInventory($node, $loc, $sku, 5, null, null); // sin lote → al final
 
     $plan = (new EloquentWarehouseQueryStore)->pickPlanForSku($sku, $node);
 
     expect($plan)->toHaveCount(3)
         ->and($plan[0]['lot'])->toBe('LOT-A')
-        ->and($plan[0]['expires_at'])->toBe('2027-01-01')
+        ->and($plan[0]['expires_at'])->toBe(WLT_LOT_EXPIRY_EARLY)
         ->and($plan[1]['lot'])->toBe('LOT-B')
         ->and($plan[2]['lot'])->toBeNull();
 });
@@ -155,7 +163,7 @@ it('admite dos lotes del mismo SKU en el mismo bin (clave natural con lote)', fu
     $loc = wltLocation($node, 'LOT-01');
     $sku = 'SKU-'.Str::upper(Str::random(6));
 
-    wltInventory($node, $loc, $sku, 3, 'LOT-1', '2027-01-01');
+    wltInventory($node, $loc, $sku, 3, 'LOT-1', WLT_LOT_EXPIRY_EARLY);
     wltInventory($node, $loc, $sku, 4, 'LOT-2', '2027-02-01');
 
     $count = DB::table('warehouse_location_inventory')->where('location_id', $loc)->where('sku', $sku)->count();

@@ -187,7 +187,7 @@ final class BenchOutboxCommand extends PerfBenchCommand
 
     /**
      * Reproduce `EloquentOutboxStore::pullBatch()` acotado a los mensajes perf-bench: selecciona un lote
-     * despachable con `FOR UPDATE SKIP LOCKED` y corre su `available_at` al futuro (lease), todo en una
+     * despachable con `FOR UPDATE SKIP LOCKED` y corre su `available_at` al futuro (lease), por completo en una
      * transacción. Devuelve cuántos mensajes tomó. Nunca toca eventos reales.
      */
     private function pullScopedBatch(int $limit): int

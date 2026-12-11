@@ -11,7 +11,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\ResolvesUserRoles;
 /**
  * Alcance de almacén para las superficies del WMS en Filament.
  *
- * Antes TODO el WMS era {@see OfficeOnly}: cualquier
+ * Antes el WMS completo era {@see OfficeOnly}: cualquier
  * oficina (administrador o supervisor) podía ajustar el inventario de cualquier nodo. Esto separa DOS
  * puertas, igual que el patrón de {@see PlanningOffice}:
  *
