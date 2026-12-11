@@ -15,28 +15,34 @@ use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Support\Facades\DB;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
-use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Warehouse\Application\Command\PutAwayScannedStock\PutAwayScannedStock;
 use Logistics\Warehouse\Application\Query\SuggestBinForPutAway\SuggestBinForPutAway;
 use Logistics\Warehouse\Application\ReadModel\BinSuggestionView;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Model\ProductBarcode;
+use Logistics\Warehouse\Presentation\Filament\Concerns\WarehouseKeeperOnly;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseNodeNames;
 use Logistics\Warehouse\Presentation\Filament\Support\WarehouseProductNames;
 use Throwable;
 
 /**
- * Página "Put-away (scan)" (grupo Network): ubicar stock recibido escaneando el CÓDIGO DE FÁBRICA del
+ * Página "Put-away (scan)" (grupo «Move goods»): ubicar stock recibido escaneando el CÓDIGO DE FÁBRICA del
  * producto (F10.1). Una acción de cabecera abre el formulario de escaneo (código de barras, nodo, ubicación
  * destino y cantidad) y despacha PutAwayScannedStock al bus CQRS, con Notification del resultado (muestra el
  * producto resuelto como «Nombre (SKU)», nunca "bulto").
  *
+ * Alcance: {@see WarehouseKeeperOnly} (W-053). La sección la ven oficina + almacenero; el put-away (ajusta
+ * inventario) lo hace solo quien puede ajustar inventario (administrador + almacenero).
+ *
  * Texto visible en inglés (regla 5); comentarios en español (regla 6). Nodo por nombre y ubicación por
- * código (selects buscables con datos reales), nunca UUID a la vista.
+ * código (selects buscables con datos reales, búsqueda SERVER-SIDE — W-046), nunca UUID a la vista.
  */
 final class PutAwayScan extends Page
 {
-    use OfficeOnly;
+    use WarehouseKeeperOnly;
+
+    /** Tope de resultados por búsqueda de un select server-side (no vuelca todo el maestro en memoria). */
+    private const int SEARCH_LIMIT = 25;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-arrow-down-on-square';
 
@@ -44,7 +50,7 @@ final class PutAwayScan extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -73,6 +79,7 @@ final class PutAwayScan extends Page
             Action::make('putAway')
                 ->label(__('Scan & put away'))
                 ->icon('heroicon-o-arrow-down-on-square')
+                ->visible(static fn (): bool => self::canAdjustInventory())
                 ->modalHeading(__('Put away received stock'))
                 ->modalSubmitActionLabel(__('Put away'))
                 ->schema([
@@ -100,7 +107,9 @@ final class PutAwayScan extends Page
                         ->afterStateUpdated(fn (Get $get, Set $set) => self::applySuggestion($get, $set)),
                     Select::make('location_id')
                         ->label(__('Destination location'))
-                        ->options(fn (Get $get): array => self::locationOptions(self::asString($get('node_id'))))
+                        // Búsqueda server-side por código, acotada al nodo elegido (W-046): no carga el maestro.
+                        ->getSearchResultsUsing(fn (string $search, Get $get): array => self::locationSearch($search, self::asString($get('node_id'))))
+                        ->getOptionLabelUsing(static fn (?string $value): ?string => self::locationLabel($value))
                         // El slotting (OLA VI, F11.3) preselecciona el mejor bin; sigue siendo editable a mano.
                         ->helperText(fn (Get $get): string => self::suggestionHint($get))
                         ->searchable()
@@ -120,6 +129,13 @@ final class PutAwayScan extends Page
      */
     private function putAway(array $data): void
     {
+        // Doble puerta: además de ocultar la acción, se re-verifica el permiso al ejecutar (defensa en profundidad).
+        if (!self::canAdjustInventory()) {
+            Notification::make()->title(__('You are not allowed to adjust inventory.'))->danger()->send();
+
+            return;
+        }
+
         $barcode = trim(self::asString($data['barcode'] ?? ''));
         $nodeId = trim(self::asString($data['node_id'] ?? ''));
         $locationId = trim(self::asString($data['location_id'] ?? ''));
@@ -154,20 +170,24 @@ final class PutAwayScan extends Page
     }
 
     /**
-     * Opciones id→código de ubicaciones ACTIVAS, acotadas a un nodo si se eligió. Lectura directa (mismo
-     * package); nunca muestra el UUID.
+     * Resultados de búsqueda id→código de ubicaciones ACTIVAS por código (server-side), acotados a un nodo si
+     * se eligió (W-046). Lectura directa (mismo package); nunca muestra el UUID.
      *
      * @return array<string, string>
      */
-    private static function locationOptions(string $nodeId): array
+    private static function locationSearch(string $search, string $nodeId): array
     {
+        $search = trim($search);
         $options = [];
         try {
             $query = DB::table('warehouse_locations')->where('active', true);
             if ($nodeId !== '') {
                 $query->where('node_id', $nodeId);
             }
-            foreach ($query->orderBy('code')->limit(500)->get(['id', 'code']) as $row) {
+            if ($search !== '') {
+                $query->where('code', 'ilike', '%'.$search.'%');
+            }
+            foreach ($query->orderBy('code')->limit(self::SEARCH_LIMIT)->get(['id', 'code']) as $row) {
                 $options[(string) $row->id] = (string) $row->code;
             }
         } catch (Throwable) {
@@ -175,6 +195,25 @@ final class PutAwayScan extends Page
         }
 
         return $options;
+    }
+
+    /**
+     * Etiqueta (código) de una ubicación por su id, para que el select muestre el valor ya elegido o el bin
+     * preseleccionado por el slotting.
+     */
+    private static function locationLabel(?string $locationId): ?string
+    {
+        if ($locationId === null || $locationId === '') {
+            return null;
+        }
+
+        try {
+            $code = DB::table('warehouse_locations')->where('id', $locationId)->value('code');
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_string($code) ? $code : null;
     }
 
     /**

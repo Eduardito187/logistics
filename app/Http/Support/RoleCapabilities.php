@@ -45,6 +45,15 @@ final class RoleCapabilities
     /** Capturar la firma digital del cliente como parte del POD (opcional, bandera `pod_signature`). */
     public const DELIVERY_SIGNATURE = 'delivery.signature';
 
+    /** Saltar una parada de la ruta (se regulariza con unskip). Menú "Ayuda" del chofer. */
+    public const DELIVERY_SKIP = 'delivery.skip';
+
+    /** Reportar un inconveniente en una entrega. Menú "Ayuda" del chofer. */
+    public const ISSUE_REPORT = 'issue.report';
+
+    /** Reportar un problema/incidente del vehículo. Menú "Ayuda" del chofer. */
+    public const VEHICLE_INCIDENT = 'vehicle.incident';
+
     // --- Preparador (preparación en el nodo) -------------------------------------------------------------
     /** Ver la worklist de pedidos "por preparar". */
     public const WORKLIST_VIEW = 'worklist.view';
@@ -187,6 +196,9 @@ final class RoleCapabilities
             self::DELIVERY_FAIL,
             self::ODOMETER_RECORD,
             self::DELIVERY_SIGNATURE,
+            self::DELIVERY_SKIP,
+            self::ISSUE_REPORT,
+            self::VEHICLE_INCIDENT,
             self::WORKLIST_VIEW,
             self::PICKING_SCAN,
             self::LABELS_PRINT,
@@ -223,14 +235,17 @@ final class RoleCapabilities
     private static function baseFor(Role $role): array
     {
         return match ($role) {
-            // Chofer: set REDUCIDO. Solo lo imprescindible de la entrega en curso: ver ruta, POD, handoff a
-            // transportadora, no-entrega con motivo y odómetro. Nada más (menos botones en "Entrega en curso").
+            // Chofer: entrega en curso (ver ruta, POD, handoff a transportadora, no-entrega con motivo y
+            // odómetro) + acciones de "Ayuda" (saltar parada, reportar inconveniente, incidente del vehículo).
             Role::Chofer => [
                 self::ROUTE_VIEW,
                 self::DELIVERY_POD,
                 self::DELIVERY_HANDOFF,
                 self::DELIVERY_FAIL,
                 self::ODOMETER_RECORD,
+                self::DELIVERY_SKIP,
+                self::ISSUE_REPORT,
+                self::VEHICLE_INCIDENT,
             ],
             // Preparador: worklist, picking, etiquetas, carga/scan y recepción en nodo.
             Role::Preparador => [
@@ -272,6 +287,16 @@ final class RoleCapabilities
             Role::Tripulante => [
                 self::CREW_VIEW,
                 self::VEHICLE_VIEW,
+            ],
+            // Almacenero: opera el almacén en el nodo. Recepción, worklist, picking, carga y etiquetas; las
+            // acciones de ajuste de inventario del WMS viven en el admin (gating WarehouseKeeperOnly), no en
+            // el menú de la app, así que acá expone solo las capacidades operativas de piso ya existentes.
+            Role::Almacenero => [
+                self::NODE_RECEIVE,
+                self::WORKLIST_VIEW,
+                self::PICKING_SCAN,
+                self::LABELS_PRINT,
+                self::LOADING_SCAN,
             ],
             // Admin se resuelve en for() con el catálogo completo; este caso no se alcanza.
             Role::Admin => self::all(),

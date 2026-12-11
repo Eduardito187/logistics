@@ -75,6 +75,11 @@ final class UserRealtimeChannels
             [self::DIM_CITY, [Role::Preparador]],
             [self::DIM_DRIVER, [Role::Chofer]],
         ],
+        // Escena del gemelo 3D del almacén (RT-001): la oficina ve todos los nodos; el almacenero, solo el suyo.
+        RealtimeChannels::TOPIC_WAREHOUSE => [
+            [self::DIM_ALL, [Role::Admin, Role::Supervisor]],
+            [self::DIM_NODE, [Role::Almacenero]],
+        ],
     ];
 
     /**

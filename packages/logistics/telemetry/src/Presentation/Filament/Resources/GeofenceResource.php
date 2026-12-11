@@ -53,7 +53,7 @@ final class GeofenceResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -230,7 +230,10 @@ final class GeofenceResource extends Resource
 
                         return true;
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No map zones yet'))
+            ->emptyStateDescription(__('A map zone is an area you draw on the map, such as a warehouse, a store or a no-go area, so the platform can react when a vehicle enters or leaves it. Use the create button to draw the first one.'))
+            ->emptyStateIcon('heroicon-o-map-pin');
     }
 
     /**

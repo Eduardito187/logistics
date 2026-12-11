@@ -8,10 +8,42 @@ use Logistics\Outbox\Domain\OutboxMessage;
 use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocation;
 use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocationHandler;
+use Logistics\Warehouse\Application\Service\BinCapacityChecker;
+use Logistics\Warehouse\Domain\Contract\BinCapacityReader;
+use Logistics\Warehouse\Domain\Contract\SkuProfileProvider;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Domain\Model\WarehouseLocation;
+use Logistics\Warehouse\Domain\Service\BinCapacityGuard;
+use Logistics\Warehouse\Domain\ValueObject\BinLoad;
+use Logistics\Warehouse\Domain\ValueObject\SkuProfile;
 use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
+
+/**
+ * Verificador de capacidad de bin para los tests de los handlers de alta de stock. Por defecto el bin NO
+ * declara capacidad (BinLoad sin máximos) → la invariante nunca bloquea; quien quiera probar el sobre-llenado
+ * (W-005) pasa su propio reader/perfil.
+ */
+function warehouseCapacityChecker(?BinCapacityReader $reader = null, ?SkuProfileProvider $profiles = null): BinCapacityChecker
+{
+    $reader ??= new class implements BinCapacityReader
+    {
+        public function loadFor(string $locationId): BinLoad
+        {
+            return new BinLoad(null, null, 0.0, 0.0);
+        }
+    };
+
+    $profiles ??= new class implements SkuProfileProvider
+    {
+        public function profileFor(string $sku, ?string $nodeId = null): SkuProfile
+        {
+            return SkuProfile::normal();
+        }
+    };
+
+    return new BinCapacityChecker($reader, $profiles, new BinCapacityGuard);
+}
 
 function warehouseHandlerClock(): Clock
 {
@@ -81,6 +113,11 @@ function warehouseLocationRepo(bool $codeTaken = false): WarehouseLocationReposi
         public function codeExists(string $nodeId, string $code): bool
         {
             return $this->codeTaken;
+        }
+
+        public function idsByCode(string $nodeId, array $codes): array
+        {
+            return [];
         }
 
         public function unplacedBinIds(string $nodeId): array

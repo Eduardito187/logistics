@@ -13,6 +13,10 @@ namespace Logistics\Planning\Domain\ValueObject;
  * Ejes del cajón: x avanza a lo largo (largo del cajón), y a lo ancho (ancho del cajón), z en alto (alto
  * del cajón). La Presentation convierte a metros (÷100) y mapea a los ejes de Three.js para el render.
  *
+ * Lleva además el PESO de la pieza en kilos (para el centro de gravedad y el reparto por eje), la PARADA
+ * de entrega a la que pertenece (`stopSequence` 1-based, null si no está planificada; `destinationLabel`
+ * legible) para colorear por destino y validar la estiba LIFO, y la bandera `fragile` para señalarla.
+ *
  * Dato puro, inmutable, de salida del planificador de carga.
  */
 final readonly class PackedBox
@@ -28,5 +32,27 @@ final readonly class PackedBox
         public string $label,
         public bool $rotated,
         public int $loadOrder,
+        public float $weightKg = 0.0,
+        public ?int $stopSequence = null,
+        public string $destinationLabel = '',
+        public bool $fragile = false,
     ) {}
+
+    /** Centro geométrico de la caja (cm) en el eje longitudinal del cajón (x = largo). */
+    public function centerX(): float
+    {
+        return $this->x + $this->l / 2.0;
+    }
+
+    /** Centro geométrico de la caja (cm) en el eje transversal del cajón (y = ancho). */
+    public function centerY(): float
+    {
+        return $this->y + $this->w / 2.0;
+    }
+
+    /** Centro geométrico de la caja (cm) en el eje vertical del cajón (z = alto). */
+    public function centerZ(): float
+    {
+        return $this->z + $this->h / 2.0;
+    }
 }

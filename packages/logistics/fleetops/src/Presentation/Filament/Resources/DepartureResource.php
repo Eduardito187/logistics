@@ -65,7 +65,7 @@ final class DepartureResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationIcon(): string
@@ -236,6 +236,9 @@ final class DepartureResource extends Resource
         return $table
             // Acota a la entidad padre al abrir desde su ficha 360 (?vehicle=<id>).
             ->modifyQueryUsing(RequestScopedQuery::by('vehicle', 'vehicle_id'))
+            ->emptyStateHeading(__('No departures yet'))
+            ->emptyStateDescription(__('Trips your vehicles make show up here. Use the "New" button to record your first one.'))
+            ->emptyStateIcon('heroicon-o-arrow-right-start-on-rectangle')
             ->defaultSort('departed_at', 'desc')
             ->columns([
                 // Placa legible del vehículo por lectura cruzada a fleet, nunca el UUID.

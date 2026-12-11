@@ -19,7 +19,12 @@ use Logistics\Shared\Domain\Event\BaseDomainEvent;
 final readonly class GoodsNationalized extends BaseDomainEvent
 {
     /**
-     * @param list<array{sku: string, accepted: int, unit_cost_cents: int, expires_at: ?string}> $lines
+     * @param list<array<string, mixed>> $lines      cada línea cumple el contrato EXACTO que inventory consume
+     *                                               (sku/accepted/unit_cost_cents/expires_at); cuando hay costeo nacionalizado trae además claves
+     *                                               ADITIVAS de desglose (cif_cents, ga_cents, ice_cents, iva_cents, …) que inventory ignora y
+     *                                               SAP aprovecha. `unit_cost_cents` es el LANDED COST unitario.
+     * @param array<string, int>         $costTotals totales del costeo (cif_cents/taxes_cents/landed_total_cents); vacío
+     *                                               si la entrada se nacionalizó sin costeo (costo crudo, retrocompatible).
      */
     public function __construct(
         string $aggregateId,
@@ -27,6 +32,8 @@ final readonly class GoodsNationalized extends BaseDomainEvent
         public string $warehouseId,
         public string $currency,
         public array $lines,
+        public array $costTotals = [],
+        public ?string $purchaseOrderId = null,
     ) {
         parent::__construct($aggregateId);
     }
@@ -48,7 +55,11 @@ final readonly class GoodsNationalized extends BaseDomainEvent
             'currency' => $this->currency,
             // El acuse se identifica por la referencia humana de la entrada en depósito.
             'goods_receipt_ref' => $this->reference,
+            // Vínculo explícito a la OC de importación de procurement (I-081); null si fue entrada manual.
+            'purchase_order_id' => $this->purchaseOrderId,
             'lines' => $this->lines,
+            // Totales del costeo nacionalizado (para SAP/ERP). Vacío si se nacionalizó sin costeo.
+            'cost_totals' => $this->costTotals,
         ];
     }
 }

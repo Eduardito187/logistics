@@ -58,7 +58,7 @@ final class CrewResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -200,6 +200,9 @@ final class CrewResource extends Resource
             ->recordActions([
                 ViewAction::make(),
             ])
+            ->emptyStateHeading(__('No crews yet'))
+            ->emptyStateDescription(__('Crews you put together (a driver, helpers and a vehicle for a day) show up here. Use the "New" button to assemble your first one.'))
+            ->emptyStateIcon('heroicon-o-user-group')
             ->defaultSort('assembled_for', 'desc');
     }
 

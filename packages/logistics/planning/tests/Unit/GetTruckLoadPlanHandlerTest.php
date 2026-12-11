@@ -70,6 +70,43 @@ it('builds a primitive read model with boxes in meters and capacity percentages'
         ->and($array['facts']['has_cargo_dimensions'])->toBeTrue();
 });
 
+it('reports per-destination coverage and a center of gravity', function (): void {
+    $data = new TruckLoadData(
+        plate: 'MULTI-1',
+        cargoLengthCm: 300.0,
+        cargoWidthCm: 100.0,
+        cargoHeightCm: 100.0,
+        capacityKg: 500.0,
+        capacityM3: 3.0,
+        items: [
+            LoadItem::of('SKU-A', 'Box A', 50.0, 50.0, 50.0, 10.0, 1, stopSequence: 1, destinationLabel: 'Alice'),
+            LoadItem::of('SKU-B', 'Box B', 50.0, 50.0, 50.0, 10.0, 1, stopSequence: 2, destinationLabel: 'Bob'),
+        ],
+        planExists: true,
+    );
+    $handler = new GetTruckLoadPlanHandler(fakeTruckLoadProvider($data), new TruckLoadPlanner);
+
+    $array = $handler->handle(new GetTruckLoadPlan('veh-1', '2026-12-06'))->toArray();
+
+    expect($array['destinations'])->toHaveCount(2)
+        // Ordenadas por secuencia de parada; ambas salen completas (todo cupo).
+        ->and($array['destinations'][0]['sequence'])->toBe(1)
+        ->and($array['destinations'][0]['label'])->toBe('Alice')
+        ->and($array['destinations'][0]['complete'])->toBeTrue()
+        ->and($array['destinations'][1]['sequence'])->toBe(2)
+        ->and($array['facts']['incomplete_destinations'])->toBe(0)
+        // El centro de gravedad existe (hay peso) y el reparto por eje es coherente (fracciones 0..1).
+        ->and($array['metrics']['cg_x_cm'])->toBeFloat()
+        ->and($array['metrics']['cg_length_fraction'])->not->toBeNull()
+        ->and($array['metrics']['front_axle_share'])->toBeGreaterThan(0.0)
+        ->and($array['metrics']['rear_axle_share'])->toBeGreaterThan(0.0)
+        ->and($array['metrics']['front_axle_share'] + $array['metrics']['rear_axle_share'])->toBeGreaterThan(0.99);
+
+    // Cada caja lleva su peso y su parada para colorear por destino en el visor.
+    expect($array['boxes'][0]['weight_kg'])->toBe(10.0)
+        ->and($array['boxes'][0]['stop'])->toBeInt();
+});
+
 it('reports a valid empty read model when the plan has no items', function (): void {
     $data = new TruckLoadData(
         plate: 'XYZ-9',

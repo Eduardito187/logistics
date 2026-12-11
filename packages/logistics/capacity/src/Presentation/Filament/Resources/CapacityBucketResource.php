@@ -73,7 +73,7 @@ final class CapacityBucketResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -184,7 +184,10 @@ final class CapacityBucketResource extends Resource
                 self::consumeAction(),
                 self::releaseAction(),
             ])
-            ->toolbarActions([]);
+            ->toolbarActions([])
+            ->emptyStateHeading(__('No delivery slots yet'))
+            ->emptyStateDescription(__('Delivery slots show how much space is open for each date and time. They appear as you set capacity for your nodes and zones.'))
+            ->emptyStateIcon('heroicon-o-calendar-days');
     }
 
     /**

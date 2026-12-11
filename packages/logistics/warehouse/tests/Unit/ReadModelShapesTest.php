@@ -44,7 +44,8 @@ it('LocationInventoryView hace round-trip fila → toArray', function (): void {
 });
 
 it('PickLocationView hace round-trip fila → toArray', function (): void {
-    $row = ['location_id' => 'loc-1', 'node_id' => 'node-1', 'code' => 'A-01-01-A', 'sku' => 'SKU-1', 'quantity' => 12, 'reserved' => 4, 'available' => 8];
+    // La vista suma lote/serie/vencimiento (FEFO, W-003): el round-trip los incluye (null cuando no hay seguimiento).
+    $row = ['location_id' => 'loc-1', 'node_id' => 'node-1', 'code' => 'A-01-01-A', 'sku' => 'SKU-1', 'lot' => null, 'serial' => null, 'expires_at' => null, 'quantity' => 12, 'reserved' => 4, 'available' => 8];
 
     expect(PickLocationView::fromRow($row)->toArray())->toBe($row);
 });

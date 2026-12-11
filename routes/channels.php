@@ -43,6 +43,7 @@ $realtimeTopics = [
     RealtimeChannels::TOPIC_STORE,
     RealtimeChannels::TOPIC_OPERATIONS,
     RealtimeChannels::TOPIC_LOADING,
+    RealtimeChannels::TOPIC_WAREHOUSE,
 ];
 
 foreach ($realtimeTopics as $topic) {

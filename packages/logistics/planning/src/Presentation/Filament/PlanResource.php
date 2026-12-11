@@ -77,7 +77,7 @@ final class PlanResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -320,7 +320,10 @@ final class PlanResource extends Resource
                         self::success(__('Plan deleted'), __('The plan was deleted and its orders are available again.'));
                     }),
             ])
-            ->defaultSort('plan_date', 'desc');
+            ->defaultSort('plan_date', 'desc')
+            ->emptyStateHeading(__('No delivery plans yet'))
+            ->emptyStateDescription(__('A delivery plan groups the orders a truck will carry on a given day. Create one to start building routes.'))
+            ->emptyStateIcon('heroicon-o-map');
     }
 
     public static function infolist(Schema $schema): Schema

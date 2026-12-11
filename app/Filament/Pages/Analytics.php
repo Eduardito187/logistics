@@ -9,8 +9,10 @@ use App\Support\Cockpit\CockpitPulse;
 use App\Support\Cockpit\CockpitTrends;
 use BackedEnum;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
+use Throwable;
 
 /**
  * Analítica de operaciones (Fase 4 — "datos que se ven"): una sola pantalla con los cortes agregados que
@@ -39,7 +41,7 @@ final class Analytics extends Page
     public static function getNavigationGroup(): string
     {
         // Clave existente en es.json; agrupa junto al resto de Operaciones.
-        return __('Operations');
+        return __('Numbers');
     }
 
     public static function getNavigationLabel(): string
@@ -107,5 +109,137 @@ final class Analytics extends Page
     public function topDestinations(): array
     {
         return app(AnalyticsBoard::class)->topDestinations();
+    }
+
+    /**
+     * Specs normalizados de `dismac-charts` para la Analítica (VZ-002/003). Traduce los datos primitivos de
+     * los servicios de cockpit al spec de la librería, sin tocar las fuentes. Clave = id del contenedor en el
+     * Blade. Método público (no computed) para poder llamarlo también desde JS en el streaming (VZ-005).
+     *
+     * Gráficos: combinado recibidos/entregados (línea+barra), barras de carga por estado, gauge de
+     * efectividad, barras de concentración por nodo y heatmap hora×día de entregas (VZ-003).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function chartSpecs(): array
+    {
+        $tr = $this->trends();
+        $eff = $this->effectiveness();
+        $dests = $this->topDestinations();
+        $heatmap = $this->deliveriesHeatmap();
+
+        $specs = [
+            'an-trends' => [
+                'type' => 'combo',
+                'title' => 'Recibidos y entregados',
+                'subtitle' => 'Últimos 14 días',
+                'ariaLabel' => 'Envíos recibidos y entregas confirmadas por día en los últimos 14 días',
+                'categories' => $tr['received']['labels'],
+                'series' => [
+                    ['name' => 'Recibidos', 'kind' => 'area', 'data' => $tr['received']['values']],
+                    ['name' => 'Entregados', 'kind' => 'bar', 'data' => $tr['delivered']['values']],
+                ],
+            ],
+            'an-status' => [
+                'type' => 'bar',
+                'title' => 'Envíos en la red',
+                'subtitle' => 'Carga actual por estado',
+                'ariaLabel' => 'Cantidad de envíos por estado del ciclo de vida',
+                'categories' => array_map(static fn (array $r): string => $r['label'], $tr['status']),
+                'series' => [
+                    ['name' => 'Envíos', 'data' => array_map(static fn (array $r): int => $r['count'], $tr['status'])],
+                ],
+            ],
+        ];
+
+        // Gauge de efectividad: solo cuando hay entregas cerradas para medir (si no, la tarjeta cae a vacío).
+        if (($eff['closed'] ?? 0) > 0 && $eff['pct'] !== null) {
+            $specs['an-effectiveness'] = [
+                'type' => 'gauge',
+                'title' => 'Efectividad de entrega',
+                'ariaLabel' => 'Porcentaje de entregas cerradas que llegaron bien',
+                'value' => (int) $eff['pct'],
+                'min' => 0,
+                'max' => 100,
+                'unit' => '%',
+                'thresholds' => [
+                    ['to' => 75, 'tone' => 'critical'],
+                    ['to' => 90, 'tone' => 'warning'],
+                    ['to' => 100, 'tone' => 'good'],
+                ],
+            ];
+        }
+
+        if ($dests !== []) {
+            $specs['an-destinations'] = [
+                'type' => 'bar',
+                'title' => 'Concentración de demanda',
+                'subtitle' => 'Nodos destino con más envíos',
+                'ariaLabel' => 'Nodos destino con más envíos',
+                'categories' => array_map(static fn (array $r): string => $r['label'], $dests),
+                'series' => [
+                    ['name' => 'Envíos', 'data' => array_map(static fn (array $r): int => $r['count'], $dests)],
+                ],
+            ];
+        }
+
+        if ($heatmap['cells'] !== []) {
+            $specs['an-heatmap'] = [
+                'type' => 'heatmap',
+                'title' => 'Entregas por hora y día',
+                'subtitle' => 'Últimas 8 semanas',
+                'ariaLabel' => 'Mapa de calor de entregas confirmadas por hora del día y día de la semana',
+                'xLabels' => $heatmap['xLabels'],
+                'yLabels' => $heatmap['yLabels'],
+                'cells' => $heatmap['cells'],
+                'valueLabel' => 'Entregas',
+            ];
+        }
+
+        return $specs;
+    }
+
+    /**
+     * Heatmap hora×día de ENTREGAS confirmadas (VZ-003), derivado tolerante de `execution_deliveries` en las
+     * últimas 8 semanas. Días en orden lunes→domingo; horas 00–23. Cada celda es [horaIndex, díaIndex, conteo].
+     * Si la tabla no existe o falla, devuelve celdas vacías (la tarjeta no se muestra). NUNCA expone UUIDs.
+     *
+     * @return array{xLabels: list<string>, yLabels: list<string>, cells: list<array{0: int, 1: int, 2: int}>}
+     */
+    private function deliveriesHeatmap(): array
+    {
+        $hours = [];
+        for ($h = 0; $h < 24; $h++) {
+            $hours[] = str_pad((string) $h, 2, '0', STR_PAD_LEFT);
+        }
+        $days = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+        // Postgres `dow`: 0=domingo..6=sábado → índice en orden lunes-primero.
+        $dowToIndex = [1 => 0, 2 => 1, 3 => 2, 4 => 3, 5 => 4, 6 => 5, 0 => 6];
+
+        $cells = [];
+        try {
+            $rows = DB::table('execution_deliveries')
+                ->where('status', 'DELIVERED')
+                ->whereNotNull('pod_captured_at')
+                ->where('pod_captured_at', '>=', now()->subWeeks(8))
+                ->selectRaw('extract(dow from pod_captured_at)::int as dow, extract(hour from pod_captured_at)::int as hr, count(*) as c')
+                ->groupByRaw('1, 2')
+                ->get();
+
+            foreach ($rows as $row) {
+                $dow = (int) $row->dow;
+                $hr = (int) $row->hr;
+                $count = (int) $row->c;
+                if (!isset($dowToIndex[$dow]) || $hr < 0 || $hr > 23) {
+                    continue;
+                }
+                $cells[] = [$hr, $dowToIndex[$dow], $count];
+            }
+        } catch (Throwable) {
+            $cells = [];
+        }
+
+        return ['xLabels' => $hours, 'yLabels' => $days, 'cells' => $cells];
     }
 }

@@ -58,7 +58,7 @@ final class PurchaseOrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -208,6 +208,9 @@ final class PurchaseOrderResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No purchase orders yet'))
+            ->emptyStateDescription(__('Purchase orders are what you buy from suppliers. Create the first one to start ordering.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-list')
             ->recordActions([
                 self::editLinesAction(),
                 self::approveAction(),

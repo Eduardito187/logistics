@@ -48,7 +48,7 @@ final class ReturnResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Customer experience');
+        return __('Orders & customers');
     }
 
     public static function getNavigationLabel(): string
@@ -141,6 +141,9 @@ final class ReturnResource extends Resource
                     ->options(self::statusOptions())
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No returns yet'))
+            ->emptyStateDescription(__('Returns track items customers send back. The first one appears when a return is started.'))
+            ->emptyStateIcon('heroicon-o-arrow-uturn-left')
             ->recordActions([
                 ViewAction::make(),
                 self::receiveAction(),

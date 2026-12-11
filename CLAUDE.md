@@ -11,6 +11,15 @@ Todo corre en Docker; nunca usar el PHP del host.
 - Análisis: `docker compose exec -T app ./vendor/bin/phpstan analyse --memory-limit=1G` (nivel 8)
 - Artisan: `docker compose exec -T app php artisan <comando>`
 
+> Memoria de la suite completa: los ~5000 tests corren en un solo proceso PHP y acumulan memoria;
+> con el `memory_limit` por defecto el proceso hace fatal cerca del final (no son tests rotos). Para
+> correr la suite completa en local, subí el límite:
+> `docker compose exec -T app php -d memory_limit=-1 ./vendor/bin/pest`
+> (si el host tiene poca RAM, corré por tramos de directorios, p. ej.
+> `... ./vendor/bin/pest packages/logistics/<context>`). NUNCA usar `--parallel`: las BD paralelas
+> `logistics_test_test_1..4` no tienen PostGIS y generan ~1000 fallas falsas. En CI el step de Pest
+> fija `php -d memory_limit=4G` por la misma razón.
+
 ## Arquitectura (resumen)
 
 - Monolito modular: un package por bounded context en `packages/logistics/<context>`,

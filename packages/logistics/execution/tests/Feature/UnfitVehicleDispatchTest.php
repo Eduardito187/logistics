@@ -7,7 +7,6 @@ use App\Http\Middleware\EnsureDeviceToken;
 use App\Http\Middleware\IdempotentRequests;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRoute;
 use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Shared\Application\Command\CommandBus;
@@ -19,10 +18,6 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  * también lo rechaza. Si la columna todavía no existe (Flota sin migrar), el chequeo se omite.
  */
 beforeEach(function (): void {
-    if (!Schema::hasColumn('fleet_vehicles', 'unfit_since')) {
-        test()->markTestSkipped('fleet_vehicles.unfit_since todavía no existe (migración de Flota).');
-    }
-
     $this->withoutMiddleware([EnsureDeviceToken::class, IdempotentRequests::class]);
     $user = User::factory()->create();
     $user->assignRole(Role::Supervisor);

@@ -30,6 +30,16 @@ interface WarehouseLocationRepository
     public function codeExists(string $nodeId, string $code): bool;
 
     /**
+     * Resuelve en BLOQUE los ids de un conjunto de códigos de un nodo (sin N+1): devuelve un mapa código→id
+     * SOLO para los que ya existen. Lo usa el diseñador visual (BuildWarehouseFromBlueprint) para saber qué
+     * ubicaciones crear y cuáles reubicar. Los códigos se comparan normalizados (mayúsculas).
+     *
+     * @param  list<string>          $codes
+     * @return array<string, string> código (mayúsculas) → location_id
+     */
+    public function idsByCode(string $nodeId, array $codes): array;
+
+    /**
      * Ids de las ubicaciones ACTIVAS de un nodo que todavía NO tienen coordenadas (pos_x nula), en orden
      * estable por código. Las consume el generador automático de grilla (F11.1) para colocarlas. Es una
      * lectura acotada por id (no carga agregados): la grilla coloca cientos/miles de bins sin N+1.

@@ -61,7 +61,7 @@ final class GeoAreaResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -190,6 +190,9 @@ final class GeoAreaResource extends Resource
                     ->searchable()
                     ->preload(),
             ])
+            ->emptyStateHeading(__('No geographic areas yet'))
+            ->emptyStateDescription(__('Areas are the places you serve, such as departments, provinces and cities. Add the first area to build the map.'))
+            ->emptyStateIcon('heroicon-o-map')
             ->defaultSort('name')
             ->recordActions([
                 ViewAction::make(),

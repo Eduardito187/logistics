@@ -74,7 +74,7 @@ final class CompensationCaseResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationIcon(): string
@@ -234,6 +234,9 @@ final class CompensationCaseResource extends Resource
                         Notification::make()->title(__('Compensation case rejected'))->success()->send();
                     }),
             ])
+            ->emptyStateHeading(__('No compensation cases yet'))
+            ->emptyStateDescription(__('Cases open when a delivery goes wrong, for example a late or failed delivery. The first one appears when such a problem is reported.'))
+            ->emptyStateIcon('heroicon-o-lifebuoy')
             ->defaultSort('created_at', 'desc');
     }
 

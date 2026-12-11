@@ -48,7 +48,7 @@ final class FuelPriceResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -221,7 +221,10 @@ final class FuelPriceResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No fuel prices yet'))
+            ->emptyStateDescription(__('Fuel prices you set show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-currency-dollar');
     }
 
     /**

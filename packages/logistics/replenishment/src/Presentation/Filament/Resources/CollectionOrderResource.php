@@ -53,7 +53,7 @@ final class CollectionOrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -181,6 +181,9 @@ final class CollectionOrderResource extends Resource
                     ])
                     ->native(false),
             ])
+            ->emptyStateHeading(__('No collection orders yet'))
+            ->emptyStateDescription(__('Collection orders send a vehicle to pick up goods from several places and bring them to one hub. Create the first one to plan a pickup run.'))
+            ->emptyStateIcon('heroicon-o-truck')
             ->recordActions([
                 self::dispatchAction(),
                 self::completeAction(),

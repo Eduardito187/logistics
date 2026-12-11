@@ -50,7 +50,7 @@ final class TripResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -243,7 +243,10 @@ final class TripResource extends Resource
             ->defaultSort('started_at', 'desc')
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No trips yet'))
+            ->emptyStateDescription(__('A trip is one stretch of driving by a vehicle, with its distance, time and top speed. Trips show up here on their own as vehicles report their location.'))
+            ->emptyStateIcon('heroicon-o-flag');
     }
 
     /**

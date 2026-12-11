@@ -74,7 +74,7 @@ final class OutboxMessageResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     // Anidada BAJO "Configuración" en la navegación (el dueño la ve como opción de configuración): cuelga del
@@ -243,6 +243,9 @@ final class OutboxMessageResource extends Resource
                     ->searchable()
                     ->options(self::aggregateTypeOptions()),
             ])
+            ->emptyStateHeading(__('No outbox messages'))
+            ->emptyStateDescription(__('This panel tracks messages sent to outside systems. Messages appear here as the platform processes work.'))
+            ->emptyStateIcon('heroicon-o-inbox-arrow-down')
             ->recordActions([
                 ViewAction::make(),
                 self::retryAction(),

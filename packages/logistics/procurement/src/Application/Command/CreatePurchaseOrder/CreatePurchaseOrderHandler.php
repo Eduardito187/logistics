@@ -56,6 +56,7 @@ final readonly class CreatePurchaseOrderHandler implements CommandHandler
             $command->currency,
             $command->incoterm,
             $lines,
+            $command->isImport,
         );
 
         $this->orders->save($order);

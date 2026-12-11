@@ -32,6 +32,7 @@ it('ajusta el inventario existente, guarda, registra el movimiento y publica el 
     $outbox = warehouseHandlerOutbox();
     $handler = new AdjustLocationInventoryHandler(
         $stockRepo,
+        warehouseCapacityChecker(),
         new RecordDomainEvents($outbox, warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -47,6 +48,7 @@ it('ajusta el inventario existente, guarda, registra el movimiento y publica el 
 it('rechaza ajustar un SKU no ubicado en la ubicación', function (): void {
     $handler = new AdjustLocationInventoryHandler(
         warehouseStockRepo(null),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -58,6 +60,7 @@ it('rechaza ajustar un SKU no ubicado en la ubicación', function (): void {
 it('rechaza un ajuste que deja la cantidad en negativo', function (): void {
     $handler = new AdjustLocationInventoryHandler(
         warehouseStockRepo(warehouseExistingStock(3)),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );

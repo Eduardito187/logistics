@@ -6,7 +6,7 @@
 --}}
 @php
     $s = $this->summary;
-    $barMax = max(1, ...array_map(static fn ($r) => (int) $r['count'], $s['status'] ?: [['count' => 0]]));
+    $specs = $this->chartSpecs();
 @endphp
 
 <x-filament-panels::page>
@@ -101,22 +101,15 @@
         </div>
 
         <div class="ck-grid ck-grid--2 ck-section">
-            {{-- Distribución por estado --}}
-            <div class="ck-card">
-                <div class="ck-card__eyebrow">Distribución por estado</div>
-                <div style="margin-top:.8rem;display:flex;flex-direction:column;gap:.7rem">
-                    @foreach($s['status'] as $row)
-                        <div>
-                            <div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:.25rem">
-                                <span>{{ $row['label'] }}</span><span class="ck-mono">{{ number_format($row['count']) }}</span>
-                            </div>
-                            <div style="height:8px;border-radius:6px;background:var(--ck-line,#2a2a2a);overflow:hidden">
-                                <div style="height:100%;width:{{ (int) round($row['count'] / $barMax * 100) }}%;background:var(--ck-red,#e30613);opacity:.85"></div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
+            {{-- Distribución por estado (dismac-charts: barras) --}}
+            <x-cockpit.card eyebrow="Distribución por estado">
+                @isset($specs['rep-status'])
+                    <x-slot name="head"><span wire:ignore data-chart-toolbar="rep-status"></span></x-slot>
+                    <div wire:ignore><div id="rep-status" style="height:300px;margin-top:.4rem"></div></div>
+                @else
+                    <div class="ck-empty" style="margin-top:.6rem"><div class="ck-empty__title">Sin datos de estado</div><div class="ck-empty__hint">No hay envíos en la ventana del resumen.</div></div>
+                @endisset
+            </x-cockpit.card>
 
             {{-- Descargas: CSV + imprimible --}}
             <div class="ck-card">
@@ -140,6 +133,14 @@
             </div>
         </div>
 
+        @isset($specs['rep-effectiveness'])
+            {{-- Gauge de efectividad del resumen (dismac-charts, VZ-003). --}}
+            <x-cockpit.card class="ck-section" eyebrow="Efectividad de entrega" title="Entregas cerradas que llegaron bien">
+                <x-slot name="head"><span wire:ignore data-chart-toolbar="rep-effectiveness"></span></x-slot>
+                <div wire:ignore><div id="rep-effectiveness" style="height:240px;margin-top:.4rem"></div></div>
+            </x-cockpit.card>
+        @endisset
+
         <div class="ck-card ck-section">
             <div class="ck-card__eyebrow">Digest diario por correo</div>
             <div class="ck-hub__sub" style="margin-top:.4rem">
@@ -150,4 +151,26 @@
             </div>
         </div>
     </div>
+
+    {{-- CERO CDN: ECharts self-host (importmap) + ciclo de vida SPA (DismacLive). --}}
+    @assets
+        <script type="importmap">
+            { "imports": { "echarts": "{{ asset('vendor/echarts/echarts.esm.min.js') }}" } }
+        </script>
+        <script src="{{ asset('js/dismac-live.js') }}"></script>
+    @endassets
+
+    @script
+    <script>
+        const live = window.DismacLive.session({ el: $el, component: $wire.__instance });
+        import('{{ asset('js/charts/pages/cockpit-charts.js') }}').then((mod) => {
+            if (!live.alive) { return; }
+            mod.mount({
+                live,
+                specs: @js($specs),
+                labels: { png: 'Descargar PNG', csv: 'Copiar datos (CSV)' },
+            });
+        });
+    </script>
+    @endscript
 </x-filament-panels::page>

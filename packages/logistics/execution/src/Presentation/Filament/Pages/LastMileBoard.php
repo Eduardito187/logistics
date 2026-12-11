@@ -77,7 +77,7 @@ final class LastMileBoard extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string

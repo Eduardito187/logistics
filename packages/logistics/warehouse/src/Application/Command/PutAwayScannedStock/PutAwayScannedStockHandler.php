@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Application\Command\PutAwayScannedStock;
 
+use DateTimeImmutable;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
 use Logistics\Shared\Domain\Clock\Clock;
+use Logistics\Warehouse\Application\Service\BinCapacityChecker;
 use Logistics\Warehouse\Domain\Contract\LocationStockRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
@@ -35,6 +37,7 @@ final readonly class PutAwayScannedStockHandler implements CommandHandler
     public function __construct(
         private LocationStockRepository $stock,
         private WarehouseQueryStore $store,
+        private BinCapacityChecker $capacity,
         private RecordDomainEvents $recordEvents,
         private Clock $clock,
     ) {}
@@ -61,18 +64,26 @@ final readonly class PutAwayScannedStockHandler implements CommandHandler
         }
 
         $locationId = WarehouseLocationId::fromString($command->locationId);
-        $stock = $this->stock->findByLocationAndSku($locationId, $sku);
+
+        // Invariante de capacidad del bin (W-005/W-078): el put-away suma, así que no puede sobre-llenar.
+        $this->capacity->assertCanAdd($command->locationId, $sku, $command->quantity, trim($command->nodeId));
+
+        $expiresAt = $this->parseExpiresAt($command->expiresAt);
+        $stock = $this->stock->findByLocationSkuLotSerial($locationId, $sku, $command->lot, $command->serial);
 
         if ($stock !== null) {
             $stock->adjust($command->quantity, $reason);
         } else {
-            // El SKU no estaba ubicado ahí todavía: el put-away lo ubica con la cantidad recibida.
+            // El SKU (en ese lote/serie) no estaba ubicado ahí todavía: el put-away lo ubica con la cantidad.
             $stock = LocationStock::locate(
                 $this->stock->nextIdentity(),
                 $locationId,
                 trim($command->nodeId),
                 $sku,
                 $command->quantity,
+                $command->lot,
+                $command->serial,
+                $expiresAt,
             );
         }
 
@@ -85,8 +96,28 @@ final readonly class PutAwayScannedStockHandler implements CommandHandler
             $command->quantity,
             $reason,
             $this->clock->now(),
+            $stock->lot(),
+            $stock->serial(),
+            $stock->expiresAt(),
         ));
 
         $this->recordEvents->record($stock->releaseEvents(), 'warehouse.location_stock');
+    }
+
+    /**
+     * Interpreta la fecha de vencimiento opcional (ISO `Y-m-d`) como instante inmutable, o null si no vino.
+     */
+    private function parseExpiresAt(?string $value): ?DateTimeImmutable
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', trim($value));
+        if ($parsed === false) {
+            throw WarehouseException::because("La fecha de vencimiento del lote no es válida (se espera Y-m-d): {$value}.");
+        }
+
+        return $parsed;
     }
 }

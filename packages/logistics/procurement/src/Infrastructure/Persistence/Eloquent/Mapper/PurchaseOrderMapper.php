@@ -34,11 +34,12 @@ final class PurchaseOrderMapper
             $record->incoterm,
             PurchaseOrderStatus::fromLoose($record->status),
             $lines,
+            (bool) ($record->is_import ?? false),
         );
     }
 
     /**
-     * @return array{id: string, number: string, supplier_id: string, currency: string, incoterm: string, status: string, lines: list<array{sku: string, quantity: int, unit_cost_cents: int, received_quantity: int}>}
+     * @return array{id: string, number: string, supplier_id: string, currency: string, incoterm: string, is_import: bool, status: string, lines: list<array{sku: string, quantity: int, unit_cost_cents: int, received_quantity: int}>}
      */
     public function toRow(PurchaseOrder $order): array
     {
@@ -48,6 +49,7 @@ final class PurchaseOrderMapper
             'supplier_id' => $order->supplierId()->toString(),
             'currency' => $order->currency(),
             'incoterm' => $order->incoterm(),
+            'is_import' => $order->isImport(),
             'status' => $order->status()->value,
             'lines' => array_map(static fn (PoLine $line): array => $line->toArray(), $order->lines()),
         ];

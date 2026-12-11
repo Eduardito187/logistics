@@ -74,6 +74,11 @@ function autoLocationsRepo(array $unplaced): WarehouseLocationRepository
             return false;
         }
 
+        public function idsByCode(string $nodeId, array $codes): array
+        {
+            return [];
+        }
+
         public function unplacedBinIds(string $nodeId): array
         {
             return $this->unplaced;

@@ -37,7 +37,7 @@ final class NodeMap extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string

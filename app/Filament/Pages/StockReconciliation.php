@@ -32,7 +32,7 @@ final class StockReconciliation extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Numbers');
     }
 
     public static function getNavigationLabel(): string

@@ -43,7 +43,7 @@ final class AuditLogResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationIcon(): string
@@ -227,7 +227,10 @@ final class AuditLogResource extends Resource
             ])
             ->recordActions([
                 ViewAction::make(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No activity recorded yet'))
+            ->emptyStateDescription(__('This is the history of important changes to accounts, roles and sign-in permissions. Entries show up here on their own as people make those changes.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-list');
     }
 
     /**

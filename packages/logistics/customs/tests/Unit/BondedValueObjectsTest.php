@@ -12,9 +12,19 @@ it('normaliza el SKU de una línea (upper/trim) y hace round-trip', function ():
     $line = BondedLine::of('  dis-tv-55 ', 10, 123450);
 
     expect($line->sku)->toBe('DIS-TV-55')
-        ->and($line->toArray())->toBe(['sku' => 'DIS-TV-55', 'quantity' => 10, 'unit_cost_cents' => 123450]);
+        ->and($line->toArray())->toBe([
+            'sku' => 'DIS-TV-55',
+            'quantity' => 10,
+            'unit_cost_cents' => 123450,
+            'weight_grams' => null,
+        ]);
 
     expect(BondedLine::fromArray($line->toArray())->toArray())->toBe($line->toArray());
+
+    // El peso es opcional y hace round-trip cuando se declara (habilita prorrateo por peso).
+    $weighed = BondedLine::of('SKU-1', 2, 1000, 5000);
+    expect($weighed->weightGrams)->toBe(5000)
+        ->and(BondedLine::fromArray($weighed->toArray())->weightGrams)->toBe(5000);
 });
 
 it('rechaza una línea con cantidad no positiva o costo negativo', function (): void {

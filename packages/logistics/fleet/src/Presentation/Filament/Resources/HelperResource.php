@@ -65,7 +65,7 @@ final class HelperResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Personnel');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -237,6 +237,9 @@ final class HelperResource extends Resource
                 ViewAction::make(),
                 EditAction::make(),
             ])
+            ->emptyStateHeading(__('No helpers yet'))
+            ->emptyStateDescription(__('Helpers you add will show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-user-plus')
             ->defaultSort('name');
     }
 

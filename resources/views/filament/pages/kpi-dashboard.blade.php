@@ -77,6 +77,36 @@
             @endforeach
         </div>
 
+        @php $specs = $this->chartSpecs(); @endphp
+        @isset($specs['kpi-vs-target'])
+            {{-- Value vs target (VZ-002): grouped bars for percentage KPIs, one axis, PNG/CSV export. --}}
+            <x-cockpit.card class="ck-section" eyebrow="Value vs target" title="Percentage KPIs">
+                <x-slot name="head"><span wire:ignore data-chart-toolbar="kpi-vs-target"></span></x-slot>
+                <div wire:ignore><div id="kpi-vs-target" style="height:320px;margin-top:.4rem"></div></div>
+            </x-cockpit.card>
+
+            @assets
+                <script type="importmap">
+                    { "imports": { "echarts": "{{ asset('vendor/echarts/echarts.esm.min.js') }}" } }
+                </script>
+                <script src="{{ asset('js/dismac-live.js') }}"></script>
+            @endassets
+
+            @script
+            <script>
+                const live = window.DismacLive.session({ el: $el, component: $wire.__instance });
+                import('{{ asset('js/charts/pages/cockpit-charts.js') }}').then((mod) => {
+                    if (!live.alive) { return; }
+                    mod.mount({
+                        live,
+                        specs: @js($specs),
+                        labels: { png: 'Download PNG', csv: 'Copy data (CSV)' },
+                    });
+                });
+            </script>
+            @endscript
+        @endisset
+
         <div class="ck-card ck-section">
             <div class="ck-card__eyebrow">How targets work</div>
             <div class="ck-hub__sub" style="margin-top:.4rem">

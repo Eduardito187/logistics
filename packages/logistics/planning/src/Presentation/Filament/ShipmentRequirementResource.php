@@ -57,7 +57,7 @@ final class ShipmentRequirementResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getModelLabel(): string
@@ -161,7 +161,10 @@ final class ShipmentRequirementResource extends Resource
             ->recordActions([
                 EditAction::make(),
                 self::removeAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No shipment requirements yet'))
+            ->emptyStateDescription(__('Requirements tell the planner what kind of truck an order needs, such as its height or weight. Add one when an order has special needs.'))
+            ->emptyStateIcon('heroicon-o-cube');
     }
 
     /**

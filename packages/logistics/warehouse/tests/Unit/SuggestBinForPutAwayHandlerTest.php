@@ -100,7 +100,7 @@ function suggestStore(array $layout, array $bins, array $activeIds, array $stock
             return [];
         }
 
-        public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array
+        public function physicalOnHandByNode(string $nodeId, int $limit = 1000, ?string $afterSku = null): array
         {
             return [];
         }

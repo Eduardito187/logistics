@@ -61,7 +61,7 @@ final class UserResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Personnel');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -362,7 +362,10 @@ final class UserResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No people yet'))
+            ->emptyStateDescription(__('These are the people who can sign in to the platform. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-users');
     }
 
     /**

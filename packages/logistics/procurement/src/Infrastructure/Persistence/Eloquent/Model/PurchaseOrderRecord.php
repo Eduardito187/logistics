@@ -20,6 +20,7 @@ use Logistics\Procurement\Database\Factories\PurchaseOrderFactory;
  * @property string                                                                                $supplier_id
  * @property string                                                                                $currency
  * @property string                                                                                $incoterm
+ * @property bool                                                                                  $is_import
  * @property string                                                                                $status
  * @property list<array{sku: string, quantity: int, unit_cost_cents: int, received_quantity: int}> $lines
  */
@@ -41,6 +42,7 @@ final class PurchaseOrderRecord extends Model
      */
     protected $casts = [
         'lines' => 'array',
+        'is_import' => 'boolean',
     ];
 
     protected static function newFactory(): PurchaseOrderFactory

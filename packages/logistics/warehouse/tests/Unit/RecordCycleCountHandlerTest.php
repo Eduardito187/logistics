@@ -56,6 +56,11 @@ function cycleStockRepo(?LocationStock $existing = null): LocationStockRepositor
             return $this->existing;
         }
 
+        public function findByLocationSkuLotSerial(WarehouseLocationId $locationId, string $sku, ?string $lot, ?string $serial): ?LocationStock
+        {
+            return $this->existing;
+        }
+
         public function appendMovement(StockMovement $movement): void
         {
             $this->movements[] = $movement;

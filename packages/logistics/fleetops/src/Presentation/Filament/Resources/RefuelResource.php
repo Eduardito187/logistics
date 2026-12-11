@@ -49,7 +49,7 @@ final class RefuelResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -203,7 +203,10 @@ final class RefuelResource extends Resource
                     ->label(__('Fuel type'))
                     ->options(self::fuelTypeOptions())
                     ->native(false),
-            ]);
+            ])
+            ->emptyStateHeading(__('No refuels yet'))
+            ->emptyStateDescription(__('Fuel fill-ups for your vehicles show up here. Use the "New" button to record your first one.'))
+            ->emptyStateIcon('heroicon-o-beaker');
     }
 
     /**

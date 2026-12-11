@@ -54,7 +54,7 @@ final class MaintenancePlanResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Fleet');
+        return __('Fleet & people');
     }
 
     public static function getNavigationSort(): int
@@ -225,7 +225,10 @@ final class MaintenancePlanResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No maintenance plans yet'))
+            ->emptyStateDescription(__('Preventive maintenance plans (by distance or time) show up here. Use the "New" button to create your first one.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-check');
     }
 
     /**
