@@ -57,7 +57,7 @@ final class ShipmentLineResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     /**
@@ -194,7 +194,10 @@ final class ShipmentLineResource extends Resource
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort('sku');
+            ->defaultSort('sku')
+            ->emptyStateHeading(__('No order lines yet'))
+            ->emptyStateDescription(__('Order lines are the products on an order, each with its name, SKU, and quantity. They appear when an order is imported.'))
+            ->emptyStateIcon('heroicon-o-list-bullet');
     }
 
     /**

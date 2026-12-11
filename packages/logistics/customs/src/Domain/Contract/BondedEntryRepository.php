@@ -27,6 +27,38 @@ interface BondedEntryRepository
     public function findById(BondedEntryId $id): ?BondedEntry;
 
     /**
+     * Busca una entrada por su referencia humana de negocio (`BOND-000123`), no por UUID (I-033/I-058).
+     */
+    public function findByReference(string $reference): ?BondedEntry;
+
+    /**
+     * ¿Ya existe alguna entrada abierta para esta OC de importación? Clave de idempotencia (I-040/I-081):
+     * el evento que abre la entrada se reentrega at-least-once; esto evita abrir dos por la misma OC.
+     */
+    public function existsForPurchaseOrderId(string $purchaseOrderId): bool;
+
+    /**
+     * ¿Ya existe una entrada con esta clave de idempotencia (I-023)? Evita duplicar el registro ante re-POST
+     * o reentregas, incluso sin OC de procurement.
+     */
+    public function existsForIdempotencyKey(string $idempotencyKey): bool;
+
+    /**
+     * Lista PAGINADA y filtrada en SQL (I-030): no carga toda la tabla en memoria. `q` busca por referencia,
+     * número de DUI o proveedor. Devuelve la página de entradas y el total de coincidencias.
+     *
+     * @return array{items: list<BondedEntry>, total: int}
+     */
+    public function paginate(
+        ?string $status,
+        ?string $bondedNodeId,
+        ?string $supplierId,
+        ?string $q,
+        int $page,
+        int $perPage,
+    ): array;
+
+    /**
      * @return list<BondedEntry>
      */
     public function all(): array;

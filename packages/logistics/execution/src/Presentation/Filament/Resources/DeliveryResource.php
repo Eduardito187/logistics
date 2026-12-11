@@ -110,7 +110,7 @@ final class DeliveryResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -234,7 +234,10 @@ final class DeliveryResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
-            ->defaultSort('created_at', 'desc');
+            ->defaultSort('created_at', 'desc')
+            ->emptyStateHeading(__('No deliveries yet'))
+            ->emptyStateDescription(__('Deliveries appear here once an order is loaded onto a truck and sent out for the customer.'))
+            ->emptyStateIcon('heroicon-o-truck');
     }
 
     public static function infolist(Schema $schema): Schema

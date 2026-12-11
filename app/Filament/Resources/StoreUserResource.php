@@ -57,7 +57,7 @@ final class StoreUserResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Personnel');
+        return __('Fleet & people');
     }
 
     public static function getNavigationLabel(): string
@@ -170,7 +170,10 @@ final class StoreUserResource extends Resource
                     ->label(__('Edit assignment'))
                     ->icon('heroicon-o-building-storefront')
                     ->modalHeading(__('Edit assignment')),
-            ]);
+            ])
+            ->emptyStateHeading(__('No accounts yet'))
+            ->emptyStateDescription(__('App user accounts show up here. Use the "Edit assignment" button to link an account to its store or carrier.'))
+            ->emptyStateIcon('heroicon-o-building-storefront');
     }
 
     /**

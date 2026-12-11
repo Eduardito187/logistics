@@ -65,7 +65,7 @@ final class MaterialMappingResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Integrations');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -208,7 +208,10 @@ final class MaterialMappingResource extends Resource
                 BulkActionGroup::make([
                     DeleteBulkAction::make(),
                 ]),
-            ]);
+            ])
+            ->emptyStateHeading(__('No product links yet'))
+            ->emptyStateDescription(__('These links match each of your product codes to the matching code in the company accounting system, so stock stays in step. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-arrows-right-left');
     }
 
     /**

@@ -56,6 +56,11 @@ function putAwayStockRepo(?LocationStock $existing = null): LocationStockReposit
             return $this->existing;
         }
 
+        public function findByLocationSkuLotSerial(WarehouseLocationId $locationId, string $sku, ?string $lot, ?string $serial): ?LocationStock
+        {
+            return $this->existing;
+        }
+
         public function appendMovement(StockMovement $movement): void
         {
             $this->movements[] = $movement;
@@ -102,7 +107,7 @@ function putAwayBarcodeStore(?string $sku): WarehouseQueryStore
             return [];
         }
 
-        public function physicalOnHandByNode(string $nodeId, int $limit = 1000): array
+        public function physicalOnHandByNode(string $nodeId, int $limit = 1000, ?string $afterSku = null): array
         {
             return [];
         }
@@ -139,6 +144,7 @@ it('ubica por primera vez cuando el SKU no estaba en la ubicación (locate)', fu
     $handler = new PutAwayScannedStockHandler(
         $stockRepo,
         putAwayBarcodeStore('SKU-1'),
+        warehouseCapacityChecker(),
         new RecordDomainEvents($outbox, warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -159,6 +165,7 @@ it('ajusta en positivo cuando el SKU ya estaba ubicado (adjust)', function (): v
     $handler = new PutAwayScannedStockHandler(
         $stockRepo,
         putAwayBarcodeStore('SKU-1'),
+        warehouseCapacityChecker(),
         new RecordDomainEvents($outbox, warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -177,6 +184,7 @@ it('respeta un motivo explícito en el ledger', function (): void {
     $handler = new PutAwayScannedStockHandler(
         $stockRepo,
         putAwayBarcodeStore('SKU-1'),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -190,6 +198,7 @@ it('rechaza un código de barras desconocido', function (): void {
     $handler = new PutAwayScannedStockHandler(
         putAwayStockRepo(null),
         putAwayBarcodeStore(null),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );
@@ -202,6 +211,7 @@ it('rechaza una cantidad no positiva', function (): void {
     $handler = new PutAwayScannedStockHandler(
         putAwayStockRepo(null),
         putAwayBarcodeStore('SKU-1'),
+        warehouseCapacityChecker(),
         new RecordDomainEvents(warehouseHandlerOutbox(), warehouseHandlerClock()),
         warehouseHandlerClock(),
     );

@@ -25,6 +25,8 @@ final class CreatePurchaseOrderRequest extends FormRequest
             'supplier_id' => ['required', 'string', 'uuid'],
             'currency' => ['required', 'string', 'size:3'],
             'incoterm' => ['required', 'string', 'max:16'],
+            // OC de importación: su recepción no crea stock directo (pasa por bonded/customs). Opcional.
+            'is_import' => ['sometimes', 'boolean'],
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.sku' => ['required', 'string', 'max:64'],
             'lines.*.quantity' => ['required', 'integer', 'min:1'],

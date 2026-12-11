@@ -57,7 +57,7 @@ final class StockOnHandResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationSort(): int
@@ -191,6 +191,9 @@ final class StockOnHandResource extends Resource
             // Alto volumen (stock por lote×nodo×producto): no consultar al pintar y acotar la paginación.
             ->deferLoading()
             ->paginationPageOptions([25, 50, 100])
+            ->emptyStateHeading(__('No stock to show'))
+            ->emptyStateDescription(__('This board shows stock on hand per warehouse. Rows appear once goods are received into a warehouse.'))
+            ->emptyStateIcon('heroicon-o-squares-2x2')
             ->recordActions([
                 ViewAction::make(),
             ]);

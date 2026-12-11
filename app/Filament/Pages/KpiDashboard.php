@@ -31,7 +31,7 @@ final class KpiDashboard extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Numbers');
     }
 
     public static function getNavigationLabel(): string
@@ -58,6 +58,52 @@ final class KpiDashboard extends Page
     public function cards(): array
     {
         return app(KpiBoard::class)->cards();
+    }
+
+    /**
+     * Specs normalizados de `dismac-charts` para esta página (VZ-002): un gráfico de barras agrupadas
+     * «real vs meta» con los KPIs expresados en PORCENTAJE (misma unidad en un solo eje de valor). Los KPIs
+     * de otra unidad (p. ej. costo por km) se omiten a propósito para no mezclar escalas. Clave del mapa =
+     * id del contenedor en el Blade; valor = spec primitivo. Callable desde JS para streaming (VZ-005).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function chartSpecs(): array
+    {
+        $labels = [];
+        $values = [];
+        $targets = [];
+
+        foreach ($this->cards() as $card) {
+            if (($card['unit'] ?? null) !== 'percent' || !($card['has_target'] ?? false)) {
+                continue;
+            }
+            if ($card['value'] === null) {
+                continue;
+            }
+            $labels[] = (string) $card['label'];
+            $values[] = round((float) $card['value'], 1);
+            $targets[] = $card['target'] !== null ? round((float) $card['target'], 1) : null;
+        }
+
+        if ($labels === []) {
+            return [];
+        }
+
+        return [
+            'kpi-vs-target' => [
+                'type' => 'bar',
+                'title' => 'Value vs target',
+                'subtitle' => 'Percentage KPIs · current value against versioned target',
+                'ariaLabel' => 'Current value against versioned target for percentage KPIs',
+                'categories' => $labels,
+                'yUnit' => '%',
+                'series' => [
+                    ['name' => 'Value', 'data' => $values],
+                    ['name' => 'Target', 'data' => $targets],
+                ],
+            ],
+        ];
     }
 
     /**

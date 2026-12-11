@@ -72,7 +72,7 @@ final class DriverResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Personnel');
+        return __('Fleet & people');
     }
 
     public static function getModelLabel(): string
@@ -293,6 +293,9 @@ final class DriverResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
+            ->emptyStateHeading(__('No drivers yet'))
+            ->emptyStateDescription(__('Drivers you add will show up here. Use the "New" button to add your first one.'))
+            ->emptyStateIcon('heroicon-o-identification')
             ->defaultSort('name');
     }
 

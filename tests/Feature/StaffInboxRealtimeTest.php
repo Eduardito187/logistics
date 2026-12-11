@@ -150,6 +150,7 @@ it('la configuración entrega los canales de cada tema según rol y ciudad, y so
         'store' => ['private-store.all'],
         'operations' => ['private-operations.all'],
         'loading' => ['private-loading.all'],
+        'warehouse' => ['private-warehouse.all'],
     ]);
     $sign($supervisorToken, 'private-fleet.all')->assertOk();
     $sign($supervisorToken, 'private-planning.all')->assertOk();

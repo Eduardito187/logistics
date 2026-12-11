@@ -44,7 +44,7 @@ final class MessageTemplateResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Messaging');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -198,7 +198,10 @@ final class MessageTemplateResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([]),
             ])
-            ->defaultSort('message_type');
+            ->defaultSort('message_type')
+            ->emptyStateHeading(__('No message templates yet'))
+            ->emptyStateDescription(__('Templates are the ready-made wording for the messages customers receive, such as "your order is on its way". Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-document-text');
     }
 
     /**

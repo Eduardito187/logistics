@@ -134,3 +134,49 @@ it('loads the heaviest box first', function (): void {
         ->and($plan->placements[0]->sku)->toBe('HEAVY')
         ->and($plan->placements[0]->loadOrder)->toBe(1);
 });
+
+it('loads the last delivery stop first so the first stop stays near the door (LIFO)', function (): void {
+    $planner = new TruckLoadPlanner;
+
+    // Cajón largo; dos cajas iguales de paradas 1 y 2. La parada 2 (se entrega después) se carga primero
+    // (al fondo, x=0); la parada 1 (se entrega primero) queda cargada después, más cerca de la puerta.
+    $plan = $planner->plan(300.0, 100.0, 100.0, [
+        LoadItem::of('SKU-S1', 'Stop 1 box', 50.0, 50.0, 50.0, 10.0, 1, stopSequence: 1, destinationLabel: 'First'),
+        LoadItem::of('SKU-S2', 'Stop 2 box', 50.0, 50.0, 50.0, 10.0, 1, stopSequence: 2, destinationLabel: 'Second'),
+    ]);
+
+    expect($plan->placements)->toHaveCount(2)
+        ->and($plan->placements[0]->stopSequence)->toBe(2)
+        ->and($plan->placements[0]->x)->toBe(0.0)
+        ->and($plan->placements[0]->loadOrder)->toBe(1)
+        ->and($plan->placements[1]->stopSequence)->toBe(1)
+        ->and($plan->placements[1]->x)->toBeGreaterThan($plan->placements[0]->x);
+});
+
+it('refuses to stack a box on top of a fragile one', function (): void {
+    $planner = new TruckLoadPlanner;
+
+    // Cajón de planta 50×50 (una sola columna) y 200 de alto: la 2ª caja solo podría ir ENCIMA de la 1ª.
+    // La 1ª es frágil (más pesada → se carga primero, abajo), así que la 2ª no se puede apilar → overflow.
+    $plan = $planner->plan(50.0, 50.0, 200.0, [
+        LoadItem::of('FRAGILE', 'Fragile', 50.0, 50.0, 50.0, 30.0, 1, fragile: true),
+        LoadItem::of('NORMAL', 'Normal', 50.0, 50.0, 50.0, 5.0, 1),
+    ]);
+
+    expect($plan->placements)->toHaveCount(1)
+        ->and($plan->placements[0]->sku)->toBe('FRAGILE')
+        ->and($plan->placements[0]->fragile)->toBeTrue()
+        ->and($plan->unplacedUnitsByReason(UnfitBox::REASON_OVERFLOW))->toBe(1);
+});
+
+it('does not rotate a box flagged as non-rotatable', function (): void {
+    $planner = new TruckLoadPlanner;
+
+    // Misma caja del test de rotación, pero NO rotable: sin girar no entra (ancho 110 > 60) → overflow.
+    $plan = $planner->plan(120.0, 60.0, 50.0, [
+        LoadItem::of('SKU-NR', 'No rot', 60.0, 110.0, 40.0, 1.0, 1, rotatable: false),
+    ]);
+
+    expect($plan->placements)->toBe([])
+        ->and($plan->unplacedUnitsByReason(UnfitBox::REASON_OVERFLOW))->toBe(1);
+});

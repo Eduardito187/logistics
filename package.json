@@ -9,7 +9,9 @@
     "dependencies": {
         "@inertiajs/vue3": "^2.3.29",
         "@vitejs/plugin-vue": "^6.0.10",
+        "echarts": "5.6.0",
         "laravel-echo": "^1.16.1",
+        "maplibre-gl": "5.24.1",
         "pusher-js": "^8.4.0",
         "three": "0.160.0",
         "vue": "^3.5.45"

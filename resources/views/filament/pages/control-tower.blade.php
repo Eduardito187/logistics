@@ -273,45 +273,20 @@
                 </div>
             </div>
 
-            {{-- ====================== TENDENCIAS (Fase 5 — datos que se ven) ====================== --}}
-            @php $tr = $this->trends(); $statusMax = max(1, max(array_column($tr['status'], 'count'))); @endphp
+            {{-- ====================== TENDENCIAS (Fase 5 — datos que se ven) ======================
+                 Migrado a dismac-charts (VZ-002): barras de carga por estado + combinado recibidos/entregados.
+                 Los contenedores van en wire:ignore para que el wire:poll de la superficie no los pise; el
+                 streaming en vivo (VZ-005) los refresca por DismacLive. --}}
+            @php $ctSpecs = $this->chartSpecs(); @endphp
             <div class="ck-grid ck-grid--2 ck-section">
                 <x-cockpit.card :eyebrow="__('Carga por estado')" :title="__('Envíos en la red')">
-                    <div style="display:flex;flex-direction:column;gap:.75rem;margin-top:.9rem">
-                        @foreach ($tr['status'] as $row)
-                            @php $fill = in_array($row['tone'], ['red', 'amber', 'green'], true) ? 'ck-bar__fill--'.$row['tone'] : ''; @endphp
-                            <div class="ck-bar">
-                                <span class="ck-bar__label">{{ $row['label'] }}</span>
-                                <span class="ck-bar__count">{{ number_format($row['count']) }}</span>
-                                <span class="ck-bar__track"><span class="ck-bar__fill {{ $fill }}" style="width:{{ $row['count'] > 0 ? max(3, (int) round($row['count'] / $statusMax * 100)) : 0 }}%"></span></span>
-                            </div>
-                        @endforeach
-                    </div>
+                    <x-slot name="head"><span wire:ignore data-chart-toolbar="ct-status"></span></x-slot>
+                    <div wire:ignore><div id="ct-status" style="height:260px;margin-top:.4rem"></div></div>
                 </x-cockpit.card>
 
                 <x-cockpit.card :eyebrow="__('Últimos 14 días')" :title="__('Recibidos y entregados')">
-                    <div style="margin-top:.6rem">
-                        <x-cockpit.chart
-                            type="area"
-                            :series="$tr['received']['values']"
-                            :labels="$tr['received']['labels']"
-                            tone="agent"
-                            :height="110"
-                            :label="__('Recibidos')"
-                            :value="number_format($tr['totals']['received'])"
-                            unit="14d" />
-                    </div>
-                    <div style="margin-top:.9rem">
-                        <x-cockpit.chart
-                            type="bars"
-                            :series="$tr['delivered']['values']"
-                            :labels="$tr['delivered']['labels']"
-                            tone="green"
-                            :height="92"
-                            :label="__('Entregados')"
-                            :value="number_format($tr['totals']['delivered'])"
-                            unit="14d" />
-                    </div>
+                    <x-slot name="head"><span wire:ignore data-chart-toolbar="ct-trends"></span></x-slot>
+                    <div wire:ignore><div id="ct-trends" style="height:260px;margin-top:.4rem"></div></div>
                 </x-cockpit.card>
             </div>
 
@@ -352,7 +327,28 @@
                 <script src="{{ asset('js/dismac-maps.js') }}"></script>
                 {{-- Ciclo de vida del polling/mapa/Echo en modo SPA (libera todo al salir). --}}
                 <script src="{{ asset('js/dismac-live.js') }}"></script>
+                {{-- ECharts SELF-HOST (CERO CDN) para los gráficos de tendencias/estado. --}}
+                <script type="importmap">
+                    { "imports": { "echarts": "{{ asset('vendor/echarts/echarts.esm.min.js') }}" } }
+                </script>
             @endassets
+
+            {{-- Gráficos de tendencias/estado con dismac-charts. Sesión en vivo propia (independiente del
+                 mapa): refresca cada 30 s por DismacLive (VZ-005) y se libera al navegar en SPA. --}}
+            @script
+            <script>
+                const chartsLive = window.DismacLive.session({ el: $el, component: $wire.__instance });
+                import('{{ asset('js/charts/pages/cockpit-charts.js') }}').then((mod) => {
+                    if (!chartsLive.alive) { return; }
+                    mod.mount({
+                        live: chartsLive,
+                        specs: @js($ctSpecs),
+                        labels: { png: 'Descargar PNG', csv: 'Copiar datos (CSV)' },
+                        stream: { ms: 30000, fetch: () => chartsLive.call(() => $wire.chartSpecs()) },
+                    });
+                });
+            </script>
+            @endscript
 
             @script
             <script>

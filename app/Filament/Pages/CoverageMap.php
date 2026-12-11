@@ -7,6 +7,7 @@ namespace App\Filament\Pages;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Logistics\Coverage\Domain\Contract\ZoneRepository;
 use Logistics\Coverage\Domain\Model\Zone;
@@ -49,7 +50,7 @@ final class CoverageMap extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Network');
+        return __('Move goods');
     }
 
     // Cockpit geográfico unificado (B13): un solo mapa con CAPAS (zonas de cobertura + nodos de la red)
@@ -102,7 +103,102 @@ final class CoverageMap extends Page
             // Capa de nodos de la red (marcadores): el mapa de nodos se absorbe aquí como una capa
             // conmutable, para tener un único cockpit geográfico.
             'nodes' => $this->nodes(),
+            // Capa temática de DENSIDAD de pedidos (heatmap, MP-005): puntos de entrega recientes. Conmutable
+            // desde el control de capas del mapa; tolerante (vacía si no hay datos).
+            'demand' => $this->demandPoints(),
+            // Flujos de envíos origen→destino entre nodos (CT-002): arcos deck.gl conmutables.
+            'flows' => $this->shipmentFlows(),
         ];
+    }
+
+    /**
+     * Flujos de envíos entre nodos para los arcos origen→destino (CT-002). Agrega los TRAMOS de envío
+     * (`shipment_legs`) por par (nodo origen, nodo destino) y los resuelve a coordenadas y nombre legible
+     * de `network_nodes` — nunca el UUID. Tolerante: devuelve [] si faltan las tablas. Acotado a los pares
+     * con más volumen para no saturar el lienzo ni el payload.
+     *
+     * @return list<array{from: array{0: float, 1: float}, to: array{0: float, 1: float}, fromName: string, toName: string, count: int}>
+     */
+    private function shipmentFlows(): array
+    {
+        try {
+            // Lookup de nodos: id → [lng, lat, name]. Solo los que tienen coordenadas.
+            $nodes = DB::table('network_nodes')
+                ->whereNotNull('lat')
+                ->whereNotNull('lng')
+                ->get(['id', 'code', 'name', 'lat', 'lng']);
+
+            /** @var array<string, array{lng: float, lat: float, name: string}> $lookup */
+            $lookup = [];
+            foreach ($nodes as $n) {
+                $lookup[(string) $n->id] = [
+                    'lng' => (float) $n->lng,
+                    'lat' => (float) $n->lat,
+                    'name' => (string) ($n->code ?? $n->name),
+                ];
+            }
+
+            if ($lookup === []) {
+                return [];
+            }
+
+            /** @var Collection<int, \stdClass> $pairs */
+            $pairs = DB::table('shipment_legs')
+                ->select('from_node_id', 'to_node_id', DB::raw('count(*) as flow_count'))
+                ->whereNotNull('from_node_id')
+                ->whereNotNull('to_node_id')
+                ->whereColumn('from_node_id', '!=', 'to_node_id')
+                ->groupBy('from_node_id', 'to_node_id')
+                ->orderByDesc('flow_count')
+                ->limit(200)
+                ->get();
+
+            $flows = [];
+            foreach ($pairs as $p) {
+                $fromId = (string) $p->from_node_id;
+                $toId = (string) $p->to_node_id;
+                if (!isset($lookup[$fromId], $lookup[$toId])) {
+                    continue;
+                }
+                $flows[] = [
+                    'from' => [$lookup[$fromId]['lng'], $lookup[$fromId]['lat']],
+                    'to' => [$lookup[$toId]['lng'], $lookup[$toId]['lat']],
+                    'fromName' => $lookup[$fromId]['name'],
+                    'toName' => $lookup[$toId]['name'],
+                    'count' => (int) $p->flow_count,
+                ];
+            }
+
+            return $flows;
+        } catch (Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Puntos de entrega recientes para el heatmap de densidad de pedidos (capa temática MP-005). Lectura
+     * directa del read-side de ejecución (paradas de ruta con coordenadas). Tolerante: devuelve [] si la
+     * tabla no existe aún. Solo coordenadas (sin PII, sin UUID): el heatmap únicamente necesita lat/lng.
+     *
+     * @return list<array{lat: float, lng: float}>
+     */
+    private function demandPoints(): array
+    {
+        try {
+            return array_values(DB::table('execution_driver_route_stops')
+                ->whereNotNull('lat')
+                ->whereNotNull('lng')
+                ->orderByDesc('created_at')
+                ->limit(5000)
+                ->get(['lat', 'lng'])
+                ->map(fn ($r): array => [
+                    'lat' => (float) $r->lat,
+                    'lng' => (float) $r->lng,
+                ])
+                ->all());
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /**

@@ -1,0 +1,29 @@
+{
+  "version": 8,
+  "name": "dismac-osm-raster",
+  "metadata": {
+    "dismac:note": "Estilo base de referencia para dismac-map-core. CERO CDN: la UNICA fuente de teselas es la raster OSM self-host. En runtime las paginas NO cargan este JSON: usan buildOsmRasterStyle() del nucleo, que inyecta config('maps.tile_url') (MAP_TILE_URL). Esta plantilla sirve de documentacion y de base editable; para usarla directo, reemplazar la URL de abajo por la de config/maps.php. Nunca referenciar demotiles de MapLibre ni Mapbox aqui."
+  },
+  "sources": {
+    "osm-raster": {
+      "type": "raster",
+      "tiles": ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      "tileSize": 256,
+      "maxzoom": 19,
+      "attribution": "&copy; OpenStreetMap"
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": { "background-color": "#f3f3f1" }
+    },
+    {
+      "id": "osm-raster",
+      "type": "raster",
+      "source": "osm-raster",
+      "paint": {}
+    }
+  ]
+}

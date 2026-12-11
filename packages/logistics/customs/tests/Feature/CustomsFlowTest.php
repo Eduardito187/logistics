@@ -93,6 +93,60 @@ it('lista entradas con filtro por estado y nodo', function (): void {
     expect($ids)->toContain($id);
 });
 
+it('es idempotente al abrir entradas por OC de importación (no duplica por purchase_order_id)', function (): void {
+    $poId = '01999000-0000-7000-8000-0000000cabcd';
+
+    $register = function () use ($poId): void {
+        $this->commands->dispatch(new RegisterBondedEntry(
+            bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
+            destinationWarehouseId: '01935000-0000-7000-8000-0000000cb0d0',
+            currency: 'USD',
+            deadline: '2027-02-08',
+            lines: [['sku' => 'DIS-TV-55', 'quantity' => 10, 'unit_cost_cents' => 123450]],
+            purchaseOrderNumber: 'PO-IMP-777',
+            incoterm: 'FOB',
+            purchaseOrderId: $poId,
+        ));
+    };
+
+    $register();
+    $register(); // reentrega at-least-once del evento que abre la entrada
+
+    expect(BondedEntryRecord::query()->where('purchase_order_id', $poId)->count())->toBe(1);
+});
+
+it('nacionaliza con gastos de cabecera y guarda el landed cost como unit_cost_cents del PIN', function (): void {
+    // Flete 20000 sobre una sola línea (FOB 20000): CIF 40000. Con GA/ICE/IVA por defecto 0 y sin capitalizar
+    // IVA, el costo nacionalizado unitario = 40000 (contra 20000 crudo): confirma que el prorrateo llega al PIN.
+    $this->commands->dispatch(new RegisterBondedEntry(
+        bondedNodeId: '01935000-0000-7000-8000-0000000cb001',
+        destinationWarehouseId: '01935000-0000-7000-8000-0000000cb0d0',
+        currency: 'BOB',
+        deadline: '2027-01-31',
+        lines: [['sku' => 'DIS-LAND-1', 'quantity' => 1, 'unit_cost_cents' => 20000]],
+        incoterm: 'CIF',
+        freightCents: 20000,
+    ));
+
+    /** @var BondedEntryRecord $record */
+    $record = BondedEntryRecord::query()->orderByDesc('reference')->firstOrFail();
+    $id = (string) $record->getKey();
+
+    $this->commands->dispatch(new NationalizeBondedEntry(bondedEntryId: $id));
+
+    $message = DB::table('outbox_messages')
+        ->where('event_name', 'customs.goods_nationalized')
+        ->where('aggregate_id', $id)
+        ->orderByDesc('created_at')
+        ->first();
+
+    expect($message)->not->toBeNull();
+    /** @var array<string, mixed> $payload */
+    $payload = json_decode((string) $message->payload, true);
+    expect($payload['lines'][0]['unit_cost_cents'])->toBe(40000)
+        ->and($payload['lines'][0]['cif_cents'])->toBe(40000);
+});
+
 it('no permite nacionalizar una entrada ya anulada', function (): void {
     $id = customsRegisterViaBus($this->commands);
     $this->commands->dispatch(new CancelBondedEntry(bondedEntryId: $id, reason: 'observada'));

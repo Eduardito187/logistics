@@ -86,7 +86,7 @@ final class ShipmentTrackingResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Customer experience');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -346,7 +346,10 @@ final class ShipmentTrackingResource extends Resource
             ])
             ->deferLoading()
             ->paginationPageOptions([25, 50, 100])
-            ->defaultSort('updated_at', 'desc');
+            ->defaultSort('updated_at', 'desc')
+            ->emptyStateHeading(__('No tracking records yet'))
+            ->emptyStateDescription(__('A tracking record follows each order on its way to the customer, with its status, stops remaining, and live position. They appear once orders start moving.'))
+            ->emptyStateIcon('heroicon-o-map-pin');
     }
 
     /**

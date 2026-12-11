@@ -60,7 +60,7 @@ final class ProductResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -385,6 +385,9 @@ final class ProductResource extends Resource
                             ->send();
                     }),
             ])
+            ->emptyStateHeading(__('No products yet'))
+            ->emptyStateDescription(__('This is your product catalog. Create the first product to start selling it.'))
+            ->emptyStateIcon('heroicon-o-cube')
             ->defaultSort('name');
     }
 

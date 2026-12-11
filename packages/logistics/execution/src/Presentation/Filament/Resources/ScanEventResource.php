@@ -66,7 +66,7 @@ final class ScanEventResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Move goods');
     }
 
     public static function getNavigationLabel(): string
@@ -183,7 +183,10 @@ final class ScanEventResource extends Resource
             ])
             ->deferLoading()
             ->paginationPageOptions([25, 50, 100])
-            ->defaultSort('occurred_at', 'desc');
+            ->defaultSort('occurred_at', 'desc')
+            ->emptyStateHeading(__('No scans yet'))
+            ->emptyStateDescription(__('Scans are recorded when drivers scan items while loading, unloading, or delivering. They appear as work happens in the field.'))
+            ->emptyStateIcon('heroicon-o-qr-code');
     }
 
     public static function infolist(Schema $schema): Schema

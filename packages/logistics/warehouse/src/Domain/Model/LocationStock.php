@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Domain\Model;
 
+use DateTimeImmutable;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 use Logistics\Warehouse\Domain\Event\LocationInventoryAdjusted;
 use Logistics\Warehouse\Domain\Event\PickConfirmed;
@@ -26,6 +27,12 @@ use Logistics\Warehouse\Domain\ValueObject\WarehouseLocationId;
  * vigente —la mercadería sigue en el estante— solo sube `reserved`; confirmar (`confirmPick`) baja ambas
  * (la mercadería sale) y liberar (`releaseReservation`) baja solo `reserved` (pick cancelado). Invariantes:
  * ni la cantidad ni lo reservado pueden quedar negativos, y nunca se reserva por encima de lo disponible.
+ *
+ * Dimensión LOTE / SERIE / VENCIMIENTO (W-003/W-087): opcional y retrocompatible. El stock sin seguimiento de
+ * lote lleva `lot`/`serial`/`expiresAt` en null (es la fila "por defecto" del par ubicación+SKU); el stock
+ * trazado por lote convive en el mismo bin como filas distintas, una por `(lote, serie)`. El vencimiento
+ * alimenta el FEFO del plan de picking. Estos atributos son parte de la IDENTIDAD de la fila, por eso no
+ * mutan una vez ubicado el producto (un ajuste/pick/transferencia opera sobre una fila de lote concreta).
  */
 final class LocationStock extends AggregateRoot
 {
@@ -36,11 +43,15 @@ final class LocationStock extends AggregateRoot
         private readonly string $sku,
         private int $quantity,
         private int $reserved = 0,
+        private readonly ?string $lot = null,
+        private readonly ?string $serial = null,
+        private readonly ?DateTimeImmutable $expiresAt = null,
     ) {}
 
     /**
      * Asigna un producto a una ubicación con su cantidad inicial (puede ser 0: ubicación reservada al SKU
-     * sin stock todavía). Graba `ProductLocated`.
+     * sin stock todavía). Graba `ProductLocated`. El lote/serie/vencimiento son opcionales (null = stock sin
+     * seguimiento de lote); el payload del evento no cambia por retrocompatibilidad (el lote vive en el ledger).
      */
     public static function locate(
         LocationStockId $id,
@@ -48,6 +59,9 @@ final class LocationStock extends AggregateRoot
         string $nodeId,
         string $sku,
         int $quantity,
+        ?string $lot = null,
+        ?string $serial = null,
+        ?DateTimeImmutable $expiresAt = null,
     ): self {
         $nodeId = trim($nodeId);
         if ($nodeId === '') {
@@ -61,7 +75,7 @@ final class LocationStock extends AggregateRoot
             throw WarehouseException::because("La cantidad inicial no puede ser negativa: {$quantity}.");
         }
 
-        $stock = new self($id, $locationId, $nodeId, $sku, $quantity);
+        $stock = new self($id, $locationId, $nodeId, $sku, $quantity, 0, self::normalizeLot($lot), self::normalizeLot($serial), $expiresAt);
         $stock->recordEvent(new ProductLocated(
             $id->toString(),
             $locationId->toString(),
@@ -75,7 +89,8 @@ final class LocationStock extends AggregateRoot
 
     /**
      * Reconstituye el inventario desde persistencia, sin grabar eventos (ya ocurrieron). `reserved` por
-     * defecto 0 por compatibilidad con filas anteriores a la columna de reservas.
+     * defecto 0 por compatibilidad con filas anteriores a la columna de reservas; lote/serie/vencimiento en
+     * null por compatibilidad con filas anteriores a la dimensión de lote.
      */
     public static function reconstitute(
         LocationStockId $id,
@@ -84,8 +99,11 @@ final class LocationStock extends AggregateRoot
         string $sku,
         int $quantity,
         int $reserved = 0,
+        ?string $lot = null,
+        ?string $serial = null,
+        ?DateTimeImmutable $expiresAt = null,
     ): self {
-        return new self($id, $locationId, $nodeId, $sku, $quantity, $reserved);
+        return new self($id, $locationId, $nodeId, $sku, $quantity, $reserved, $lot, $serial, $expiresAt);
     }
 
     /**
@@ -197,6 +215,53 @@ final class LocationStock extends AggregateRoot
     }
 
     /**
+     * Salida por transferencia (W-004/W-089): la mercadería deja físicamente esta ubicación hacia otra. Baja
+     * la cantidad vigente SIN tocar lo reservado y nunca puede mover stock comprometido por picks en curso
+     * (se exige contra el DISPONIBLE, no contra la cantidad total). Reusa el evento de ajuste con motivo
+     * `transfer_out` para no cambiar el contrato de eventos.
+     */
+    public function transferOut(int $quantity): void
+    {
+        $this->assertPositiveQuantity($quantity);
+        if ($quantity > $this->available()) {
+            throw WarehouseException::because(
+                "No hay disponible para transferir: se piden {$quantity} y hay {$this->available()} libre (sin contar reservas).",
+            );
+        }
+
+        $this->quantity -= $quantity;
+        $this->recordEvent(new LocationInventoryAdjusted(
+            $this->id->toString(),
+            $this->locationId->toString(),
+            $this->nodeId,
+            $this->sku,
+            -$quantity,
+            $this->quantity,
+            'transfer_out',
+        ));
+    }
+
+    /**
+     * Entrada por transferencia (W-004/W-089): la mercadería llega a esta ubicación desde otra. Sube la
+     * cantidad vigente. Reusa el evento de ajuste con motivo `transfer_in`.
+     */
+    public function transferIn(int $quantity): void
+    {
+        $this->assertPositiveQuantity($quantity);
+
+        $this->quantity += $quantity;
+        $this->recordEvent(new LocationInventoryAdjusted(
+            $this->id->toString(),
+            $this->locationId->toString(),
+            $this->nodeId,
+            $this->sku,
+            $quantity,
+            $this->quantity,
+            'transfer_in',
+        ));
+    }
+
+    /**
      * Cantidad libre para nuevas reservas: la vigente menos la ya comprometida por picks en curso.
      */
     public function available(): int
@@ -234,6 +299,21 @@ final class LocationStock extends AggregateRoot
         return $this->reserved;
     }
 
+    public function lot(): ?string
+    {
+        return $this->lot;
+    }
+
+    public function serial(): ?string
+    {
+        return $this->serial;
+    }
+
+    public function expiresAt(): ?DateTimeImmutable
+    {
+        return $this->expiresAt;
+    }
+
     /**
      * Toda operación de pick mueve una cantidad estrictamente positiva.
      */
@@ -242,5 +322,19 @@ final class LocationStock extends AggregateRoot
         if ($quantity <= 0) {
             throw WarehouseException::because("La cantidad de pick debe ser positiva: {$quantity}.");
         }
+    }
+
+    /**
+     * Normaliza un lote/serie: recorta espacios y trata la cadena vacía como "sin lote" (null), para que el
+     * stock sin seguimiento sea siempre una única fila canónica.
+     */
+    private static function normalizeLot(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
     }
 }

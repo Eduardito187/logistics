@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Planning\Domain\Service;
 
+use Logistics\Planning\Domain\Packing\ExtremePoint;
 use Logistics\Planning\Domain\ValueObject\LoadItem;
 use Logistics\Planning\Domain\ValueObject\PackedBox;
 use Logistics\Planning\Domain\ValueObject\TruckLoadPlan;
@@ -14,28 +15,39 @@ use Logistics\Planning\Domain\ValueObject\UnfitBox;
  * (L×A×H) y los bultos a cargar, DECIDE DÓNDE va cada caja y devuelve sus COORDENADAS reales dentro del
  * cajón, además de las que no entran y los totales.
  *
- * Es el complemento del VolumetricPacker: aquel solo dice SÍ/NO cabe; este EMITE las posiciones por caja
- * para dibujarlas en 3D. No reemplaza al VolumetricPacker (que sigue intacto como guarda de factibilidad).
+ * Empaque Extreme-Point 3D (TR-001) — reemplaza a la vieja heurística de estantería por capas. Mantiene un
+ * conjunto de PUNTOS EXTREMOS (esquinas candidatas): parte del origen (0,0,0) y, al colocar una caja,
+ * agrega tres puntos nuevos en sus caras lejanas (x+l, y+w, z+h). Para cada pieza evalúa todos los puntos
+ * en sus orientaciones válidas y elige la colocación FACTIBLE que deja la carga más baja y al fondo
+ * (menor z, luego y, luego x), prefiriendo la orientación sin rotar. Determinista: misma entrada → mismo
+ * acomodo. PHP puro, sin I/O. Todas las medidas en CENTÍMETROS (igual que el cajón y el catálogo).
  *
- * Heurística determinista de estantería por capas (shelf/layer packing) en tres ejes del cajón:
+ * Restricciones físicas (TR-002) que verifica cada colocación:
+ *  - ALTURA LIBRE: una caja más alta que el cajón es infactible.
+ *  - LÍMITES: la caja entera queda dentro del cajón en los tres ejes.
+ *  - SIN SOLAPE: no se interpenetra con ninguna caja ya colocada.
+ *  - APOYO: una caja sobre el piso (z≈0) se apoya entero; en alto, su base debe quedar soportada en
+ *    ≥ 70% de su área por las caras superiores de las cajas de abajo (nada "flota").
+ *  - APILABILIDAD: no se apoya sobre una caja FRÁGIL ni sobre una marcada NO apilable; y si la caja de
+ *    abajo declara carga máxima encima, el peso de la pieza no la puede superar (aprox. directa).
+ *  - ORIENTACIÓN: se permite girar 90° en el plano horizontal (nunca de costado: el alto es fijo) salvo
+ *    que la pieza esté marcada como NO rotable.
  *
- *  - X = LARGO del cajón: las cajas avanzan a lo largo (cursorX).
- *  - Y = ANCHO del cajón: al acabarse el largo, se abre una FILA nueva a lo ancho (rowY).
- *  - Z = ALTO del cajón: al acabarse el ancho, se abre una CAPA nueva en alto (layerZ).
- *
- * Se ordenan los bultos de mayor a menor (primero los más pesados, luego los de mayor volumen) para cargar
- * lo grande/pesado abajo y primero. Se permite rotar la huella 90° en el plano horizontal (nunca de
- * costado: la caja conserva su alto) para aprovechar el espacio. Un bulto más alto que el cajón, o que no
- * entra en ninguna orientación, o que ya no tiene capa disponible, queda como NO colocado (overflow). Un
- * bulto sin las tres medidas no se puede ubicar y queda como NO colocado (sin dimensiones).
- *
- * Es conservador y determinista: dos corridas con la misma entrada dan exactamente el mismo acomodo. PHP
- * puro, sin I/O. Todas las medidas en CENTÍMETROS (igual que el cajón y el catálogo).
+ * Orden de carga y LIFO por ruta (TR-003): las piezas se cargan primero las de la ÚLTIMA parada en
+ * entregarse (mayor `stopSequence`) y después las de las primeras; como el empaque llena desde el fondo
+ * (x = 0, cabina) hacia la puerta (x = largo), lo que se entrega primero queda cerca de la puerta y
+ * accesible. Dentro de una misma parada, primero lo más pesado y voluminoso (abajo y primero).
  */
 final readonly class TruckLoadPlanner
 {
     /** Tolerancia para comparar medidas en coma flotante (cm). */
-    private const float EPSILON = 0.0001;
+    private const float EPSILON = 0.01;
+
+    /** Fracción mínima de la base de una caja que debe quedar soportada al apilarla en alto. */
+    private const float SUPPORT_RATIO = 0.70;
+
+    /** Tope de puntos extremos vivos, para acotar el costo con cargas muy grandes. */
+    private const int MAX_POINTS = 6000;
 
     /**
      * Arma el plan de carga. Si el cajón no tiene las tres medidas, no hay geometría posible: todo queda
@@ -68,15 +80,16 @@ final readonly class TruckLoadPlanner
 
         /** @var list<PackedBox> $placements */
         $placements = [];
+        /** @var list<array{x: float, y: float, z: float, l: float, w: float, h: float, weight: float, fragile: bool, stackable: bool, maxStack: float|null}> $placed */
+        $placed = [];
         /** @var array<string, array{sku: string, label: string, quantity: int, reason: string}> $unfit */
         $unfit = [];
         $placedVolumeCm3 = 0.0;
 
-        $cursorX = 0.0;     // largo consumido en la fila actual
-        $rowY = 0.0;        // ancho donde arranca la fila actual
-        $rowDepth = 0.0;    // ancho de la fila actual (la caja más ancha puesta en ella)
-        $layerZ = 0.0;      // alto donde arranca la capa actual
-        $layerHeight = 0.0; // alto de la capa actual (la caja más alta puesta en ella)
+        /** @var list<ExtremePoint> $points */
+        $points = [new ExtremePoint(0.0, 0.0, 0.0)];
+        /** @var array<string, true> $pointKeys */
+        $pointKeys = [$points[0]->key() => true];
         $order = 0;
 
         foreach ($pieces as $piece) {
@@ -87,43 +100,15 @@ final readonly class TruckLoadPlanner
                 continue;
             }
 
-            $l = $piece['l'];
-            $w = $piece['w'];
-            $h = $piece['h'];
-
             // El alto es fijo (no se tumba la caja): si no entra en el alto del cajón, es imposible.
-            if ($h > $cargoHeightCm + self::EPSILON) {
+            if ($piece['h'] > $cargoHeightCm + self::EPSILON) {
                 $this->addUnfit($unfit, $piece['sku'], $piece['label'], UnfitBox::REASON_OVERFLOW);
 
                 continue;
             }
 
-            $footprint = $this->chooseFootprint($l, $w, $cargoLengthCm, $cargoWidthCm, $cargoLengthCm - $cursorX);
-            if ($footprint === null) {
-                $this->addUnfit($unfit, $piece['sku'], $piece['label'], UnfitBox::REASON_OVERFLOW);
-
-                continue;
-            }
-            [$fx, $fy, $rotated] = $footprint;
-
-            // ¿Entra a lo largo en la fila actual? Si no, abro una fila nueva a lo ancho.
-            if ($cursorX + $fx > $cargoLengthCm + self::EPSILON) {
-                $rowY += $rowDepth;
-                $rowDepth = 0.0;
-                $cursorX = 0.0;
-            }
-
-            // ¿Entra a lo ancho la capa actual? Si no, abro una capa nueva en alto.
-            if ($rowY + $fy > $cargoWidthCm + self::EPSILON) {
-                $layerZ += $layerHeight;
-                $layerHeight = 0.0;
-                $rowY = 0.0;
-                $rowDepth = 0.0;
-                $cursorX = 0.0;
-            }
-
-            // ¿Queda alto para la nueva capa? Si no, ya no entra (overflow).
-            if ($layerZ + $h > $cargoHeightCm + self::EPSILON) {
+            $placement = $this->bestPlacement($piece, $points, $placed, $cargoLengthCm, $cargoWidthCm, $cargoHeightCm);
+            if ($placement === null) {
                 $this->addUnfit($unfit, $piece['sku'], $piece['label'], UnfitBox::REASON_OVERFLOW);
 
                 continue;
@@ -131,22 +116,46 @@ final readonly class TruckLoadPlanner
 
             $order++;
             $placements[] = new PackedBox(
-                x: $cursorX,
-                y: $rowY,
-                z: $layerZ,
-                l: $fx,
-                w: $fy,
-                h: $h,
+                x: $placement['x'],
+                y: $placement['y'],
+                z: $placement['z'],
+                l: $placement['fx'],
+                w: $placement['fy'],
+                h: $piece['h'],
                 sku: $piece['sku'],
                 label: $piece['label'],
-                rotated: $rotated,
+                rotated: $placement['rotated'],
                 loadOrder: $order,
+                weightKg: $piece['weight'],
+                stopSequence: $piece['stopSequence'],
+                destinationLabel: $piece['destination'],
+                fragile: $piece['fragile'],
             );
-            $placedVolumeCm3 += $fx * $fy * $h;
+            $placedVolumeCm3 += $placement['fx'] * $placement['fy'] * $piece['h'];
 
-            $cursorX += $fx;
-            $rowDepth = max($rowDepth, $fy);
-            $layerHeight = max($layerHeight, $h);
+            $placed[] = [
+                'x' => $placement['x'],
+                'y' => $placement['y'],
+                'z' => $placement['z'],
+                'l' => $placement['fx'],
+                'w' => $placement['fy'],
+                'h' => $piece['h'],
+                'weight' => $piece['weight'],
+                'fragile' => $piece['fragile'],
+                'stackable' => $piece['stackable'],
+                'maxStack' => $piece['maxStack'],
+            ];
+
+            $this->spawnPoints(
+                $points,
+                $pointKeys,
+                $placement['x'],
+                $placement['y'],
+                $placement['z'],
+                $placement['fx'],
+                $placement['fy'],
+                $piece['h'],
+            );
         }
 
         $cargoVolumeCm3 = $cargoLengthCm * $cargoWidthCm * $cargoHeightCm;
@@ -159,16 +168,162 @@ final readonly class TruckLoadPlanner
     }
 
     /**
-     * Expande cada ítem en una pieza por unidad y las ordena de forma estable para que el acomodo sea
-     * determinista: primero las más pesadas, luego las de mayor volumen, luego por medidas. Las piezas sin
-     * medidas (no ubicables) van al final para no entorpecer el acomodo de las que sí entran.
+     * Elige la mejor colocación factible de una pieza: evalúa cada punto extremo en cada orientación válida
+     * y devuelve la que deja la carga más baja y al fondo (menor z, luego y, luego x), prefiriendo sin
+     * rotar. Devuelve null si ninguna colocación es factible (overflow).
      *
-     * @param  list<LoadItem>                                                                                                    $items
-     * @return list<array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float}>
+     * @param  array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float, stopSequence: int|null, destination: string, fragile: bool, stackable: bool, rotatable: bool, maxStack: float|null} $piece
+     * @param  list<ExtremePoint>                                                                                                                                                                                                              $points
+     * @param  list<array{x: float, y: float, z: float, l: float, w: float, h: float, weight: float, fragile: bool, stackable: bool, maxStack: float|null}>                                                                                    $placed
+     * @return array{x: float, y: float, z: float, fx: float, fy: float, rotated: bool}|null
+     */
+    private function bestPlacement(
+        array $piece,
+        array $points,
+        array $placed,
+        float $cargoLengthCm,
+        float $cargoWidthCm,
+        float $cargoHeightCm,
+    ): ?array {
+        /** @var list<array{0: float, 1: float, 2: bool}> $footprints */
+        $footprints = [[$piece['l'], $piece['w'], false]];
+        if ($piece['rotatable']) {
+            $footprints[] = [$piece['w'], $piece['l'], true];
+        }
+
+        /** @var array{x: float, y: float, z: float, fx: float, fy: float, rotated: bool}|null $best */
+        $best = null;
+        foreach ($points as $point) {
+            foreach ($footprints as [$fx, $fy, $rotated]) {
+                // La huella debe caber en el cajón desde este punto, en los tres ejes.
+                if ($point->x + $fx > $cargoLengthCm + self::EPSILON
+                    || $point->y + $fy > $cargoWidthCm + self::EPSILON
+                    || $point->z + $piece['h'] > $cargoHeightCm + self::EPSILON) {
+                    continue;
+                }
+                if ($this->overlapsAny($point->x, $point->y, $point->z, $fx, $fy, $piece['h'], $placed)) {
+                    continue;
+                }
+                if (!$this->isSupported($point->x, $point->y, $point->z, $fx, $fy, $piece['weight'], $placed)) {
+                    continue;
+                }
+
+                if ($best === null
+                    || $point->z < $best['z'] - self::EPSILON
+                    || (abs($point->z - $best['z']) <= self::EPSILON && $point->y < $best['y'] - self::EPSILON)
+                    || (abs($point->z - $best['z']) <= self::EPSILON && abs($point->y - $best['y']) <= self::EPSILON && $point->x < $best['x'] - self::EPSILON)
+                    || (abs($point->z - $best['z']) <= self::EPSILON && abs($point->y - $best['y']) <= self::EPSILON && abs($point->x - $best['x']) <= self::EPSILON && !$rotated && $best['rotated'])) {
+                    $best = ['x' => $point->x, 'y' => $point->y, 'z' => $point->z, 'fx' => $fx, 'fy' => $fy, 'rotated' => $rotated];
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * ¿La caja candidata se interpenetra con alguna ya colocada? (solape > epsilon en los tres ejes).
+     *
+     * @param list<array{x: float, y: float, z: float, l: float, w: float, h: float, weight: float, fragile: bool, stackable: bool, maxStack: float|null}> $placed
+     */
+    private function overlapsAny(float $x, float $y, float $z, float $fx, float $fy, float $h, array $placed): bool
+    {
+        foreach ($placed as $b) {
+            $ox = min($x + $fx, $b['x'] + $b['l']) - max($x, $b['x']);
+            $oy = min($y + $fy, $b['y'] + $b['w']) - max($y, $b['y']);
+            $oz = min($z + $h, $b['z'] + $b['h']) - max($z, $b['z']);
+            if ($ox > self::EPSILON && $oy > self::EPSILON && $oz > self::EPSILON) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * ¿La base de la caja candidata queda soportada? En el piso (z≈0) siempre; en alto, su base debe estar
+     * cubierta en ≥ SUPPORT_RATIO por las caras superiores de las cajas de abajo, y esas cajas no pueden ser
+     * frágiles ni no-apilables, ni admitir menos peso que el de la pieza.
+     *
+     * @param list<array{x: float, y: float, z: float, l: float, w: float, h: float, weight: float, fragile: bool, stackable: bool, maxStack: float|null}> $placed
+     */
+    private function isSupported(float $x, float $y, float $z, float $fx, float $fy, float $weight, array $placed): bool
+    {
+        if ($z <= self::EPSILON) {
+            return true; // apoyada en el piso del cajón.
+        }
+
+        $baseArea = $fx * $fy;
+        if ($baseArea <= 0.0) {
+            return false;
+        }
+
+        $covered = 0.0;
+        foreach ($placed as $b) {
+            if (abs(($b['z'] + $b['h']) - $z) > self::EPSILON) {
+                continue; // su cara superior no está a la altura de la base de la pieza.
+            }
+            $ox = min($x + $fx, $b['x'] + $b['l']) - max($x, $b['x']);
+            $oy = min($y + $fy, $b['y'] + $b['w']) - max($y, $b['y']);
+            if ($ox <= self::EPSILON || $oy <= self::EPSILON) {
+                continue; // no hay solape de planta con esta caja de abajo.
+            }
+            // Restricción de apilado: no apoyar sobre caja frágil o no apilable, ni superar su carga máxima.
+            if ($b['fragile'] || !$b['stackable']) {
+                return false;
+            }
+            if ($b['maxStack'] !== null && $weight > $b['maxStack'] + self::EPSILON) {
+                return false;
+            }
+            $covered += $ox * $oy;
+        }
+
+        return $covered >= $baseArea * self::SUPPORT_RATIO - self::EPSILON;
+    }
+
+    /**
+     * Genera los tres puntos extremos nuevos tras colocar una caja (caras lejanas en x, y, z) y los agrega
+     * deduplicados al conjunto vivo, respetando el tope MAX_POINTS.
+     *
+     * @param list<ExtremePoint>  $points
+     * @param array<string, true> $pointKeys
+     */
+    private function spawnPoints(array &$points, array &$pointKeys, float $x, float $y, float $z, float $fx, float $fy, float $h): void
+    {
+        $candidates = [
+            new ExtremePoint($x + $fx, $y, $z),
+            new ExtremePoint($x, $y + $fy, $z),
+            new ExtremePoint($x, $y, $z + $h),
+        ];
+        foreach ($candidates as $candidate) {
+            if (count($points) >= self::MAX_POINTS) {
+                return;
+            }
+            $key = $candidate->key();
+            if (isset($pointKeys[$key])) {
+                continue;
+            }
+            $pointKeys[$key] = true;
+            $points[] = $candidate;
+        }
+    }
+
+    /**
+     * Expande cada ítem en una pieza por unidad y las ordena para una carga LIFO por ruta y, dentro de cada
+     * parada, lo más pesado/voluminoso primero (abajo y primero). Las piezas sin medidas (no ubicables) van
+     * al final para no entorpecer el acomodo de las que sí entran.
+     *
+     * Clave de orden (todas descendentes salvo el desempate por SKU): parada de entrega (mayor secuencia
+     * primero → LIFO), peso, volumen, alto, largo, ancho y SKU. Las piezas sin parada (secuencia null) se
+     * tratan como secuencia 0, de modo que una carga sin rutear conserva el comportamiento histórico
+     * (primero lo más pesado).
+     *
+     * @param  list<LoadItem>                                                                                                                                                                                                                        $items
+     * @return list<array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float, stopSequence: int|null, destination: string, fragile: bool, stackable: bool, rotatable: bool, maxStack: float|null}>
      */
     private function explode(array $items): array
     {
-        /** @var list<array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float}> $pieces */
+        /** @var list<array{sku: string, label: string, placeable: bool, l: float, w: float, h: float, weight: float, vol: float, stopSequence: int|null, destination: string, fragile: bool, stackable: bool, rotatable: bool, maxStack: float|null}> $pieces */
         $pieces = [];
         foreach ($items as $item) {
             $placeable = $item->hasDimensions();
@@ -184,47 +339,23 @@ final readonly class TruckLoadPlanner
                     'h' => (float) ($item->heightCm ?? 0.0),
                     'weight' => $unitWeight,
                     'vol' => $item->unitVolumeCm3(),
+                    'stopSequence' => $item->stopSequence,
+                    'destination' => $item->destinationLabel,
+                    'fragile' => $item->fragile,
+                    'stackable' => $item->stackable,
+                    'rotatable' => $item->rotatable,
+                    'maxStack' => $item->maxStackWeightKg,
                 ];
             }
         }
 
         usort($pieces, static function (array $a, array $b): int {
-            // Las ubicables primero; luego peso desc, volumen desc, alto desc y medidas para desempate estable.
-            return [$b['placeable'] ? 1 : 0, $b['weight'], $b['vol'], $b['h'], $b['l'], $b['w'], $b['sku']]
-                <=> [$a['placeable'] ? 1 : 0, $a['weight'], $a['vol'], $a['h'], $a['l'], $a['w'], $a['sku']];
+            // Las ubicables primero; luego parada desc (LIFO), peso desc, volumen desc, alto desc y medidas.
+            return [$b['placeable'] ? 1 : 0, $b['stopSequence'] ?? 0, $b['weight'], $b['vol'], $b['h'], $b['l'], $b['w'], $a['sku']]
+                <=> [$a['placeable'] ? 1 : 0, $a['stopSequence'] ?? 0, $a['weight'], $a['vol'], $a['h'], $a['l'], $a['w'], $b['sku']];
         });
 
         return $pieces;
-    }
-
-    /**
-     * Elige la huella (fx a lo largo, fy a lo ancho) de una pieza: permite rotarla 90° en el plano. Descarta
-     * las orientaciones que no entran en el cajón; si ninguna entra, la pieza es infactible (null). Entre las
-     * válidas prefiere, de forma determinista, la que cabe en lo que queda de la fila actual; si ninguna cabe
-     * sin abrir fila, la primera válida (orientación original antes que rotada).
-     *
-     * @return array{0: float, 1: float, 2: bool}|null [fx, fy, rotada]
-     */
-    private function chooseFootprint(float $l, float $w, float $cargoLength, float $cargoWidth, float $remainingLength): ?array
-    {
-        /** @var list<array{0: float, 1: float, 2: bool}> $valid */
-        $valid = [];
-        foreach ([[$l, $w, false], [$w, $l, true]] as [$fx, $fy, $rotated]) {
-            if ($fx <= $cargoLength + self::EPSILON && $fy <= $cargoWidth + self::EPSILON) {
-                $valid[] = [$fx, $fy, $rotated];
-            }
-        }
-        if ($valid === []) {
-            return null;
-        }
-
-        foreach ($valid as $orientation) {
-            if ($orientation[0] <= $remainingLength + self::EPSILON) {
-                return $orientation;
-            }
-        }
-
-        return $valid[0];
     }
 
     /**

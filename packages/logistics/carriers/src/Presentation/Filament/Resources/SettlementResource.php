@@ -119,7 +119,7 @@ final class SettlementResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -310,7 +310,10 @@ final class SettlementResource extends Resource
                             ->success()
                             ->send();
                     }),
-            ]);
+            ])
+            ->emptyStateHeading(__('No settlements yet'))
+            ->emptyStateDescription(__('Settlements are the payment statements that carriers send you for the trips they ran. They appear here once a carrier submits one.'))
+            ->emptyStateIcon('heroicon-o-document-currency-dollar');
     }
 
     /**

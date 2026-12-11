@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Logistics\Execution\Application\Command\AttachShipmentToRoute\AttachShipmentToRoute;
 use Logistics\Execution\Application\Command\OpenDelivery\OpenDelivery;
 use Logistics\Labels\Application\Command\EmitOrderLabels\EmitOrderLabels;
@@ -136,10 +135,6 @@ it('emite las etiquetas de un pedido asignado a un camión sin plan publicado', 
 })->skip(fn (): bool => env('DB_CONNECTION') !== 'pgsql', 'requiere PostgreSQL');
 
 it('no autoriza si el camión asignado quedó no apto, y vuelve a autorizar al liberarlo', function (): void {
-    if (!Schema::hasColumn('fleet_vehicles', 'unfit_since')) {
-        test()->markTestSkipped('fleet_vehicles.unfit_since todavía no existe (migración de Flota).');
-    }
-
     $shipmentId = dauShipment('ORD-DAU-7');
     $vehicleId = dauVehicle();
     // Se asigna estando apto (la asignación rechaza un camión no apto) y DESPUÉS falla el pre-viaje.
@@ -160,10 +155,6 @@ it('no autoriza si el camión asignado quedó no apto, y vuelve a autorizar al l
 })->skip(fn (): bool => env('DB_CONNECTION') !== 'pgsql', 'requiere PostgreSQL');
 
 it('el plan publicado sigue autorizando aunque el camión de una ruta esté no apto', function (): void {
-    if (!Schema::hasColumn('fleet_vehicles', 'unfit_since')) {
-        test()->markTestSkipped('fleet_vehicles.unfit_since todavía no existe (migración de Flota).');
-    }
-
     $shipmentId = dauShipment('ORD-DAU-8');
     $vehicleId = dauVehicle();
     dauAttach($shipmentId, $vehicleId, 'ORD-DAU-8');

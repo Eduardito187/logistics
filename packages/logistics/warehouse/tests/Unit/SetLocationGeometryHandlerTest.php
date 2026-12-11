@@ -49,6 +49,11 @@ function geometryLocationRepo(?WarehouseLocation $existing): WarehouseLocationRe
             return false;
         }
 
+        public function idsByCode(string $nodeId, array $codes): array
+        {
+            return [];
+        }
+
         public function unplacedBinIds(string $nodeId): array
         {
             return [];

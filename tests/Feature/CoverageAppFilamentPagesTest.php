@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Filament\Pages\ControlTower;
 use App\Filament\Pages\CoverageMap;
 use App\Filament\Pages\CustomerProfile;
+use App\Filament\Pages\SimpleStart;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
@@ -24,6 +25,14 @@ beforeEach(function (): void {
 
 it('renderiza la torre de control como landing operativo', function (): void {
     Livewire::test(ControlTower::class)->assertOk();
+});
+
+it('renderiza el Modo simple (SimpleStart) con tarjetas de tarea para el admin', function (): void {
+    // El admin (del beforeEach) ve varias tarjetas: cada una apunta a un destino al que puede acceder.
+    $page = Livewire::test(SimpleStart::class)->assertOk();
+
+    expect(SimpleStart::canAccess())->toBeTrue()
+        ->and($page->instance()->cards())->not->toBeEmpty();
 });
 
 it('deja la torre de control como landing universal para cualquier rol del panel', function (): void {

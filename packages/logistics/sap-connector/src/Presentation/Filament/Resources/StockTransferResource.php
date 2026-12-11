@@ -66,7 +66,7 @@ final class StockTransferResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Integrations');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -222,7 +222,10 @@ final class StockTransferResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 self::acknowledgeAction(),
-            ]);
+            ])
+            ->emptyStateHeading(__('No stock movements yet'))
+            ->emptyStateDescription(__('This tracks stock moved between warehouses and reported to the company accounting system. Entries show up here on their own when goods are received at a location.'))
+            ->emptyStateIcon('heroicon-o-arrow-path-rounded-square');
     }
 
     /**

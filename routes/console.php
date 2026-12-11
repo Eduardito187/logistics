@@ -6,6 +6,8 @@ use App\Observability\Heartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Warehouse\Application\Command\ReleaseExpiredPickReservations\ReleaseExpiredPickReservations;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -268,4 +270,52 @@ Schedule::command('logistics:restore-drill')
     ->weeklyOn(0, '04:00')
     ->onOneServer()
     ->withoutOverlapping()
+    ->runInBackground();
+
+// Backup diario automático: crea el bundle, lo VERIFICA (restore en base scratch) y poda por retención
+// (14 días). Si create o verify fallan, el comando sale !=0 y NO poda, así nunca se descarta el último
+// bundle bueno. Un solo nodo para no duplicar dumps.
+Schedule::command('backup:run --keep-days=14')
+    ->dailyAt('03:00')
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Latido de salud del outbox: alarma (exit !=0 → log de error) si crece el dead-letter, se atasca el
+// backlog despachable o sube el lag del evento más viejo. El outbox es el corazón transaccional.
+Schedule::command('outbox:health')
+    ->everyFiveMinutes()
+    ->onOneServer()
+    ->withoutOverlapping();
+
+/*
+|--------------------------------------------------------------------------
+| WMS (almacenes) — snapshots, salud y barrido de reservas (Olas 0-1)
+|--------------------------------------------------------------------------
+*/
+
+// Snapshot diario del saldo del WMS (W-030): de madrugada cierra el día anterior para reconstruir
+// ocupación/antigüedad con snapshot + delta (escaneo acotado a ~1 día en vez de todo el ledger).
+Schedule::command('warehouse:snapshots:build')
+    ->dailyAt('02:30')
+    ->onOneServer()
+    ->withoutOverlapping();
+
+// Latido de salud del almacén (W-076/W-079): alarma (exit !=0) si sube la ocupación, hay bins sobre
+// capacidad, reservas colgadas o discrepancias de conteo por encima del umbral.
+Schedule::command('warehouse:health --json')
+    ->everyThirtyMinutes()
+    ->onOneServer()
+    ->withoutOverlapping();
+
+// Barrido de reservas de pick vencidas (W-021): libera el disponible de las reservas cuyo TTL caducó.
+// Usa FOR UPDATE SKIP LOCKED, así que es seguro correrlo cada minuto y en paralelo.
+Artisan::command('logistics:warehouse:release-expired-picks {--limit=200}', function (CommandBus $bus): void {
+    $bus->dispatch(new ReleaseExpiredPickReservations((int) $this->option('limit')));
+    $this->info('Reservas de pick vencidas liberadas.');
+})->purpose('Libera las reservas de pick vencidas (TTL) y repone el disponible');
+
+Schedule::command('logistics:warehouse:release-expired-picks')
+    ->everyMinute()
+    ->withoutOverlapping(10)
     ->runInBackground();

@@ -51,7 +51,7 @@ final class AppOutboxFailureResource extends Resource
     {
         // Vive en Configuración (grupo «Administration», el área de plataforma) junto al outbox: no es
         // necesaria para la operación diaria, es un listado de supervisión de solo lectura.
-        return __('Administration');
+        return __('Settings');
     }
 
     public static function getNavigationSort(): int
@@ -198,7 +198,10 @@ final class AppOutboxFailureResource extends Resource
                 BulkActionGroup::make([
                     self::resolveBulkAction(),
                 ]),
-            ]);
+            ])
+            ->emptyStateHeading(__('No rejected actions'))
+            ->emptyStateDescription(__('When an offline action from the mobile app is rejected or gives up retrying, it shows up here. An empty list means every action went through.'))
+            ->emptyStateIcon('heroicon-o-signal-slash');
     }
 
     /**

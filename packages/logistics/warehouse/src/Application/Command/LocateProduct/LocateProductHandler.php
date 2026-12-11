@@ -8,6 +8,7 @@ use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandHandler;
 use Logistics\Shared\Domain\Clock\Clock;
+use Logistics\Warehouse\Application\Service\BinCapacityChecker;
 use Logistics\Warehouse\Domain\Contract\LocationStockRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
@@ -27,6 +28,7 @@ final readonly class LocateProductHandler implements CommandHandler
     public function __construct(
         private WarehouseLocationRepository $locations,
         private LocationStockRepository $stock,
+        private BinCapacityChecker $capacity,
         private RecordDomainEvents $recordEvents,
         private Clock $clock,
     ) {}
@@ -48,6 +50,9 @@ final readonly class LocateProductHandler implements CommandHandler
         if ($this->stock->findByLocationAndSku($locationId, $sku) !== null) {
             throw WarehouseException::because("El producto {$sku} ya está ubicado en {$location->code()}; ajustá su cantidad.");
         }
+
+        // Invariante de capacidad del bin (W-005/W-078): ubicar con cantidad inicial no puede sobre-llenarlo.
+        $this->capacity->assertCanAdd($command->locationId, $sku, $command->quantity, $location->nodeId());
 
         $stock = LocationStock::locate(
             $this->stock->nextIdentity(),

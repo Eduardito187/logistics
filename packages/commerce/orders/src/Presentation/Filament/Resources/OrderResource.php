@@ -53,7 +53,7 @@ final class OrderResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -181,6 +181,9 @@ final class OrderResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
+            ->emptyStateHeading(__('No orders yet'))
+            ->emptyStateDescription(__('Customer orders appear here. The first one shows up as soon as a customer places an order.'))
+            ->emptyStateIcon('heroicon-o-shopping-bag')
             ->defaultSort('created_at', 'desc');
     }
 

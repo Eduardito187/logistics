@@ -15,5 +15,7 @@ final readonly class ListPhysicalOnHandByNode implements Query
     public function __construct(
         public string $nodeId,
         public int $limit = 1000,
+        // Cursor keyset (W-026/W-027): último SKU de la página previa; null = primera página.
+        public ?string $afterSku = null,
     ) {}
 }

@@ -61,7 +61,7 @@ final class CarrierResource extends Resource
 
     public static function getNavigationGroup(): string
     {
-        return __('Commerce');
+        return __('Orders & customers');
     }
 
     public static function getNavigationSort(): int
@@ -374,7 +374,10 @@ final class CarrierResource extends Resource
                     }),
             ])
             // La fila abre la ficha 360 del transportista (hub), no el infolist CRUD.
-            ->recordUrl(static fn (CarrierRecord $record): string => self::getUrl('view', ['record' => $record]));
+            ->recordUrl(static fn (CarrierRecord $record): string => self::getUrl('view', ['record' => $record]))
+            ->emptyStateHeading(__('No carriers yet'))
+            ->emptyStateDescription(__('Carriers are the outside transport companies that deliver for you. Use the create button to add the first one.'))
+            ->emptyStateIcon('heroicon-o-truck');
     }
 
     /**

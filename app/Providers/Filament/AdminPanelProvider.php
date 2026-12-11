@@ -29,6 +29,7 @@ use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Logistics\Capacity\Presentation\Filament\Pages\DispatchCalendar;
+use Logistics\Customs\Presentation\Filament\Pages\ImportsCockpit;
 use Logistics\Execution\Presentation\Filament\Pages\LastMileBoard;
 use Logistics\Fleet\Presentation\Filament\Pages\DriverHistory;
 use Logistics\FleetOps\Presentation\Filament\Pages\FleetCostDashboard;
@@ -40,6 +41,7 @@ use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
 use Logistics\Warehouse\Presentation\Filament\Pages\CycleCount;
 use Logistics\Warehouse\Presentation\Filament\Pages\PutAwayScan;
+use Logistics\Warehouse\Presentation\Filament\Pages\WarehouseCockpit;
 
 /**
  * Admin web de la plataforma: datos maestros, reglas, flota, reconciliación.
@@ -182,35 +184,26 @@ final class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => self::hasOfficeScope() ? view('filament.cockpit.palette-mount')->render() : '',
             )
-            // Arquitectura de información "operaciones-primero": 5 grupos por modelo mental del operador
-            // en vez de un grupo por bounded context (antes 16). El orden sigue el flujo del negocio:
-            // Operations (flujo vivo) → Fleet (camiones y personas) → Network (grafo físico) →
-            // Orden de los grupos (modelo mental del operador, no por bounded context): Comercio (el
-            // negocio) → Clientes y experiencia (voz del cliente) → Operaciones (flujo físico) → Flota →
-            // Red → Configuración (plataforma, al final). Cada Resource/Page declara su grupo y orden con
-            // getNavigationGroup()/getNavigationSort(); dentro de cada grupo el orden va de tableros (sort
-            // bajo) a registros a catálogo/ajustes (sort alto).
+            // Arquitectura de información POR TAREA (lenguaje llano, pensada para cualquiera —incluso quien
+            // nunca usó una computadora): de 9 grupos técnicos se pasó a 5 grupos nombrados por lo que la
+            // persona QUIERE HACER, con un ícono por grupo. El orden sigue el día del negocio:
+            //   1. Mover mercadería (el trabajo del día: despacho, rutas, recepción, almacén) — ABIERTO.
+            //   2. Pedidos y clientes (el negocio y la voz del cliente).
+            //   3. Flota y gente (camiones y personas).
+            //   4. Números (reportes e indicadores: cómo vamos).
+            //   5. Configuración (lo técnico/integraciones, al final) — COLAPSADO.
             // IMPORTANTE: la etiqueta de cada NavigationGroup debe COINCIDIR con la cadena que devuelve
-            // getNavigationGroup() de los recursos (que es la traducida vía __()), si no, Filament no asocia
-            // el grupo y pierde el orden. Por eso se traducen aquí con __().
-            // Grupos COLAPSADOS por defecto (CRM, no CRUD): el menú abre compacto —la Torre de control y los
-            // encabezados de grupo— y cada grupo se expande al entrar a él; Filament recuerda el estado. Así
-            // el operador no ve un volcado plano de todos los recursos, sino secciones que abre según su tarea.
+            // getNavigationGroup() de los recursos (la traducida vía __()), si no, Filament no asocia el grupo.
+            // Solo el grupo del trabajo diario abre por defecto; los demás colapsados, para no volcar 113
+            // ítems de una. La entrada por defecto es el «Modo simple» (SimpleStart): tarjetas grandes de tarea.
             ->navigationGroups([
-                NavigationGroup::make(__('Commerce'))->collapsed(),
-                NavigationGroup::make(__('Customer experience'))->collapsed(),
-                NavigationGroup::make(__('Operations'))->collapsed(),
-                NavigationGroup::make(__('Fleet'))->collapsed(),
-                // Personal: choferes, ayudantes y usuarios son PERSONAS (con roles distintos); se gestionan
-                // en una sola sección, con un directorio unificado. El dominio sigue separado (Driver/Helper/
-                // User son agregados distintos); lo que se unifica es la experiencia del admin.
-                NavigationGroup::make(__('Personnel'))->collapsed(),
-                NavigationGroup::make(__('Network'))->collapsed(),
-                NavigationGroup::make(__('Administration'))->collapsed(),
-                // Config técnica agrupada aparte para aligerar «Configuración»: integraciones (SAP, tokens,
-                // conectores) y mensajería (plantillas, reglas de cascada, log de notificaciones).
-                NavigationGroup::make(__('Integrations'))->collapsed(),
-                NavigationGroup::make(__('Messaging'))->collapsed(),
+                // Filament v4: el grupo O sus ítems pueden llevar ícono, nunca ambos.
+                // Cada Resource/Page ya trae su navigationIcon, así que el grupo va sin ícono.
+                NavigationGroup::make(__('Move goods')),
+                NavigationGroup::make(__('Orders & customers'))->collapsed(),
+                NavigationGroup::make(__('Fleet & people'))->collapsed(),
+                NavigationGroup::make(__('Numbers'))->collapsed(),
+                NavigationGroup::make(__('Settings'))->collapsed(),
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             // Resources de cada bounded context: viven en packages/logistics/<ctx>/src/Presentation/Filament
@@ -373,6 +366,11 @@ final class AdminPanelProvider extends PanelProvider
                 // WMS (OLA II, F10): put-away por escaneo del código de fábrica y conteo cíclico (contexto Warehouse).
                 PutAwayScan::class,
                 CycleCount::class,
+                // Cockpit de almacén (W-042): sala de operaciones con la salud del nodo (contexto Warehouse).
+                WarehouseCockpit::class,
+                // Cockpit de importaciones (I-046): entradas en depósito por urgencia de plazo + landed cost
+                // estimado (contexto Customs).
+                ImportsCockpit::class,
                 // Ajuste del formato (simbología) de las etiquetas: QR, Zebra o ambos (contexto Labels).
                 LabelFormatSettings::class,
                 // Configuración centralizada estilo Magento (pestañas → secciones → fieldsets, un «Save Config»).

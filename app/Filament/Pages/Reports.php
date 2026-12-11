@@ -56,7 +56,7 @@ final class Reports extends Page
 
     public static function getNavigationGroup(): string
     {
-        return __('Operations');
+        return __('Numbers');
     }
 
     public static function getNavigationLabel(): string
@@ -138,6 +138,56 @@ final class Reports extends Page
     public function summary(): array
     {
         return app(ReportBuilder::class)->dailySummary();
+    }
+
+    /**
+     * Specs normalizados de `dismac-charts` para la vista previa del resumen (VZ-002): barras de la
+     * distribución por estado y gauge de efectividad. Es la MISMA ventana fija del digest (14 días), no los
+     * filtros de descarga. Clave = id del contenedor en el Blade. NUNCA expone UUIDs.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function chartSpecs(): array
+    {
+        $summary = $this->summary();
+
+        /** @var list<array{label: string, count: int, tone?: string}> $status */
+        $status = $summary['status'] ?? [];
+
+        $specs = [];
+
+        if ($status !== []) {
+            $specs['rep-status'] = [
+                'type' => 'bar',
+                'title' => 'Distribución por estado',
+                'subtitle' => 'Últimos '.(int) ($summary['window_days'] ?? 14).' días',
+                'ariaLabel' => 'Cantidad de envíos por estado en la ventana del resumen',
+                'categories' => array_map(static fn (array $r): string => (string) $r['label'], $status),
+                'series' => [
+                    ['name' => 'Envíos', 'data' => array_map(static fn (array $r): int => (int) $r['count'], $status)],
+                ],
+            ];
+        }
+
+        $pct = $summary['effectiveness_pct'] ?? null;
+        if (is_numeric($pct)) {
+            $specs['rep-effectiveness'] = [
+                'type' => 'gauge',
+                'title' => 'Efectividad de entrega',
+                'ariaLabel' => 'Porcentaje de entregas cerradas que llegaron bien',
+                'value' => (int) $pct,
+                'min' => 0,
+                'max' => 100,
+                'unit' => '%',
+                'thresholds' => [
+                    ['to' => 75, 'tone' => 'critical'],
+                    ['to' => 90, 'tone' => 'warning'],
+                    ['to' => 100, 'tone' => 'good'],
+                ],
+            ];
+        }
+
+        return $specs;
     }
 
     /**

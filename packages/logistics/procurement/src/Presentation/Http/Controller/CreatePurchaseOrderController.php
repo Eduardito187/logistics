@@ -31,6 +31,7 @@ final class CreatePurchaseOrderController extends ApiController
                 currency: $request->string('currency')->toString(),
                 incoterm: $request->string('incoterm')->toString(),
                 lines: $lines,
+                isImport: $request->boolean('is_import'),
             ));
 
             return $this->accepted(['supplier_id' => $request->string('supplier_id')->toString()]);
