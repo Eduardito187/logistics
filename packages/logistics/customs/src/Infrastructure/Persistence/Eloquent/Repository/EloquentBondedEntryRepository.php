@@ -164,7 +164,31 @@ final readonly class EloquentBondedEntryRepository implements BondedEntryReposit
         return $this->mapMany(BondedEntryRecord::query()->orderByDesc('reference')->get());
     }
 
-    public function filter(?string $status, ?string $bondedNodeId): array
+    public function filter(?string $status, ?string $bondedNodeId, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status, $bondedNodeId)->orderByDesc('reference');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapMany($query->get());
+    }
+
+    public function countFilter(?string $status, ?string $bondedNodeId): int
+    {
+        return $this->filtered($status, $bondedNodeId)->count();
+    }
+
+    /**
+     * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<BondedEntryRecord>
+     */
+    private function filtered(?string $status, ?string $bondedNodeId): Builder
     {
         $query = BondedEntryRecord::query();
         if ($status !== null && $status !== '') {
@@ -174,7 +198,7 @@ final readonly class EloquentBondedEntryRepository implements BondedEntryReposit
             $query->where('bonded_node_id', $bondedNodeId);
         }
 
-        return $this->mapMany($query->orderByDesc('reference')->get());
+        return $query;
     }
 
     public function inBond(): array

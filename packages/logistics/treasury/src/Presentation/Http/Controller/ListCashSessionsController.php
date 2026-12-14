@@ -8,6 +8,7 @@ use App\Http\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 use Logistics\Treasury\Application\Query\ListCashSessions\ListCashSessions;
 use Logistics\Treasury\Application\ReadModel\CashSessionView;
 use Logistics\Treasury\Presentation\Http\ApiController;
@@ -31,16 +32,27 @@ final class ListCashSessionsController extends ApiController
             $status = $request->query('status');
             $status = is_string($status) && $status !== '' ? $status : null;
 
-            /** @var list<CashSessionView> $sessions */
-            $sessions = $this->queries->ask(new ListCashSessions(actorId: $actorId, sessionDate: $date, status: $status));
+            // Paginación opt-in (E-02): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (CashSessionView $view): array => $view->toArray(), $sessions);
+            $result = $this->queries->ask(new ListCashSessions(
+                actorId: $actorId,
+                sessionDate: $date,
+                status: $status,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (CashSessionView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<CashSessionView> $result */
+            $items = array_map(static fn (CashSessionView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

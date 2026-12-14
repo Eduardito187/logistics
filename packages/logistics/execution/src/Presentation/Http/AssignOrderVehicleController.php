@@ -15,6 +15,11 @@ use Logistics\Execution\Application\Command\DetachShipmentFromRoute\DetachShipme
 use Logistics\Execution\Application\Command\OpenDelivery\OpenDelivery;
 use Logistics\Execution\Application\Contract\VehicleFitnessReader;
 use Logistics\Execution\Presentation\Http\Request\AssignOrderVehicleRequest;
+use Logistics\Fleet\Application\Query\GetVehicleSnapshot\GetVehicleSnapshot;
+use Logistics\Fleet\Application\ReadModel\VehicleSnapshotView;
+use Logistics\Labels\Application\Query\GetOrderLabelIds\GetOrderLabelIds;
+use Logistics\Shipments\Application\Query\GetOrderDispatchFacts\GetOrderDispatchFacts;
+use Logistics\Shipments\Application\ReadModel\ShipmentDispatchFactView;
 use Throwable;
 
 /**
@@ -47,7 +52,7 @@ final class AssignOrderVehicleController extends ExecutionController
         }
 
         $vehicle = $this->operativeVehicle($vehicleId);
-        if ($vehicle === null) {
+        if (!$vehicle instanceof VehicleSnapshotView || !in_array($vehicle->status, self::OPERATIVE, true)) {
             return ProblemDetails::fromCode(
                 ErrorCode::BusinessRuleViolation,
                 'The selected vehicle does not exist or is not available for dispatch.',
@@ -62,21 +67,21 @@ final class AssignOrderVehicleController extends ExecutionController
             )->toResponse($request);
         }
 
-        $shipmentIds = array_values(array_map(static fn (\stdClass $s): string => (string) $s->id, $shipments));
+        $shipmentIds = array_values(array_map(static fn (ShipmentDispatchFactView $s): string => $s->shipmentId, $shipments));
         // Vehículo de la entrega ANTES de asignar: permite detectar una reasignación REAL (el dominio es la
         // fuente de verdad del movimiento; acá solo se observa el cambio para auditarlo).
         $vehiclesBefore = $this->deliveryVehicles($shipmentIds);
 
         $assigned = [];
         foreach ($shipments as $shipment) {
-            $shipmentId = (string) $shipment->id;
+            $shipmentId = $shipment->shipmentId;
 
             $this->commandBus->dispatch(new AttachShipmentToRoute(
                 vehicleId: $vehicleId,
                 shipmentId: $shipmentId,
                 orderReference: $orderNumber,
-                customerName: is_string($shipment->customer_name ?? null) ? $shipment->customer_name : null,
-                address: is_string($shipment->address_text ?? null) ? $shipment->address_text : null,
+                customerName: $shipment->customerName,
+                address: $shipment->addressText,
             ));
 
             // Flujo nuevo del dueño: asignar el vehículo ES preparar (ya no hay escaneo de preparación).
@@ -93,46 +98,44 @@ final class AssignOrderVehicleController extends ExecutionController
                 $this->commandBus->dispatch(new DetachShipmentFromRoute($previousVehicle, $shipmentId));
             }
 
-            $assigned[] = ['shipment_id' => $shipmentId, 'status' => (string) $shipment->status];
+            $assigned[] = ['shipment_id' => $shipmentId, 'status' => $shipment->status];
         }
 
-        $this->auditReassignmentIfMoved($request, $orderNumber, $shipmentIds, $vehiclesBefore, $vehicleId, (string) $vehicle->plate);
+        $this->auditReassignmentIfMoved($request, $orderNumber, $shipmentIds, $vehiclesBefore, $vehicleId, $vehicle->plate);
 
         return new JsonResponse([
             'data' => [
                 'order_reference' => $orderNumber,
                 'vehicle_id' => $vehicleId,
-                'plate' => (string) $vehicle->plate,
+                'plate' => $vehicle->plate,
                 'shipments' => $assigned,
             ],
         ]);
     }
 
     /**
-     * Envíos del pedido (uno por destino) por su referencia. Lectura cross-context directa a `shipments`.
+     * Envíos del pedido (uno por destino) por su referencia. Lectura del contexto dueño (`shipments`) por el
+     * QueryBus: su Presentation ya no lee ese esquema directo (meta extraíble a microservicio).
      *
-     * @return list<\stdClass>
+     * @return list<ShipmentDispatchFactView>
      */
     private function shipmentsOf(string $orderNumber): array
     {
-        return array_values(
-            DB::table('shipments')
-                ->where('order_reference', $orderNumber)
-                ->orderBy('id')
-                ->get(['id', 'customer_name', 'address_text', 'status'])
-                ->all(),
-        );
+        /** @var list<ShipmentDispatchFactView> $facts */
+        $facts = $this->queryBus->ask(new GetOrderDispatchFacts($orderNumber));
+
+        return $facts;
     }
 
     /**
-     * Vehículo operativo por id (existe y en estado de reparto), o null. Lectura directa a `fleet_vehicles`.
+     * Foto del vehículo por id (id, placa, estado), o null si no existe. Lectura del contexto dueño (`fleet`)
+     * por el QueryBus; el filtro de estado operativo lo conserva {@see __invoke} con la constante OPERATIVE.
      */
-    private function operativeVehicle(string $vehicleId): ?\stdClass
+    private function operativeVehicle(string $vehicleId): ?VehicleSnapshotView
     {
-        return DB::table('fleet_vehicles')
-            ->where('id', $vehicleId)
-            ->whereIn('status', self::OPERATIVE)
-            ->first(['id', 'plate', 'status']);
+        $snapshot = $this->queryBus->ask(new GetVehicleSnapshot($vehicleId));
+
+        return $snapshot instanceof VehicleSnapshotView ? $snapshot : null;
     }
 
     /**
@@ -188,7 +191,8 @@ final class AssignOrderVehicleController extends ExecutionController
                 return;
             }
 
-            $fromPlate = (string) (DB::table('fleet_vehicles')->where('id', $fromVehicleId)->value('plate') ?? $fromVehicleId);
+            $fromSnapshot = $this->operativeVehicle($fromVehicleId);
+            $fromPlate = $fromSnapshot instanceof VehicleSnapshotView ? $fromSnapshot->plate : $fromVehicleId;
 
             $user = $request->user();
             $actorId = $user !== null ? (string) $user->getAuthIdentifier() : 'system';
@@ -199,8 +203,10 @@ final class AssignOrderVehicleController extends ExecutionController
             $meta = ['from_plate' => $fromPlate, 'to_plate' => $toPlate];
 
             $lifecycle = app(LabelLifecycle::class);
-            foreach (DB::table('labels_emitted')->where('order_id', $orderNumber)->pluck('label_id') as $labelId) {
-                $lifecycle->record((string) $labelId, 'reassigned', $actorId, $actorName, $orderNumber, $meta);
+            /** @var list<string> $labelIds */
+            $labelIds = $this->queryBus->ask(new GetOrderLabelIds($orderNumber));
+            foreach ($labelIds as $labelId) {
+                $lifecycle->record($labelId, 'reassigned', $actorId, $actorName, $orderNumber, $meta);
             }
         } catch (Throwable) {
             // La auditoría del ciclo de vida nunca debe romper la asignación (ya efectuada): se degrada.

@@ -14,5 +14,7 @@ final readonly class ListBondedEntries implements Query
     public function __construct(
         public ?string $status = null,
         public ?string $bondedNodeId = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

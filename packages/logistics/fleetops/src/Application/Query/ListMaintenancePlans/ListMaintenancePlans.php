@@ -13,5 +13,7 @@ final readonly class ListMaintenancePlans implements Query
 {
     public function __construct(
         public ?string $vehicleId = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

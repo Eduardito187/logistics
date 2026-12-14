@@ -9,11 +9,15 @@ use Logistics\Procurement\Domain\Contract\SupplierRepository;
 use Logistics\Procurement\Domain\Model\Supplier;
 use Logistics\Shared\Application\Query\Query;
 use Logistics\Shared\Application\Query\QueryHandler;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Devuelve la lista de proveedores como proyecciones de lectura, con filtro opcional por estado.
  *
- * @implements QueryHandler<ListSuppliers, list<SupplierView>>
+ * Con `limit` (al paginar) baja LIMIT/OFFSET a SQL y devuelve una Page (ítems + total del COUNT con el
+ * mismo filtro). Sin `limit`, devuelve la lista completa, por compatibilidad.
+ *
+ * @implements QueryHandler<ListSuppliers, list<SupplierView>|Page<SupplierView>>
  */
 final readonly class ListSuppliersHandler implements QueryHandler
 {
@@ -22,23 +26,21 @@ final readonly class ListSuppliersHandler implements QueryHandler
     ) {}
 
     /**
-     * @return list<SupplierView>
+     * @return list<SupplierView>|Page<SupplierView>
      */
-    public function handle(Query $query): array
+    public function handle(Query $query): array | Page
     {
         assert($query instanceof ListSuppliers);
 
-        $suppliers = $this->suppliers->all();
-        if ($query->status !== null) {
-            $suppliers = array_values(array_filter(
-                $suppliers,
-                static fn (Supplier $supplier): bool => $supplier->status()->value === $query->status,
-            ));
+        $views = array_map(
+            static fn (Supplier $supplier): SupplierView => SupplierView::fromDomain($supplier),
+            $this->suppliers->filter($query->status, $query->limit, $query->offset),
+        );
+
+        if ($query->limit === null) {
+            return $views;
         }
 
-        return array_map(
-            static fn (Supplier $supplier): SupplierView => SupplierView::fromDomain($supplier),
-            $suppliers,
-        );
+        return new Page($views, $this->suppliers->countFilter($query->status));
     }
 }

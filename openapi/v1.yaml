@@ -1692,6 +1692,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeliveryEvidenceCollection'
+        '403':
+          description: 'Caller out of scope for this shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment). No signed evidence URL is disclosed.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
   /app/deliveries/proof-of-delivery:
@@ -2293,6 +2299,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/Delivery'
+        '403':
+          description: 'Caller out of scope for this shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '404':
           description: No delivery has been opened for this shipment yet
           content:
@@ -4840,6 +4852,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DispatchLinesResponse'
+        '403':
+          description: 'Caller out of scope for this order (out_of_scope_city | out_of_scope_node | out_of_scope_assignment).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
   /app/labels/{labelId}/resolve:
@@ -4865,6 +4883,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LabelUnitResolution'
+        '403':
+          description: 'Caller out of scope for the label''s shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment). No customer PII is disclosed.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
   /app/printers:
@@ -6077,6 +6101,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ShipmentTracking'
+        '403':
+          description: 'Caller out of scope for this shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '404':
           description: El envío todavía no tiene seguimiento abierto
           content:
@@ -6107,6 +6137,12 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/GetShipmentUnitsData'
+        '403':
+          description: 'Caller out of scope for this shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment).'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - appBearer: []
   /app/tracking/shipments/{shipmentId}/position:
@@ -6128,6 +6164,12 @@ paths:
       responses:
         '202':
           $ref: '#/components/responses/PositionAccepted'
+        '403':
+          description: 'Caller out of scope for this shipment (out_of_scope_city | out_of_scope_node | out_of_scope_assignment). Prevents GPS spoofing of another crew''s shipment.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           description: Posición rechazada por una regla de negocio del dominio
           content:
@@ -12417,6 +12459,23 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Customer-Id
+        in: header
+        required: false
+        description: >-
+          Id of the customer the caller represents. The order is returned only when it belongs to this
+          customer; otherwise a 404 is returned (ownership is not disclosed). May also be sent as the
+          `customer_id` query parameter.
+        schema:
+          type: string
+          format: uuid
+      - name: customer_id
+        in: query
+        required: false
+        description: Alternative to the `X-Customer-Id` header (same meaning).
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: The order
@@ -12429,7 +12488,9 @@ paths:
                   data:
                     $ref: '#/components/schemas/CommerceOrder'
         '404':
-          description: No order found for the given identifier
+          description: >-
+            No order found for the given identifier, or the order does not belong to the asserted
+            customer (ownership is not disclosed — same response in both cases).
           content:
             application/json:
               schema:

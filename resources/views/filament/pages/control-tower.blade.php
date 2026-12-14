@@ -412,7 +412,9 @@
                     // Tiempo real (Fase 6): si Laravel Echo está disponible (Soketi), al llegar una posición
                     // nueva por WebSocket se refresca el mapa al instante (debounce para absorber ráfagas).
                     // Si Echo no está (no configurado), queda solo el polling de arriba.
-                    if (window.Echo) {
+                    // Solo suscribe al canal privado `fleet` si el rol puede unirse (Admin/Supervisor, el mismo
+                    // criterio de routes/channels.php). Así /broadcasting/auth no devuelve 403 a quien no corresponde.
+                    if (window.Echo && @js($this->hasOpsScope())) {
                         let pending = null;
                         let pendingData = null;
                         const liveRefresh = () => {

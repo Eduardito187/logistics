@@ -14,5 +14,7 @@ final readonly class ListCollectionOrders implements Query
     public function __construct(
         public ?string $status = null,
         public ?string $consolidationNodeId = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }
