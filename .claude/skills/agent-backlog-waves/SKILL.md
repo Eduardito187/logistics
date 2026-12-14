@@ -204,6 +204,16 @@ contextos nuevos `warehouse` y `service`, 2 contextos extendidos, ~15 migracione
   comentario adentro). Recetas en la skill `ci-quality-gates`.
 - **El parser de comentarios Blade de Sonar:** si un agente deja un tag HTML literal en un comentario
   `{{-- … <iframe> … --}}`, el gate falla por BUG falso. Avisarlo en el brief de agentes que tocan blades.
+- **Cambio de interfaz de A vs stub NUEVO de B, en paralelo (verificado dic14):** además de romper stubs
+  VIEJOS (ver arriba), si A agrega método/parámetro a un contrato (`filter(...,?int $limit,?int $offset)` +
+  `countFilter()`) y B, en la MISMA ola, crea un stub in-memory de test que implementa esa interfaz, el stub de
+  B nace con la firma vieja → fatal al correr. El coordinador, tras integrar un cambio de contrato, re-escanea
+  TODOS los implementadores in-memory incluyendo los que acaba de traer otro agente (`grep "implements <X>"` +
+  clases anónimas `new class ... implements`), y los alinea con un stub ya correcto (mirror).
+- **Colisión de timestamp de migración entre agentes (verificado dic14):** dos agentes eligen el mismo prefijo
+  (`2026_11_14_000200_*`) para sus packages → una pisa el orden de la otra. Renombrar la nueva a un hueco libre
+  (`000600`) al integrar. En el brief, asignar rangos de timestamp disjuntos por agente si crean migraciones el
+  mismo día.
 
 ## 5. Features nuevas (no solo backlog): verificación REAL
 

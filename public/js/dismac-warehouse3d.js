@@ -375,6 +375,14 @@
         var THREE = viewer.THREE;
         var InstancedBoxes = core.InstancedBoxes;
 
+        // Cámara acotada: NO mirar el almacén desde abajo (como la base de una casa). Solo de frente y desde
+        // arriba. El núcleo no fija estos límites; los pone cada visor. (Se perdía al faltar aquí.)
+        if (viewer.controls) {
+            viewer.controls.maxPolarAngle = Math.PI * 0.495; // casi 90°: nunca por debajo del piso
+            viewer.controls.minPolarAngle = 0.05;            // casi cenital, sin llegar al polo exacto
+            viewer.controls.screenSpacePanning = false;
+        }
+
         // Geometría unitaria (para los wireframes de resaltado) y materiales del dominio (compartidos; se liberan
         // una vez en dispose). El material del bin es una CARCASA translúcida que deja ver el rack/las cajas.
         var unitBox = new THREE.BoxGeometry(1, 1, 1);
@@ -806,21 +814,35 @@
             var bins = Array.isArray(layout.bins) ? layout.bins : [];
 
             var b = { w: 0, d: 0, h: 0 };
-            if (env && env.width > 0 && env.depth > 0 && env.height > 0) {
-                b = { w: env.width, d: env.depth, h: env.height };
-                addEnvelope(env);
-            }
 
             var placed = bins.filter(isPlaced);
             placedBins = placed;
             maxDistinctSkus = 0;
             agingNowMs = Date.now();
             agingMaxDays = 0;
+            // Extensión REAL ocupada por los bins (esquina máxima = pos + dim). Sirve para que la envolvente
+            // SIEMPRE los contenga y la cámara encuadre todo (nada "se sale del gráfico").
+            var ext = { w: 0, d: 0, h: 0 };
             for (var mi = 0; mi < placed.length; mi++) {
                 var ds = placed[mi].distinct_skus;
                 if (typeof ds === 'number' && ds > maxDistinctSkus) { maxDistinctSkus = ds; }
                 var ag = binAgeDays(placed[mi], agingNowMs);
                 if (ag > agingMaxDays) { agingMaxDays = ag; }
+                var pb = placed[mi];
+                if (typeof pb.pos_x === 'number') { ext.w = Math.max(ext.w, pb.pos_x + dimOf(pb, 'dim_w')); }
+                if (typeof pb.pos_y === 'number') { ext.d = Math.max(ext.d, pb.pos_y + dimOf(pb, 'dim_d')); }
+                if (typeof pb.pos_z === 'number') { ext.h = Math.max(ext.h, pb.pos_z + dimOf(pb, 'dim_h')); }
+            }
+
+            // Dibuja la envolvente UNA vez, englobando lo guardado Y lo ocupado: si los bins exceden el
+            // envelope configurado, el wireframe CRECE para contenerlos (no quedan cajas fuera del gráfico).
+            if (env && env.width > 0 && env.depth > 0 && env.height > 0) {
+                b = { w: Math.max(env.width, ext.w), d: Math.max(env.depth, ext.d), h: Math.max(env.height, ext.h) };
+                addEnvelope({ width: b.w, depth: b.d, height: b.h, exit_x: env.exit_x, exit_y: env.exit_y });
+            } else if (placed.length > 0) {
+                // Sin envelope guardado pero con bins: dibuja una envolvente que los envuelve.
+                b = { w: ext.w || 10, d: ext.d || 10, h: ext.h || 4 };
+                addEnvelope({ width: b.w, depth: b.d, height: b.h, exit_x: null, exit_y: null });
             }
             routeExit = (env && typeof env.exit_x === 'number' && typeof env.exit_y === 'number')
                 ? { x: env.exit_x, z: env.exit_y } : { x: 0, z: 0 };

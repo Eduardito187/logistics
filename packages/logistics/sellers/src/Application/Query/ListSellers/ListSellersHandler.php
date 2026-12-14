@@ -9,11 +9,15 @@ use Logistics\Sellers\Domain\Contract\SellerRepository;
 use Logistics\Sellers\Domain\Model\Seller;
 use Logistics\Shared\Application\Query\Query;
 use Logistics\Shared\Application\Query\QueryHandler;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Devuelve la lista de sellers como proyecciones de lectura, con filtro opcional por estado.
  *
- * @implements QueryHandler<ListSellers, list<SellerView>>
+ * Con `limit` (al paginar) baja LIMIT/OFFSET a SQL y devuelve una Page (ítems + total del COUNT con el
+ * mismo filtro). Sin `limit`, devuelve la lista completa, por compatibilidad.
+ *
+ * @implements QueryHandler<ListSellers, list<SellerView>|Page<SellerView>>
  */
 final readonly class ListSellersHandler implements QueryHandler
 {
@@ -22,20 +26,21 @@ final readonly class ListSellersHandler implements QueryHandler
     ) {}
 
     /**
-     * @return list<SellerView>
+     * @return list<SellerView>|Page<SellerView>
      */
-    public function handle(Query $query): array
+    public function handle(Query $query): array | Page
     {
         assert($query instanceof ListSellers);
 
-        $sellers = $this->sellers->all();
-        if ($query->status !== null) {
-            $sellers = array_values(array_filter(
-                $sellers,
-                static fn (Seller $seller): bool => $seller->status()->value === $query->status,
-            ));
+        $views = array_map(
+            static fn (Seller $seller): SellerView => SellerView::fromDomain($seller),
+            $this->sellers->filter($query->status, $query->limit, $query->offset),
+        );
+
+        if ($query->limit === null) {
+            return $views;
         }
 
-        return array_map(static fn (Seller $seller): SellerView => SellerView::fromDomain($seller), $sellers);
+        return new Page($views, $this->sellers->countFilter($query->status));
     }
 }

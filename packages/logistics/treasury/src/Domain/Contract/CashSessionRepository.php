@@ -30,7 +30,15 @@ interface CashSessionRepository
     /**
      * Lista sesiones con filtros opcionales por actor, fecha de jornada y/o estado.
      *
+     * `$limit`/`$offset` son opcionales (null = sin recorte): bajan LIMIT/OFFSET a SQL al paginar, para no
+     * materializar toda la tabla en memoria.
+     *
      * @return list<CashSession>
      */
-    public function filter(?string $actorId, ?string $sessionDate, ?string $status): array;
+    public function filter(?string $actorId, ?string $sessionDate, ?string $status, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Cuenta las sesiones que cumplen los MISMOS filtros que `filter`, para el total de la paginación.
+     */
+    public function countFilter(?string $actorId, ?string $sessionDate, ?string $status): int;
 }

@@ -14,5 +14,7 @@ final readonly class ListPurchaseOrders implements Query
     public function __construct(
         public ?string $status = null,
         public ?string $supplierId = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

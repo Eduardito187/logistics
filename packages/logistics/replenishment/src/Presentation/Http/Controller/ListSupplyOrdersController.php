@@ -11,6 +11,7 @@ use Logistics\Replenishment\Application\Query\ListSupplyOrders\ListSupplyOrders;
 use Logistics\Replenishment\Application\ReadModel\SupplyOrderView;
 use Logistics\Replenishment\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista las órdenes de abastecimiento, con filtros opcionales por estado y nodo de origen.
@@ -29,16 +30,26 @@ final class ListSupplyOrdersController extends ApiController
             $originNodeId = $request->query('origin_node_id');
             $originNodeId = is_string($originNodeId) && $originNodeId !== '' ? $originNodeId : null;
 
-            /** @var list<SupplyOrderView> $orders */
-            $orders = $this->queries->ask(new ListSupplyOrders(status: $status, originNodeId: $originNodeId));
+            // Paginación opt-in (E-02): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (SupplyOrderView $view): array => $view->toArray(), $orders);
+            $result = $this->queries->ask(new ListSupplyOrders(
+                status: $status,
+                originNodeId: $originNodeId,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (SupplyOrderView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<SupplyOrderView> $result */
+            $items = array_map(static fn (SupplyOrderView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

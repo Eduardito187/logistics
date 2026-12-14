@@ -48,15 +48,18 @@ return [
     'app' => static function (): void {
         Route::prefix('tracking')->name('tracking.')->group(function (): void {
             Route::get('shipments/{shipmentId}', [ShipmentTrackingController::class, 'show'])
+                ->middleware('order.scope')
                 ->name('shipment.show')
                 ->where('shipmentId', '[0-9a-fA-F-]{36}');
 
             // Detalle per-bulto del envío (estado, ubicación y último escaneo de cada bulto).
             Route::get('shipments/{shipmentId}/units', [ShipmentUnitsController::class, 'index'])
+                ->middleware('order.scope')
                 ->name('shipment.units')
                 ->where('shipmentId', '[0-9a-fA-F-]{36}');
 
             Route::post('shipments/{shipmentId}/position', [TruckPositionController::class, 'store'])
+                ->middleware('order.scope')
                 ->name('shipment.position.store')
                 ->where('shipmentId', '[0-9a-fA-F-]{36}');
         });

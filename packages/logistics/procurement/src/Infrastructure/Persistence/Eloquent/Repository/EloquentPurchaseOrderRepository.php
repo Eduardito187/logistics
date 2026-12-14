@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Procurement\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Logistics\Procurement\Domain\Contract\PurchaseOrderRepository;
 use Logistics\Procurement\Domain\Model\PurchaseOrder;
@@ -69,7 +70,31 @@ final readonly class EloquentPurchaseOrderRepository implements PurchaseOrderRep
         return $this->mapMany(PurchaseOrderRecord::query()->orderByDesc('number')->get());
     }
 
-    public function filter(?string $status, ?string $supplierId): array
+    public function filter(?string $status, ?string $supplierId, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status, $supplierId)->orderByDesc('number');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapMany($query->get());
+    }
+
+    public function countFilter(?string $status, ?string $supplierId): int
+    {
+        return $this->filtered($status, $supplierId)->count();
+    }
+
+    /**
+     * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<PurchaseOrderRecord>
+     */
+    private function filtered(?string $status, ?string $supplierId): Builder
     {
         $query = PurchaseOrderRecord::query();
         if ($status !== null && $status !== '') {
@@ -79,7 +104,7 @@ final readonly class EloquentPurchaseOrderRepository implements PurchaseOrderRep
             $query->where('supplier_id', $supplierId);
         }
 
-        return $this->mapMany($query->orderByDesc('number')->get());
+        return $query;
     }
 
     /**

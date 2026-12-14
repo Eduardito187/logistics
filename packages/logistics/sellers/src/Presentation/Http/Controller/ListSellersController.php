@@ -11,6 +11,7 @@ use Logistics\Sellers\Application\Query\ListSellers\ListSellers;
 use Logistics\Sellers\Application\ReadModel\SellerView;
 use Logistics\Sellers\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista los sellers como proyecciones de lectura, con filtro opcional por estado (consulta ListSellers).
@@ -27,17 +28,25 @@ final class ListSellersController extends ApiController
             $status = $request->query('status');
             $status = is_string($status) && $status !== '' ? $status : null;
 
-            /** @var list<SellerView> $sellers */
-            $sellers = $this->queries->ask(new ListSellers(status: $status));
+            // Paginación opcional y aditiva (E-02): solo si el cliente la pide, el recorte baja a SQL
+            // (LIMIT/OFFSET + COUNT); si no, se devuelve la colección completa sin `meta`.
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (SellerView $view): array => $view->toArray(), $sellers);
+            $result = $this->queries->ask(new ListSellers(
+                status: $status,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            // Paginación opcional y aditiva (E-02): solo si el cliente la pide; si no, colección completa.
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (SellerView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<SellerView> $result */
+            $items = array_map(static fn (SellerView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

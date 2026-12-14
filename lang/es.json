@@ -3109,5 +3109,7 @@
     "Loading model…": "Cargando modelo…",
     "Model loaded (:n objects).": "Modelo cargado (:n objetos).",
     "Could not load the model. Only valid glTF (.glb/.gltf) is supported.": "No se pudo cargar el modelo. Solo glTF válido (.glb/.gltf).",
-    "Reference model cleared.": "Modelo de referencia quitado."
+    "Reference model cleared.": "Modelo de referencia quitado.",
+    "3D is unavailable on this browser — showing a 2D top-down load plan.": "El 3D no está disponible en este navegador — se muestra un plano cenital en 2D de la carga.",
+    "3D is unavailable on this browser — showing a 2D top-down plan.": "El 3D no está disponible en este navegador — se muestra un plano cenital en 2D."
 }

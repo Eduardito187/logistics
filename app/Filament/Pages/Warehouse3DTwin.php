@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Models\User;
+use App\Support\Realtime\UserRealtimeChannels;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -16,6 +18,7 @@ use Livewire\WithFileUploads;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
+use Logistics\Shared\Presentation\Realtime\RealtimeChannels;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
 use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprint;
 use Logistics\Warehouse\Application\Command\CreateLocation\CreateLocation;
@@ -142,6 +145,28 @@ final class Warehouse3DTwin extends Page
      * Opciones id→nombre para el selector de nodo (NUNCA UUID a la vista). Lista los nodos que tienen
      * ubicaciones registradas en el WMS; si no hubiera ninguno, cae a todos los nodos de la red. Ordenado
      * por nombre. Tolerante: mapa vacío si las tablas no existen todavía.
+     *
+     * @return array<string, string>
+     */
+    /**
+     * Canal de tiempo real del almacén (SIN prefijo `private-`) al que ESTE usuario puede suscribirse, o null.
+     * El servidor emite `warehouse.scene_updated` en un `PrivateChannel` (`warehouse.all` para oficina;
+     * `warehouse.node.{nodo}` para el almacenero de ese nodo). El cliente se suscribe SOLO a este canal
+     * autorizado, así `/broadcasting/auth` nunca lo rechaza (no más 403) y además recibe de verdad la señal
+     * (antes el blade escuchaba un canal PÚBLICO con otro nombre y nunca llegaba nada).
+     */
+    public function warehouseRealtimeChannel(): ?string
+    {
+        $user = Auth::user();
+
+        return $user instanceof User
+            ? UserRealtimeChannels::channelFor($user, RealtimeChannels::TOPIC_WAREHOUSE)
+            : null;
+    }
+
+    /**
+     * Opciones del selector de nodo: UUID del nodo (clave) → nombre legible (valor). La clave es string
+     * (nunca UUID visible como valor) para que `array_key_first()` devuelva string y no `int|string`.
      *
      * @return array<string, string>
      */

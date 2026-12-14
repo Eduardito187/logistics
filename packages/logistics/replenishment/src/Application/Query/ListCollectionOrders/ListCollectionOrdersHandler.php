@@ -9,11 +9,15 @@ use Logistics\Replenishment\Domain\Contract\CollectionOrderRepository;
 use Logistics\Replenishment\Domain\Model\CollectionOrder;
 use Logistics\Shared\Application\Query\Query;
 use Logistics\Shared\Application\Query\QueryHandler;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Devuelve las órdenes de recojo como proyecciones de lectura, con filtros opcionales.
  *
- * @implements QueryHandler<ListCollectionOrders, list<CollectionOrderView>>
+ * Con `limit` (al paginar) baja LIMIT/OFFSET a SQL y devuelve una Page (ítems + total del COUNT con los
+ * mismos filtros). Sin `limit`, devuelve la lista completa, por compatibilidad.
+ *
+ * @implements QueryHandler<ListCollectionOrders, list<CollectionOrderView>|Page<CollectionOrderView>>
  */
 final readonly class ListCollectionOrdersHandler implements QueryHandler
 {
@@ -22,17 +26,21 @@ final readonly class ListCollectionOrdersHandler implements QueryHandler
     ) {}
 
     /**
-     * @return list<CollectionOrderView>
+     * @return list<CollectionOrderView>|Page<CollectionOrderView>
      */
-    public function handle(Query $query): array
+    public function handle(Query $query): array | Page
     {
         assert($query instanceof ListCollectionOrders);
 
-        $orders = $this->orders->filter($query->status, $query->consolidationNodeId);
-
-        return array_values(array_map(
+        $views = array_values(array_map(
             static fn (CollectionOrder $order): CollectionOrderView => CollectionOrderView::fromDomain($order),
-            $orders,
+            $this->orders->filter($query->status, $query->consolidationNodeId, $query->limit, $query->offset),
         ));
+
+        if ($query->limit === null) {
+            return $views;
+        }
+
+        return new Page($views, $this->orders->countFilter($query->status, $query->consolidationNodeId));
     }
 }
