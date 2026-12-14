@@ -48,6 +48,7 @@ use Logistics\Shipments\Application\Contract\ReturnsWarehouseResolver;
 use Logistics\Shipments\Application\Contract\ScannedLabelResolver;
 use Logistics\Shipments\Application\Contract\ShipmentBalanceReader;
 use Logistics\Shipments\Application\Contract\ShipmentDeliveryEvidenceReader;
+use Logistics\Shipments\Application\Contract\ShipmentDispatchFactsReader;
 use Logistics\Shipments\Application\Contract\ShipmentLegReader;
 use Logistics\Shipments\Application\Contract\ShipmentListReader;
 use Logistics\Shipments\Application\Contract\ShipmentProgressReader;
@@ -66,8 +67,12 @@ use Logistics\Shipments\Application\Query\GetBusinessAccountBalance\GetBusinessA
 use Logistics\Shipments\Application\Query\GetBusinessAccountBalance\GetBusinessAccountBalanceHandler;
 use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpis;
 use Logistics\Shipments\Application\Query\GetDailyKpis\GetDailyKpisHandler;
+use Logistics\Shipments\Application\Query\GetOrderDispatchFacts\GetOrderDispatchFacts;
+use Logistics\Shipments\Application\Query\GetOrderDispatchFacts\GetOrderDispatchFactsHandler;
 use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalance;
 use Logistics\Shipments\Application\Query\GetShipmentBalance\GetShipmentBalanceHandler;
+use Logistics\Shipments\Application\Query\GetShipmentDestinationNode\GetShipmentDestinationNode;
+use Logistics\Shipments\Application\Query\GetShipmentDestinationNode\GetShipmentDestinationNodeHandler;
 use Logistics\Shipments\Application\Query\GetShipmentItinerary\GetShipmentItinerary;
 use Logistics\Shipments\Application\Query\GetShipmentItinerary\GetShipmentItineraryHandler;
 use Logistics\Shipments\Application\Query\GetShipmentSummary\GetShipmentSummary;
@@ -114,6 +119,7 @@ use Logistics\Shipments\Infrastructure\ReadModel\DbNetworkNodeLookup;
 use Logistics\Shipments\Infrastructure\ReadModel\DbOrderLookupReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentBalanceReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentDeliveryEvidenceReader;
+use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentDispatchFactsReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentLegReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentListReader;
 use Logistics\Shipments\Infrastructure\ReadModel\DbShipmentProgressReader;
@@ -169,6 +175,10 @@ final class ShipmentsServiceProvider extends ServiceProvider
         GetBusinessAccountBalance::class => GetBusinessAccountBalanceHandler::class,
         LookupOrders::class => LookupOrdersHandler::class,
         CheckShipmentScope::class => CheckShipmentScopeHandler::class,
+        // Hechos de despacho de `shipments` que consume la puerta de ejecución (asignar camión, alcance POD),
+        // para que esa Presentation no lea el esquema de este contexto directo (meta extraíble a microservicio).
+        GetOrderDispatchFacts::class => GetOrderDispatchFactsHandler::class,
+        GetShipmentDestinationNode::class => GetShipmentDestinationNodeHandler::class,
     ];
 
     public function register(): void
@@ -261,6 +271,12 @@ final class ShipmentsServiceProvider extends ServiceProvider
 
         $this->app->bind(ShipmentScopeReader::class, function ($app): ShipmentScopeReader {
             return new DbShipmentScopeReader($app->make(ConnectionInterface::class));
+        });
+
+        // Hechos de despacho del envío (envíos del pedido; nodo destino del POD): lectura SQL de solo lectura
+        // que consume la puerta de ejecución por el QueryBus, sin acoplar su Presentation a `shipments`.
+        $this->app->bind(ShipmentDispatchFactsReader::class, function ($app): ShipmentDispatchFactsReader {
+            return new DbShipmentDispatchFactsReader($app->make(ConnectionInterface::class));
         });
 
         // Lecturas agregadas de tablero (resumen de envíos, conteo por estado, KPIs del día): SQL de solo

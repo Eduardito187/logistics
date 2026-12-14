@@ -15,5 +15,7 @@ final readonly class ListCashSessions implements Query
         public ?string $actorId = null,
         public ?string $sessionDate = null,
         public ?string $status = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

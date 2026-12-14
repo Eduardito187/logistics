@@ -7,6 +7,7 @@ namespace Logistics\Warehouse\Infrastructure\Providers;
 use Illuminate\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository as Config;
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
 use Logistics\Shared\Application\HandlerRegistry;
@@ -52,10 +53,13 @@ use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayout;
 use Logistics\Warehouse\Application\Command\SetNodeLayout\SetNodeLayoutHandler;
 use Logistics\Warehouse\Application\Command\TransferStock\TransferStock;
 use Logistics\Warehouse\Application\Command\TransferStock\TransferStockHandler;
+use Logistics\Warehouse\Application\Contract\LocationNodeReader;
 use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlan;
 use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlanHandler;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventoryHandler;
+use Logistics\Warehouse\Application\Query\GetLocationNode\GetLocationNode;
+use Logistics\Warehouse\Application\Query\GetLocationNode\GetLocationNodeHandler;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSkuHandler;
 use Logistics\Warehouse\Application\Query\GetPickPlanForSku\GetPickPlanForSku;
@@ -120,6 +124,7 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentS
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentValuedReentryRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLiquidationRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLocationRepository;
+use Logistics\Warehouse\Infrastructure\ReadModel\DbLocationNodeReader;
 use Logistics\Warehouse\Infrastructure\ReadModel\WarehouseLayoutCache;
 use Logistics\Warehouse\Infrastructure\Realtime\WarehouseSceneRealtimeObserver;
 use Logistics\Warehouse\Infrastructure\Settings\SettingsValuationFactorCatalog;
@@ -186,6 +191,8 @@ final class WarehouseServiceProvider extends ServiceProvider
         ListLocationsByNode::class => ListLocationsByNodeHandler::class,
         GetLocationsForSku::class => GetLocationsForSkuHandler::class,
         GetLocationInventory::class => GetLocationInventoryHandler::class,
+        // Nodo de una ubicación para el alcance por ciudad/nodo del WMS de campo, detrás del QueryBus propio.
+        GetLocationNode::class => GetLocationNodeHandler::class,
         GetPickPlanForSku::class => GetPickPlanForSkuHandler::class,
         ResolveBarcode::class => ResolveBarcodeHandler::class,
         ListCycleCounts::class => ListCycleCountsHandler::class,
@@ -253,6 +260,12 @@ final class WarehouseServiceProvider extends ServiceProvider
         $this->app->bind(WarehouseLiquidationRepository::class, EloquentWarehouseLiquidationRepository::class);
         $this->app->bind(LiquidationQueryStore::class, EloquentLiquidationQueryStore::class);
         $this->app->bind(ValuationFactorCatalog::class, SettingsValuationFactorCatalog::class);
+
+        // Nodo de una ubicación para el alcance por ciudad/nodo del WMS de campo (lectura SQL de solo lectura):
+        // el borde HTTP lo deriva por el QueryBus del propio contexto en vez de leer `warehouse_locations` suelto.
+        $this->app->bind(LocationNodeReader::class, function ($app): LocationNodeReader {
+            return new DbLocationNodeReader($app->make(ConnectionInterface::class));
+        });
     }
 
     public function boot(): void

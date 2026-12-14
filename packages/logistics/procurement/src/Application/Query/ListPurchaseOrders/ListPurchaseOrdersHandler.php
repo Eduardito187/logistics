@@ -9,11 +9,15 @@ use Logistics\Procurement\Domain\Contract\PurchaseOrderRepository;
 use Logistics\Procurement\Domain\Model\PurchaseOrder;
 use Logistics\Shared\Application\Query\Query;
 use Logistics\Shared\Application\Query\QueryHandler;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Devuelve las órdenes de compra como proyecciones de lectura, con filtros opcionales.
  *
- * @implements QueryHandler<ListPurchaseOrders, list<PurchaseOrderView>>
+ * Con `limit` (al paginar) baja LIMIT/OFFSET a SQL y devuelve una Page (ítems + total del COUNT con los
+ * mismos filtros). Sin `limit`, devuelve la lista completa, por compatibilidad.
+ *
+ * @implements QueryHandler<ListPurchaseOrders, list<PurchaseOrderView>|Page<PurchaseOrderView>>
  */
 final readonly class ListPurchaseOrdersHandler implements QueryHandler
 {
@@ -22,17 +26,21 @@ final readonly class ListPurchaseOrdersHandler implements QueryHandler
     ) {}
 
     /**
-     * @return list<PurchaseOrderView>
+     * @return list<PurchaseOrderView>|Page<PurchaseOrderView>
      */
-    public function handle(Query $query): array
+    public function handle(Query $query): array | Page
     {
         assert($query instanceof ListPurchaseOrders);
 
-        $orders = $this->orders->filter($query->status, $query->supplierId);
-
-        return array_map(
+        $views = array_map(
             static fn (PurchaseOrder $order): PurchaseOrderView => PurchaseOrderView::fromDomain($order),
-            $orders,
+            $this->orders->filter($query->status, $query->supplierId, $query->limit, $query->offset),
         );
+
+        if ($query->limit === null) {
+            return $views;
+        }
+
+        return new Page($views, $this->orders->countFilter($query->status, $query->supplierId));
     }
 }

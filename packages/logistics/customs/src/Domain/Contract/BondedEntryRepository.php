@@ -66,9 +66,17 @@ interface BondedEntryRepository
     /**
      * Lista entradas con filtros opcionales por estado y/o nodo de depósito.
      *
+     * `$limit`/`$offset` son opcionales (null = sin recorte): bajan LIMIT/OFFSET a SQL al paginar, para no
+     * materializar toda la tabla en memoria.
+     *
      * @return list<BondedEntry>
      */
-    public function filter(?string $status, ?string $bondedNodeId): array;
+    public function filter(?string $status, ?string $bondedNodeId, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Cuenta las entradas que cumplen los MISMOS filtros que `filter`, para el total de la paginación.
+     */
+    public function countFilter(?string $status, ?string $bondedNodeId): int;
 
     /**
      * Todas las entradas que siguen en depósito (`in_bond`). Para el barrido de plazos.

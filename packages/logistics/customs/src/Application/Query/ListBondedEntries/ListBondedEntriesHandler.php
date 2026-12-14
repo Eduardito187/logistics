@@ -9,11 +9,15 @@ use Logistics\Customs\Domain\Contract\BondedEntryRepository;
 use Logistics\Customs\Domain\Model\BondedEntry;
 use Logistics\Shared\Application\Query\Query;
 use Logistics\Shared\Application\Query\QueryHandler;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Devuelve las entradas en depósito como proyecciones de lectura, con filtros opcionales.
  *
- * @implements QueryHandler<ListBondedEntries, list<BondedEntryView>>
+ * Con `limit` (al paginar) baja LIMIT/OFFSET a SQL y devuelve una Page (ítems + total del COUNT con los
+ * mismos filtros). Sin `limit`, devuelve la lista completa, por compatibilidad.
+ *
+ * @implements QueryHandler<ListBondedEntries, list<BondedEntryView>|Page<BondedEntryView>>
  */
 final readonly class ListBondedEntriesHandler implements QueryHandler
 {
@@ -22,17 +26,21 @@ final readonly class ListBondedEntriesHandler implements QueryHandler
     ) {}
 
     /**
-     * @return list<BondedEntryView>
+     * @return list<BondedEntryView>|Page<BondedEntryView>
      */
-    public function handle(Query $query): array
+    public function handle(Query $query): array | Page
     {
         assert($query instanceof ListBondedEntries);
 
-        $entries = $this->entries->filter($query->status, $query->bondedNodeId);
-
-        return array_map(
+        $views = array_map(
             static fn (BondedEntry $entry): BondedEntryView => BondedEntryView::fromDomain($entry),
-            $entries,
+            $this->entries->filter($query->status, $query->bondedNodeId, $query->limit, $query->offset),
         );
+
+        if ($query->limit === null) {
+            return $views;
+        }
+
+        return new Page($views, $this->entries->countFilter($query->status, $query->bondedNodeId));
     }
 }

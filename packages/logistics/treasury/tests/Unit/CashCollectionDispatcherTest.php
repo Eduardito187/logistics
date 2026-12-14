@@ -58,9 +58,14 @@ function treasuryInMemoryRepo(): CashSessionRepository
             return null;
         }
 
-        public function filter(?string $actorId, ?string $sessionDate, ?string $status): array
+        public function filter(?string $actorId, ?string $sessionDate, ?string $status, ?int $limit = null, ?int $offset = null): array
         {
             return array_values($this->byId);
+        }
+
+        public function countFilter(?string $actorId, ?string $sessionDate, ?string $status): int
+        {
+            return count($this->byId);
         }
     };
 }

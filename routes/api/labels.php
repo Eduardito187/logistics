@@ -27,14 +27,15 @@ return [
         // Etiquetas de un pedido: emitir, obtener (offline-friendly, se pueden volver a imprimir tal cual) y
         // ZPL para Zebra. Las etiquetas son PERMANENTES: no se revocan ni se re-emiten con id nuevo.
         Route::prefix('orders/{orderNumber}/labels')->name('orders.labels.')->group(function (): void {
-            Route::get('/', [LabelController::class, 'index'])->name('index');
+            Route::get('/', [LabelController::class, 'index'])->middleware('order.scope')->name('index');
             Route::post('/', [LabelController::class, 'store'])->middleware('order.scope')->name('store');
-            Route::get('zpl', [LabelController::class, 'zpl'])->name('zpl');
+            Route::get('zpl', [LabelController::class, 'zpl'])->middleware('order.scope')->name('zpl');
         });
 
         // Líneas de despacho del pedido (pantalla de etiquetado por producto): producto + origen/destino
         // humanos + envío (agrupación multishipping) + autorización + estado de etiqueta, por línea.
         Route::get('orders/{orderNumber}/dispatch-lines', [LabelController::class, 'dispatchLines'])
+            ->middleware('order.scope')
             ->name('orders.dispatch-lines');
 
         // FALLBACK ONLINE: resuelve una etiqueta escaneada (ULID del QR) al bulto físico + envío. El flujo

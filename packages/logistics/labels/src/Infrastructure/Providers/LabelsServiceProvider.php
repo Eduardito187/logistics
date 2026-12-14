@@ -25,11 +25,14 @@ use Logistics\Labels\Application\Contract\LabelEnricher;
 use Logistics\Labels\Application\Contract\LabelUnitResolver;
 use Logistics\Labels\Application\Contract\MissingLabelOrdersReader;
 use Logistics\Labels\Application\Contract\OrderLabelEmissionPlanReader;
+use Logistics\Labels\Application\Contract\OrderLabelIdsReader;
 use Logistics\Labels\Application\Contract\OriginResolver;
 use Logistics\Labels\Application\Contract\PrinterReader;
 use Logistics\Labels\Application\Contract\ProductMeasuresReader;
 use Logistics\Labels\Application\Query\GetDispatchLines\GetDispatchLines;
 use Logistics\Labels\Application\Query\GetDispatchLines\GetDispatchLinesHandler;
+use Logistics\Labels\Application\Query\GetOrderLabelIds\GetOrderLabelIds;
+use Logistics\Labels\Application\Query\GetOrderLabelIds\GetOrderLabelIdsHandler;
 use Logistics\Labels\Application\Query\GetPublicKeysBundle\GetPublicKeysBundle;
 use Logistics\Labels\Application\Query\GetPublicKeysBundle\GetPublicKeysBundleHandler;
 use Logistics\Labels\Application\Query\GetShipmentLabels\GetShipmentLabels;
@@ -56,6 +59,7 @@ use Logistics\Labels\Infrastructure\Persistence\Eloquent\EloquentEmittedLabelRep
 use Logistics\Labels\Infrastructure\Persistence\Eloquent\EloquentPrinterRepository;
 use Logistics\Labels\Infrastructure\ReadModel\DbDispatchAuthorizationReader;
 use Logistics\Labels\Infrastructure\ReadModel\DbMissingLabelOrdersReader;
+use Logistics\Labels\Infrastructure\ReadModel\DbOrderLabelIdsReader;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentDispatchLinesReader;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentLabelEnricher;
 use Logistics\Labels\Infrastructure\ReadModel\EloquentLabelUnitResolver;
@@ -169,6 +173,9 @@ final class LabelsServiceProvider extends ServiceProvider
         // Autorización de despacho: plan publicado O asignación directa del camión (entrega/parada en ruta).
         $this->app->bind(DispatchAuthorizationReader::class, DbDispatchAuthorizationReader::class);
         $this->app->bind(MissingLabelOrdersReader::class, DbMissingLabelOrdersReader::class);
+        // Etiquetas emitidas de un pedido (sus label_id) para la auditoría del ciclo de vida al reasignar
+        // camión (ejecución): lectura SQL de solo lectura, sin acoplar esa Presentation a `labels_emitted`.
+        $this->app->bind(OrderLabelIdsReader::class, DbOrderLabelIdsReader::class);
         $this->app->bind(DispatchLinesReader::class, EloquentDispatchLinesReader::class);
         // Plan de emisión por orden (body vacío) y resolución del CD de origen del QR.
         $this->app->bind(OrderLabelEmissionPlanReader::class, EloquentDispatchLinesReader::class);
@@ -207,6 +214,7 @@ final class LabelsServiceProvider extends ServiceProvider
         $registry->register(PreEmitOrderLabels::class, PreEmitOrderLabelsHandler::class);
         $registry->register(GetShipmentLabels::class, GetShipmentLabelsHandler::class);
         $registry->register(GetDispatchLines::class, GetDispatchLinesHandler::class);
+        $registry->register(GetOrderLabelIds::class, GetOrderLabelIdsHandler::class);
         $registry->register(ResolveLabelUnit::class, ResolveLabelUnitHandler::class);
         $registry->register(GetPublicKeysBundle::class, GetPublicKeysBundleHandler::class);
         $registry->register(RegisterPrinter::class, RegisterPrinterHandler::class);

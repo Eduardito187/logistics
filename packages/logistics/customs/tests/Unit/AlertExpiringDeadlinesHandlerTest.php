@@ -99,9 +99,14 @@ function customsInBondRepo(array $entries): BondedEntryRepository
             return $this->entries;
         }
 
-        public function filter(?string $status, ?string $bondedNodeId): array
+        public function filter(?string $status, ?string $bondedNodeId, ?int $limit = null, ?int $offset = null): array
         {
             return $this->entries;
+        }
+
+        public function countFilter(?string $status, ?string $bondedNodeId): int
+        {
+            return count($this->entries);
         }
 
         public function inBond(): array

@@ -106,6 +106,7 @@ return [
 
             // Estado actual de la entrega de un envío (con sus escaneos).
             Route::get('deliveries/{shipmentId}', GetDeliveryStateController::class)
+                ->middleware('order.scope')
                 ->name('deliveries.show');
 
             // Escaneos de terreno (idempotentes, offline-first).
@@ -251,6 +252,7 @@ return [
             Route::post('deliveries/evidence', CaptureDeliveryEvidenceController::class)
                 ->name('evidence.capture');
             Route::get('deliveries/{shipmentId}/evidence', GetDeliveryEvidenceController::class)
+                ->middleware('order.scope')
                 ->name('evidence.show');
 
             // Catálogo CONFIGURABLE de motivos de "no se pudo entregar".

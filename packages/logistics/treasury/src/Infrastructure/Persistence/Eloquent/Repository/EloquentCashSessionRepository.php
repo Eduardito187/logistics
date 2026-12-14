@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Treasury\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Logistics\Treasury\Domain\Contract\CashSessionRepository;
 use Logistics\Treasury\Domain\Model\CashSession;
@@ -52,7 +53,33 @@ final readonly class EloquentCashSessionRepository implements CashSessionReposit
         return $record instanceof CashSessionRecord ? $this->mapper->toDomain($record) : null;
     }
 
-    public function filter(?string $actorId, ?string $sessionDate, ?string $status): array
+    public function filter(?string $actorId, ?string $sessionDate, ?string $status, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($actorId, $sessionDate, $status)
+            ->orderByDesc('session_date')
+            ->orderBy('actor_id');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapMany($query->get());
+    }
+
+    public function countFilter(?string $actorId, ?string $sessionDate, ?string $status): int
+    {
+        return $this->filtered($actorId, $sessionDate, $status)->count();
+    }
+
+    /**
+     * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<CashSessionRecord>
+     */
+    private function filtered(?string $actorId, ?string $sessionDate, ?string $status): Builder
     {
         $query = CashSessionRecord::query();
         if ($actorId !== null && $actorId !== '') {
@@ -65,7 +92,7 @@ final readonly class EloquentCashSessionRepository implements CashSessionReposit
             $query->where('status', $status);
         }
 
-        return $this->mapMany($query->orderByDesc('session_date')->orderBy('actor_id')->get());
+        return $query;
     }
 
     /**

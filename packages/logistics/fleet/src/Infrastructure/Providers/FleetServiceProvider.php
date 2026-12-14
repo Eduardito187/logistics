@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Fleet\Infrastructure\Providers;
 
+use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Fleet\Application\Command\AlertExpiringDocuments\AlertExpiringDocuments;
 use Logistics\Fleet\Application\Command\AlertExpiringDocuments\AlertExpiringDocumentsHandler;
@@ -40,6 +41,7 @@ use Logistics\Fleet\Application\Command\UpdateVehicleProfile\UpdateVehicleProfil
 use Logistics\Fleet\Application\Contract\CrewDirectory;
 use Logistics\Fleet\Application\Contract\CrewReconciler;
 use Logistics\Fleet\Application\Contract\DepartureRouteReader;
+use Logistics\Fleet\Application\Contract\VehicleSnapshotReader;
 use Logistics\Fleet\Application\Query\GetChecklistTemplate\GetChecklistTemplate;
 use Logistics\Fleet\Application\Query\GetChecklistTemplate\GetChecklistTemplateHandler;
 use Logistics\Fleet\Application\Query\GetDriverHistory\GetDriverHistory;
@@ -50,6 +52,8 @@ use Logistics\Fleet\Application\Query\GetMyCrew\GetMyCrew;
 use Logistics\Fleet\Application\Query\GetMyCrew\GetMyCrewHandler;
 use Logistics\Fleet\Application\Query\GetVehicleFitness\GetVehicleFitness;
 use Logistics\Fleet\Application\Query\GetVehicleFitness\GetVehicleFitnessHandler;
+use Logistics\Fleet\Application\Query\GetVehicleSnapshot\GetVehicleSnapshot;
+use Logistics\Fleet\Application\Query\GetVehicleSnapshot\GetVehicleSnapshotHandler;
 use Logistics\Fleet\Application\Query\ListCrews\ListCrews;
 use Logistics\Fleet\Application\Query\ListCrews\ListCrewsHandler;
 use Logistics\Fleet\Application\Query\ListDocuments\ListDocuments;
@@ -91,6 +95,7 @@ use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Repository\EloquentVehic
 use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Repository\EloquentVehicleRepository;
 use Logistics\Fleet\Infrastructure\ReadModel\DbCrewDirectory;
 use Logistics\Fleet\Infrastructure\ReadModel\DbDepartureRouteReader;
+use Logistics\Fleet\Infrastructure\ReadModel\DbVehicleSnapshotReader;
 use Logistics\Fleet\Infrastructure\Settings\SettingsDocumentExpiryPolicy;
 use Logistics\Fleet\Infrastructure\Settings\SettingsShiftRulesPolicy;
 use Logistics\Fleet\Presentation\Console\AlertExpiringDocumentsCommand;
@@ -145,6 +150,9 @@ final class FleetServiceProvider extends ServiceProvider
         GetChecklistTemplate::class => GetChecklistTemplateHandler::class,
         GetVehicleFitness::class => GetVehicleFitnessHandler::class,
         GetLatestPreTripChecklist::class => GetLatestPreTripChecklistHandler::class,
+        // Foto del vehículo (id, placa, estado) que consume la puerta de ejecución al asignar un camión,
+        // para que esa Presentation no lea `fleet_vehicles` directo (meta extraíble a microservicio).
+        GetVehicleSnapshot::class => GetVehicleSnapshotHandler::class,
     ];
 
     public function register(): void
@@ -164,6 +172,8 @@ final class FleetServiceProvider extends ServiceProvider
         $this->app->bind(CrewDirectory::class, static fn ($app): DbCrewDirectory => new DbCrewDirectory($app['db']));
         // Salidas (rutas de reparto) del día: lectura cross-context para la tripulación vigente del chofer.
         $this->app->bind(DepartureRouteReader::class, static fn ($app): DbDepartureRouteReader => new DbDepartureRouteReader($app['db']));
+        // Foto del vehículo (id, placa, estado) para la puerta de ejecución, sin acoplarla a `fleet_vehicles`.
+        $this->app->bind(VehicleSnapshotReader::class, static fn ($app): DbVehicleSnapshotReader => new DbVehicleSnapshotReader($app->make(ConnectionInterface::class)));
         $this->app->bind(PreTripInspectionRepository::class, EloquentPreTripInspectionRepository::class);
         $this->app->bind(FleetLabelReader::class, EloquentFleetLabelReader::class);
         $this->app->bind(DocumentRepository::class, EloquentDocumentRepository::class);

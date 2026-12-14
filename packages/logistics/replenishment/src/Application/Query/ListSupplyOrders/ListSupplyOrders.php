@@ -14,5 +14,7 @@ final readonly class ListSupplyOrders implements Query
     public function __construct(
         public ?string $status = null,
         public ?string $originNodeId = null,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

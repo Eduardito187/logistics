@@ -7,7 +7,8 @@ namespace Logistics\Warehouse\Presentation\Http\Support;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Staff\StaffCity;
-use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Warehouse\Application\Query\GetLocationNode\GetLocationNode;
 
 /**
  * Alcance por ciudad/nodo del WMS de campo (W-058), reutilizando la MISMA regla que el alcance de pedidos
@@ -61,8 +62,8 @@ final class WarehouseNodeScope
     }
 
     /**
-     * ¿Está el usuario fuera de alcance para la UBICACIÓN dada? Resuelve el nodo de la ubicación (lectura
-     * tolerante de `warehouse_locations`) y aplica {@see deniesNode()}. Los endpoints con clave natural
+     * ¿Está el usuario fuera de alcance para la UBICACIÓN dada? Resuelve el nodo de la ubicación (consulta al
+     * propio contexto por el QueryBus) y aplica {@see deniesNode()}. Los endpoints con clave natural
      * ubicación+SKU (conteo, picking) no reciben nodo explícito, así que se deriva acá.
      */
     public static function deniesLocation(mixed $user, ?string $locationId): ?string
@@ -79,7 +80,7 @@ final class WarehouseNodeScope
         }
 
         try {
-            $nodeId = DB::table('warehouse_locations')->where('id', $locationId)->value('node_id');
+            $nodeId = app(QueryBus::class)->ask(new GetLocationNode($locationId));
         } catch (\Throwable) {
             return null;
         }

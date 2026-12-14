@@ -42,8 +42,9 @@ it('emails one survey invitation per eligible delivery and marks it as requested
 
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
 
-    Mail::assertSent(SurveyInvitationMail::class, 1);
-    Mail::assertSent(
+    // SurveyInvitationMail implementa ShouldQueue: bajo Mail::fake() el envío queda ENCOLADO, no "sent".
+    Mail::assertQueued(SurveyInvitationMail::class, 1);
+    Mail::assertQueued(
         SurveyInvitationMail::class,
         fn (SurveyInvitationMail $mail): bool => $mail->hasTo('cliente@example.com')
             && $mail->orderReference === 'ORD-RATE-1'
@@ -59,7 +60,7 @@ it('does not resend on a second run (idempotent)', function (): void {
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
 
-    Mail::assertSent(SurveyInvitationMail::class, 1);
+    Mail::assertQueued(SurveyInvitationMail::class, 1);
 });
 
 it('never puts the shipment UUID in the survey link', function (): void {
@@ -67,7 +68,7 @@ it('never puts the shipment UUID in the survey link', function (): void {
 
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
 
-    Mail::assertSent(
+    Mail::assertQueued(
         SurveyInvitationMail::class,
         fn (SurveyInvitationMail $mail): bool => !str_contains($mail->surveyUrl, (string) $row->shipment_id),
     );
@@ -80,12 +81,12 @@ it('respects the public link TTL and skips deliveries older than the window', fu
 
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
 
-    Mail::assertSent(SurveyInvitationMail::class, 1);
-    Mail::assertSent(
+    Mail::assertQueued(SurveyInvitationMail::class, 1);
+    Mail::assertQueued(
         SurveyInvitationMail::class,
         fn (SurveyInvitationMail $mail): bool => $mail->hasTo('fresco@example.com'),
     );
-    Mail::assertNotSent(
+    Mail::assertNotQueued(
         SurveyInvitationMail::class,
         fn (SurveyInvitationMail $mail): bool => $mail->hasTo('viejo@example.com'),
     );
@@ -94,5 +95,5 @@ it('respects the public link TTL and skips deliveries older than the window', fu
 it('does nothing when there are no deliveries awaiting a rating', function (): void {
     $this->artisan('logistics:tracking:send-survey-invitations')->assertSuccessful();
 
-    Mail::assertNothingSent();
+    Mail::assertNothingQueued();
 });
