@@ -89,16 +89,17 @@ it('cierra la ruta sin exigir todas las paradas y reporta las pendientes', funct
 
     $close = ['occurred_at' => '2026-11-12T18:00:00-04:00', 'odometer_km' => 1290];
 
+    // Cierra con 2 paradas pendientes (sin entregar): NO es un reparto completo → cerrada con excepciones.
     test()->postJson("/api/v1/app/vehicles/{$vehicle}/route/close", $close)
         ->assertOk()
-        ->assertJsonPath('data.status', 'COMPLETED')
+        ->assertJsonPath('data.status', 'CLOSED_WITH_EXCEPTIONS')
         ->assertJsonPath('data.pending_stops', 2)
         ->assertJsonPath('data.close_odometer_km', 1290);
 
     // Reintento del cierre (la ruta ya no está "abierta"): se ubica por el día de occurred_at, idempotente.
     test()->postJson("/api/v1/app/vehicles/{$vehicle}/route/close", $close)
         ->assertOk()
-        ->assertJsonPath('data.status', 'COMPLETED');
+        ->assertJsonPath('data.status', 'CLOSED_WITH_EXCEPTIONS');
 
     $pending = DB::table('execution_driver_route_stops as s')
         ->join('execution_driver_routes as r', 'r.id', '=', 's.route_id')

@@ -20,6 +20,10 @@ final readonly class ImportedOrderDto
         public string $addressText,
         public ?string $addressReference,
         public array $lines,
+        // Código del nodo/tienda destino (centro SAP) para retiro en tienda / traspaso. Nullable: si SAP no
+        // informa centro, el pedido es a DOMICILIO (null), como siempre. Lo resuelve shipments por
+        // `network_nodes.code` al construir el ReceiveShipment (destinationNodeCode).
+        public ?string $destinationNodeCode = null,
     ) {}
 
     /**
@@ -32,6 +36,7 @@ final readonly class ImportedOrderDto
             'customer_name' => $this->customerName,
             'address_text' => $this->addressText,
             'address_reference' => $this->addressReference,
+            'destination_node_code' => $this->destinationNodeCode,
             'lines' => array_map(
                 static fn (ImportedOrderLineDto $line): array => $line->toArray(),
                 $this->lines,
