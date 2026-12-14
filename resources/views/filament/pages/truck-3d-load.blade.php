@@ -270,28 +270,31 @@
     </div>
 
     @assets
+        {{-- Cache-busting self-host (CERO CDN: mismo origen, solo ?v=<mtime>): fuerza al navegador a rebajar el --}}
+        {{-- JS cuando el archivo cambia. asset() por sí solo NO versiona → el navegador servía JS viejo. --}}
+        @php($assetV = fn (string $p): string => asset($p).'?v='.(@filemtime(public_path($p)) ?: 0))
         {{-- CERO CDN: importmap SELF-HOST para que el núcleo 3D resuelva "three" y el addon OrbitControls --}}
         {{-- SOLO desde asset('vendor/three/...'). Debe ir antes de cualquier import de módulos. --}}
         <script type="importmap">
             {
                 "imports": {
-                    "three": "{{ asset('vendor/three/three.module.min.js') }}",
-                    "three/addons/controls/OrbitControls.js": "{{ asset('vendor/three/OrbitControls.js') }}"
+                    "three": "{{ $assetV('vendor/three/three.module.min.js') }}",
+                    "three/addons/controls/OrbitControls.js": "{{ $assetV('vendor/three/OrbitControls.js') }}"
                 }
             }
         </script>
         {{-- Ciclo de vida SPA (libera la escena al navegar) y el motor 3D (script clásico global). --}}
-        <script src="{{ asset('js/dismac-live.js') }}"></script>
-        <script src="{{ asset('js/dismac-truck3d.js') }}"></script>
+        <script src="{{ $assetV('js/dismac-live.js') }}"></script>
+        <script src="{{ $assetV('js/dismac-truck3d.js') }}"></script>
         {{-- Submódulos del frente TR (self-host, CERO CDN): catálogo de vehículos (TR-005), guía paso a paso --}}
         {{-- (TR-006), paletizado (TR-007), indicadores (TR-008), comparar planes (TR-009) y hoja de estiba --}}
         {{-- (TR-010). Todos scripts clásicos globales que cuelgan de window.DismacTruck3D*. --}}
-        <script src="{{ asset('js/truck3d/vehicle-catalog.js') }}"></script>
-        <script src="{{ asset('js/truck3d/load-guide.js') }}"></script>
-        <script src="{{ asset('js/truck3d/palletizing.js') }}"></script>
-        <script src="{{ asset('js/truck3d/stowage-indicators.js') }}"></script>
-        <script src="{{ asset('js/truck3d/compare-plans.js') }}"></script>
-        <script src="{{ asset('js/truck3d/stowage-sheet.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/vehicle-catalog.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/load-guide.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/palletizing.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/stowage-indicators.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/compare-plans.js') }}"></script>
+        <script src="{{ $assetV('js/truck3d/stowage-sheet.js') }}"></script>
     @endassets
 
     @script
@@ -340,7 +343,8 @@
         let currentPlan = @js($initialPlan);
 
         // URL SELF-HOST del núcleo 3D (ESM). El núcleo resuelve "three" y OrbitControls por el importmap.
-        const coreUrl = @js(asset('js/three-core/dismac-three-core.js'));
+        // Con ?v=<mtime> para que el navegador no sirva una versión vieja cacheada del núcleo.
+        const coreUrl = @js(asset('js/three-core/dismac-three-core.js').'?v='.(@filemtime(public_path('js/three-core/dismac-three-core.js')) ?: 0));
 
         // Etiquetas (inglés; traducidas por es.json). Para el HTML inyectado por JS.
         const L = {
@@ -376,6 +380,8 @@
             stowMore: @js(__('+:n more')),
             // Visor 3D / WebGL.
             noWebgl: @js(__('Your browser does not support 3D graphics (WebGL). The load plan is still available in the side panels.')),
+            // Banner del plano 2D (sin WebGL): positivo, deja claro que el plan SÍ se ve (en 2D cenital).
+            twoDMode: @js(__('3D is unavailable on this browser — showing a 2D top-down load plan.')),
             // Indicadores de la estiba (centro de gravedad y ejes).
             metricsTitle: @js(__('Stowage metrics')),
             cgLength: @js(__('Center of gravity — front/rear')),
@@ -969,7 +975,7 @@
                     core,
                     container,
                     plan: currentPlan,
-                    noWebglText: L.noWebgl,
+                    noWebglText: L.twoDMode,
                     onBoxClick: (box) => showBox(box),
                     onSequence: (s) => onSequence(s),
                 });

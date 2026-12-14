@@ -11,6 +11,7 @@ use Logistics\Procurement\Application\Query\ListPurchaseOrders\ListPurchaseOrder
 use Logistics\Procurement\Application\ReadModel\PurchaseOrderView;
 use Logistics\Procurement\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista las órdenes de compra, con filtros opcionales por estado y proveedor.
@@ -29,16 +30,26 @@ final class ListPurchaseOrdersController extends ApiController
             $supplierId = $request->query('supplier_id');
             $supplierId = is_string($supplierId) && $supplierId !== '' ? $supplierId : null;
 
-            /** @var list<PurchaseOrderView> $orders */
-            $orders = $this->queries->ask(new ListPurchaseOrders(status: $status, supplierId: $supplierId));
+            // Paginación opt-in (E-02): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (PurchaseOrderView $view): array => $view->toArray(), $orders);
+            $result = $this->queries->ask(new ListPurchaseOrders(
+                status: $status,
+                supplierId: $supplierId,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (PurchaseOrderView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<PurchaseOrderView> $result */
+            $items = array_map(static fn (PurchaseOrderView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

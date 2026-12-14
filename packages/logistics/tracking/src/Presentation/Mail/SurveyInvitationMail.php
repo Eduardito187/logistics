@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Tracking\Presentation\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -17,8 +18,11 @@ use Illuminate\Queue\SerializesModels;
  * todavía espera calificación. Lleva el enlace público de la página de calificación (`/t/{token}`), que
  * ya vence por el TTL de Configuración (`tracking.public_link_ttl_hours`). No incluye UUIDs: solo el
  * token opaco dentro de la URL y la referencia humana de la orden. Texto en español neutro, marca DisTrack.
+ *
+ * Se encola (`ShouldQueue`) para que el cron `logistics:tracking:send-survey-invitations` no bloquee el
+ * scheduler enviando SMTP de forma síncrona por cada envío: encola en la cola `mail` y sigue.
  */
-final class SurveyInvitationMail extends Mailable
+final class SurveyInvitationMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
@@ -33,7 +37,10 @@ final class SurveyInvitationMail extends Mailable
         public readonly ?string $customerName = null,
         public readonly ?string $orderReference = null,
         public readonly ?string $expiresAtLabel = null,
-    ) {}
+    ) {
+        // Correo no urgente (invitación a calificar): cola estándar de correo.
+        $this->onQueue('mail');
+    }
 
     public function envelope(): Envelope
     {

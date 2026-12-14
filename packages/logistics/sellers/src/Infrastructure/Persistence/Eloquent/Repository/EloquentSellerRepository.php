@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Sellers\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Logistics\Sellers\Domain\Contract\SellerRepository;
 use Logistics\Sellers\Domain\Model\Seller;
 use Logistics\Sellers\Domain\ValueObject\SellerId;
@@ -63,6 +64,44 @@ final readonly class EloquentSellerRepository implements SellerRepository
             ->get()
             ->map(fn (SellerRecord $record): Seller => $this->mapper->toDomain($record))
             ->all());
+    }
+
+    public function filter(?string $status, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status)->orderBy('legal_name');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
+            ->get()
+            ->map(fn (SellerRecord $record): Seller => $this->mapper->toDomain($record))
+            ->all());
+    }
+
+    public function countFilter(?string $status): int
+    {
+        return $this->filtered($status)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte). Eager-load de los
+     * términos de liquidación como en `all`, para que el mapper los proyecte.
+     *
+     * @return Builder<SellerRecord>
+     */
+    private function filtered(?string $status): Builder
+    {
+        $query = SellerRecord::query()->with('settlementTerms');
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        return $query;
     }
 
     public function saveSku(SellerId $sellerId, SellerSku $sku): void

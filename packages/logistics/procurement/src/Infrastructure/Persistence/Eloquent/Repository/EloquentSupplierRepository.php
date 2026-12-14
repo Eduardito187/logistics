@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Procurement\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Logistics\Procurement\Domain\Contract\SupplierRepository;
 use Logistics\Procurement\Domain\Model\Supplier;
 use Logistics\Procurement\Domain\ValueObject\SupplierId;
@@ -44,5 +45,42 @@ final readonly class EloquentSupplierRepository implements SupplierRepository
             ->get()
             ->map(fn (SupplierRecord $record): Supplier => $this->mapper->toDomain($record))
             ->all());
+    }
+
+    public function filter(?string $status, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status)->orderBy('legal_name');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
+            ->get()
+            ->map(fn (SupplierRecord $record): Supplier => $this->mapper->toDomain($record))
+            ->all());
+    }
+
+    public function countFilter(?string $status): int
+    {
+        return $this->filtered($status)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<SupplierRecord>
+     */
+    private function filtered(?string $status): Builder
+    {
+        $query = SupplierRecord::query();
+        if ($status !== null && $status !== '') {
+            $query->where('status', $status);
+        }
+
+        return $query;
     }
 }

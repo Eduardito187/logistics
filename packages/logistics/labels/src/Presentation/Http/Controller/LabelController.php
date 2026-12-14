@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Labels\Presentation\Http\Controller;
 
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Logistics\Labels\Application\Command\EmitOrderLabels\EmitOrderLabels;
 use Logistics\Labels\Application\Command\EmitShipmentLabels\EmitShipmentLabels;
@@ -18,8 +19,11 @@ use Logistics\Labels\Domain\Exception\DuplicateLabelException;
 use Logistics\Labels\Presentation\Http\Request\EmitShipmentLabelsRequest;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shipments\Application\Query\CheckShipmentScope\CheckShipmentScope;
 use Logistics\Shipments\Application\Query\FindShipment\FindShipment;
+use Logistics\Shipments\Application\ReadModel\ShipmentScopeDecision;
 use Logistics\Shipments\Application\ReadModel\ShipmentView;
+use Logistics\Shipments\Presentation\Http\Support\ScopeActorResolver;
 
 /**
  * Etiquetas de un pedido para la app interna (puerta /api/v1/app/*).
@@ -61,12 +65,47 @@ final readonly class LabelController
      * es offline-first (la app mapea label_id→unit_id desde lo que ya cacheó: EmittedLabel / UnitTracking);
      * este endpoint es solo para una etiqueta que la app no tenga cacheada.
      */
-    public function resolveUnit(string $labelId): JsonResponse
+    public function resolveUnit(Request $request, string $labelId): JsonResponse
     {
         $view = $this->queryBus->ask(new ResolveLabelUnit($labelId));
         assert($view instanceof LabelUnitView);
 
-        return new JsonResponse([...$view->toArray(), ...$this->customerOf($view->shipmentId)]);
+        // El parámetro es el ULID de la etiqueta: el middleware `order.scope` no puede resolverlo, así que el
+        // alcance se aplica ACÁ, ya resuelto el envío. La resolución adjunta PII del cliente (nombre, documento,
+        // teléfono) del envío de la etiqueta; quien está fuera de alcance (ciudad / nodo / asignación) no la ve.
+        // Oficina / admin / supervisor pasan (actor sin límite). Una etiqueta sin envío sigue de largo.
+        $shipmentId = $view->shipmentId;
+        if ($shipmentId !== null && $shipmentId !== '') {
+            $actor = ScopeActorResolver::fromUser($request->user());
+            if (!$actor->unrestricted) {
+                /** @var ShipmentScopeDecision $decision */
+                $decision = $this->queryBus->ask(new CheckShipmentScope($actor, shipmentIds: [$shipmentId]));
+                if (!$decision->allowed) {
+                    return $this->scopeDenied($decision);
+                }
+            }
+        }
+
+        return new JsonResponse([...$view->toArray(), ...$this->customerOf($shipmentId)]);
+    }
+
+    /**
+     * Respuesta 403 de alcance con el FORMATO DE ERROR ÚNICO del proyecto (RFC 7807): el motivo viaja en
+     * `detail` y en `error.message`, con el `code` estable del rechazo (`out_of_scope_city|node|assignment`).
+     */
+    private function scopeDenied(ShipmentScopeDecision $decision): JsonResponse
+    {
+        $code = (string) $decision->code;
+        $message = (string) $decision->message;
+
+        return new JsonResponse([
+            'type' => rtrim((string) config('api.problem_type_base_uri', '/problems'), '/').'/'.$code,
+            'title' => ucfirst(str_replace('_', ' ', $code)),
+            'status' => Response::HTTP_FORBIDDEN,
+            'code' => $code,
+            'detail' => $message,
+            'error' => ['code' => $code, 'message' => $message],
+        ], Response::HTTP_FORBIDDEN, ['Content-Type' => 'application/problem+json']);
     }
 
     /**

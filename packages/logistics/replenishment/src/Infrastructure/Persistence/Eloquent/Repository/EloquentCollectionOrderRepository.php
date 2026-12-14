@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Logistics\Replenishment\Domain\Contract\CollectionOrderRepository;
 use Logistics\Replenishment\Domain\Model\CollectionOrder;
@@ -70,7 +71,31 @@ final readonly class EloquentCollectionOrderRepository implements CollectionOrde
         return $this->mapMany(CollectionOrderRecord::query()->orderByDesc('reference')->get());
     }
 
-    public function filter(?string $status, ?string $consolidationNodeId): array
+    public function filter(?string $status, ?string $consolidationNodeId, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status, $consolidationNodeId)->orderByDesc('reference');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapMany($query->get());
+    }
+
+    public function countFilter(?string $status, ?string $consolidationNodeId): int
+    {
+        return $this->filtered($status, $consolidationNodeId)->count();
+    }
+
+    /**
+     * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<CollectionOrderRecord>
+     */
+    private function filtered(?string $status, ?string $consolidationNodeId): Builder
     {
         $query = CollectionOrderRecord::query();
         if ($status !== null && $status !== '') {
@@ -80,7 +105,7 @@ final readonly class EloquentCollectionOrderRepository implements CollectionOrde
             $query->where('consolidation_node_id', $consolidationNodeId);
         }
 
-        return $this->mapMany($query->orderByDesc('reference')->get());
+        return $query;
     }
 
     /**

@@ -31,6 +31,21 @@ interface SellerRepository
     public function all(): array;
 
     /**
+     * Lista sellers con filtro opcional por estado, ordenados por razón social.
+     *
+     * `$limit`/`$offset` son opcionales (null = sin recorte): bajan LIMIT/OFFSET a SQL al paginar, para no
+     * materializar toda la tabla en memoria.
+     *
+     * @return list<Seller>
+     */
+    public function filter(?string $status, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Cuenta los sellers que cumplen el MISMO filtro que `filter`, para el total de la paginación.
+     */
+    public function countFilter(?string $status): int;
+
+    /**
      * Upsert de un SKU del catálogo del seller (clave natural: seller_id + sku).
      */
     public function saveSku(SellerId $sellerId, SellerSku $sku): void;

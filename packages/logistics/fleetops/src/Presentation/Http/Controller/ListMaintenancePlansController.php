@@ -11,6 +11,7 @@ use Logistics\FleetOps\Application\Query\ListMaintenancePlans\ListMaintenancePla
 use Logistics\FleetOps\Application\ReadModel\MaintenancePlanView;
 use Logistics\FleetOps\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista planes de mantenimiento preventivo con filtro opcional por vehículo (?vehicle_id=).
@@ -39,14 +40,24 @@ final class ListMaintenancePlansController extends ApiController
             $vehicleId = $request->query('vehicle_id');
             $vehicleId = is_string($vehicleId) && $vehicleId !== '' ? $vehicleId : null;
 
-            /** @var list<MaintenancePlanView> $plans */
-            $plans = $this->queries->ask(new ListMaintenancePlans(vehicleId: $vehicleId));
+            // Paginación opt-in (#20): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (MaintenancePlanView $view): array => $view->toArray(), $plans);
+            $result = $this->queries->ask(new ListMaintenancePlans(
+                vehicleId: $vehicleId,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            if (ApiPagination::requested($request)) {
-                return new JsonResponse(ApiPagination::paginate($items, $request));
+            if ($result instanceof Page) {
+                $items = array_map(static fn (MaintenancePlanView $view): array => $view->toArray(), $result->items);
+
+                return new JsonResponse(ApiPagination::envelope($items, $result->total, $request));
             }
+
+            /** @var list<MaintenancePlanView> $result */
+            $items = array_map(static fn (MaintenancePlanView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

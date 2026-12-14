@@ -11,6 +11,7 @@ use Logistics\Customs\Application\Query\ListBondedEntries\ListBondedEntries;
 use Logistics\Customs\Application\ReadModel\BondedEntryView;
 use Logistics\Customs\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista las entradas en depósito transitorio, con filtros opcionales por estado y nodo de depósito.
@@ -29,16 +30,26 @@ final class ListBondedEntriesController extends ApiController
             $bondedNodeId = $request->query('bonded_node_id');
             $bondedNodeId = is_string($bondedNodeId) && $bondedNodeId !== '' ? $bondedNodeId : null;
 
-            /** @var list<BondedEntryView> $entries */
-            $entries = $this->queries->ask(new ListBondedEntries(status: $status, bondedNodeId: $bondedNodeId));
+            // Paginación opt-in (E-02): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
 
-            $items = array_map(static fn (BondedEntryView $view): array => $view->toArray(), $entries);
+            $result = $this->queries->ask(new ListBondedEntries(
+                status: $status,
+                bondedNodeId: $bondedNodeId,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
+            ));
 
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (BondedEntryView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<BondedEntryView> $result */
+            $items = array_map(static fn (BondedEntryView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

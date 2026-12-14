@@ -6,13 +6,14 @@ namespace Logistics\Execution\Presentation\Http\Support;
 
 use App\Enums\Role;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shipments\Application\Query\GetShipmentDestinationNode\GetShipmentDestinationNode;
 
 /**
  * Alcance por tienda del POD (server-side). El POD es por shipmentId (no manda nodeId en el body), así que
  * el middleware enforce.store.node no aplica directo: acá se replica su garantía para el rol Tienda leyendo
- * el nodo destino del envío (lectura directa a `shipments`, enriquecimiento cross-context como el resto del
- * admin). Si el envío no tiene nodo destino, la tienda NO puede probar que es suyo → se niega (política
+ * el nodo destino del envío (consulta al contexto dueño, `shipments`, por el QueryBus; su Presentation ya no
+ * toca ese esquema directo). Si el envío no tiene nodo destino, la tienda NO puede probar que es suyo → se niega (política
  * segura). Los demás roles operan cross-nodo y pasan directo.
  *
  * Lo usan el POD individual, el cierre por envío (/complete) y el lote de escaneos.
@@ -33,7 +34,7 @@ final class StoreNodeScope
         }
 
         $assignedNode = $user->node_id;
-        $destinationNodeId = DB::table('shipments')->where('id', $shipmentId)->value('destination_node_id');
+        $destinationNodeId = app(QueryBus::class)->ask(new GetShipmentDestinationNode($shipmentId));
 
         return is_string($assignedNode) && $assignedNode !== ''
             && is_string($destinationNodeId) && $destinationNodeId !== ''

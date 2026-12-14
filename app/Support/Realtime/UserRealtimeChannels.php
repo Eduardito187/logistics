@@ -112,6 +112,16 @@ final class UserRealtimeChannels
         return is_string($topic) && $topic !== '' && self::topicChannel($user, $topic) === $channel;
     }
 
+    /**
+     * El canal (SIN prefijo `private-`) que esta persona puede escuchar para un tema, o null si no lo opera.
+     * Pensado para renderizar en una vista el canal EXACTO al que el cliente debe suscribirse con
+     * `Echo.private(...)`, para que la autorización en `/broadcasting/auth` nunca lo rechace (no 403).
+     */
+    public static function channelFor(User $user, string $topic): ?string
+    {
+        return self::topicChannel($user, $topic);
+    }
+
     /** Compatibilidad: ¿su canal del tema es el `.all`? */
     public static function canJoinAll(User $user, string $topic): bool
     {

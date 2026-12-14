@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Logistics\Replenishment\Domain\Contract\SupplyOrderRepository;
 use Logistics\Replenishment\Domain\Model\SupplyOrder;
@@ -70,7 +71,31 @@ final readonly class EloquentSupplyOrderRepository implements SupplyOrderReposit
         return $this->mapMany(SupplyOrderRecord::query()->orderByDesc('reference')->get());
     }
 
-    public function filter(?string $status, ?string $originNodeId): array
+    public function filter(?string $status, ?string $originNodeId, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status, $originNodeId)->orderByDesc('reference');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapMany($query->get());
+    }
+
+    public function countFilter(?string $status, ?string $originNodeId): int
+    {
+        return $this->filtered($status, $originNodeId)->count();
+    }
+
+    /**
+     * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<SupplyOrderRecord>
+     */
+    private function filtered(?string $status, ?string $originNodeId): Builder
     {
         $query = SupplyOrderRecord::query();
         if ($status !== null && $status !== '') {
@@ -80,7 +105,7 @@ final readonly class EloquentSupplyOrderRepository implements SupplyOrderReposit
             $query->where('origin_node_id', $originNodeId);
         }
 
-        return $this->mapMany($query->orderByDesc('reference')->get());
+        return $query;
     }
 
     /**

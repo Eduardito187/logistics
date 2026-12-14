@@ -560,31 +560,34 @@
     </div>
 
     @assets
+        {{-- Cache-busting self-host (CERO CDN: mismo origen, solo ?v=<mtime>): fuerza al navegador a rebajar el --}}
+        {{-- JS cuando el archivo cambia. asset() por sí solo NO versiona → el navegador servía JS viejo. --}}
+        @php($assetV = fn (string $p): string => asset($p).'?v='.(@filemtime(public_path($p)) ?: 0))
         {{-- CERO CDN: importmap SELF-HOST. Resuelve el specifier "three" y el addon "three/addons/controls/ --}}
         {{-- OrbitControls.js" que importa el NÚCLEO 3D (dismac-three-core.js), apuntando SOLO a --}}
         {{-- asset('vendor/three/...'). Debe ir antes de cualquier import de módulos (en @assets, una vez). --}}
         <script type="importmap">
             {
                 "imports": {
-                    "three": "{{ asset('vendor/three/three.module.min.js') }}",
-                    "three/addons/controls/OrbitControls.js": "{{ asset('vendor/three/OrbitControls.js') }}",
-                    "three/addons/webxr/VRButton.js": "{{ asset('vendor/three/VRButton.js') }}",
-                    "three/addons/webxr/ARButton.js": "{{ asset('vendor/three/ARButton.js') }}"
+                    "three": "{{ $assetV('vendor/three/three.module.min.js') }}",
+                    "three/addons/controls/OrbitControls.js": "{{ $assetV('vendor/three/OrbitControls.js') }}",
+                    "three/addons/webxr/VRButton.js": "{{ $assetV('vendor/three/VRButton.js') }}",
+                    "three/addons/webxr/ARButton.js": "{{ $assetV('vendor/three/ARButton.js') }}"
                 }
             }
         </script>
         {{-- Ciclo de vida SPA (libera la escena al navegar) y la capa de dominio del gemelo (script clásico --}}
         {{-- global; recibe el núcleo 3D ya importado). El núcleo es un módulo ESM: se importa dinámico abajo. --}}
-        <script src="{{ asset('js/dismac-live.js') }}"></script>
-        <script src="{{ asset('js/dismac-warehouse3d.js') }}"></script>
+        <script src="{{ $assetV('js/dismac-live.js') }}"></script>
+        <script src="{{ $assetV('js/dismac-warehouse3d.js') }}"></script>
         {{-- Submódulos del visor (GW-006/007/009/013/016): scripts clásicos que se montan SOBRE el visor ya
              creado, vía viewer.getContext(). first-person e import glTF reciben la clase del addon self-host por
              import dinámico (PointerLockControls / GLTFLoader), CERO CDN. --}}
-        <script src="{{ asset('js/warehouse3d/ops-animations.js') }}"></script>
-        <script src="{{ asset('js/warehouse3d/avatars.js') }}"></script>
-        <script src="{{ asset('js/warehouse3d/first-person.js') }}"></script>
-        <script src="{{ asset('js/warehouse3d/time-diff.js') }}"></script>
-        <script src="{{ asset('js/warehouse3d/cad-import.js') }}"></script>
+        <script src="{{ $assetV('js/warehouse3d/ops-animations.js') }}"></script>
+        <script src="{{ $assetV('js/warehouse3d/avatars.js') }}"></script>
+        <script src="{{ $assetV('js/warehouse3d/first-person.js') }}"></script>
+        <script src="{{ $assetV('js/warehouse3d/time-diff.js') }}"></script>
+        <script src="{{ $assetV('js/warehouse3d/cad-import.js') }}"></script>
     @endassets
 
     @script
@@ -737,8 +740,8 @@
         let currentBinId = '';
 
         // URL SELF-HOST del NÚCLEO 3D reutilizable (módulo ESM; resuelve three/OrbitControls por el importmap).
-        // asset() = mismo origen; NUNCA un CDN.
-        const coreUrl = @js(asset('js/three-core/dismac-three-core.js'));
+        // asset() = mismo origen; NUNCA un CDN. Con ?v=<mtime> para no servir un núcleo viejo cacheado.
+        const coreUrl = @js(asset('js/three-core/dismac-three-core.js').'?v='.(@filemtime(public_path('js/three-core/dismac-three-core.js')) ?: 0));
 
         // Etiquetas (inglés; traducidas por es.json). Se usan en el detalle y la lista inyectados por JS.
         const L = {
@@ -783,6 +786,7 @@
             liveNow: @js(__('Live (now)')),
             atLabel: @js(__('As of :when')),
             noWebgl: @js(__('3D is not available on this device. Showing the location list.')),
+            twoDMode: @js(__('3D is unavailable on this browser — showing a 2D top-down plan.')),
             minimapAria: @js(__('Warehouse minimap')),
             foundOldest: @js(__('Flew to the oldest stock for this SKU.')),
             noOldest: @js(__('No positioned stock for this SKU to fly to.')),
@@ -1860,7 +1864,7 @@
                     container,
                     layout: initialLayout,
                     // Textos visibles del overlay 2D / accesibilidad (inglés; es.json los traduce).
-                    noWebglText: L.noWebgl,
+                    noWebglText: L.twoDMode,
                     minimapAria: L.minimapAria,
                     // Clic en un bin: muestra su detalle, lo carga en el editor manual Y lo fija como objetivo de
                     // una anotación nueva (GW-011).
@@ -1907,15 +1911,22 @@
                         if (cad) { cad.dispose(); cad = null; }
                     });
                     // Señal en vivo (GW-006/007): si hay socket (Soketi vía window.Echo), las operaciones del nodo
-                    // animan en tiempo real. TOLERANTE: sin Echo o sin canal, solo queda el modo demo. El nombre
-                    // del canal/evento es el propuesto en el reporte; el coordinador ajusta si difiere.
+                    // animan en tiempo real. El servidor emite `warehouse.scene_updated` en un canal PRIVADO
+                    // (`warehouse.all` para oficina; `warehouse.node.{nodo}` para el almacenero). El servidor nos
+                    // dice el canal EXACTO autorizado para este usuario (sin prefijo `private-`); nos suscribimos
+                    // SOLO a ese, así /broadcasting/auth no devuelve 403. TOLERANTE: sin Echo o sin canal, modo demo.
+                    const whRealtimeChannel = @js($this->warehouseRealtimeChannel());
                     try {
-                        if (window.Echo && typeof window.Echo.channel === 'function' && currentNodeId) {
-                            const whChannel = window.Echo.channel('warehouse.' + currentNodeId);
-                            const onScene = (payload) => { if (ops) { ops.playFromSignal(payload); } };
+                        if (window.Echo && typeof window.Echo.private === 'function' && whRealtimeChannel) {
+                            const whChannel = window.Echo.private(whRealtimeChannel);
+                            const onScene = (payload) => {
+                                // Oficina escucha `warehouse.all` (todos los nodos): filtra por el nodo en pantalla.
+                                if (payload && payload.node_id && currentNodeId && payload.node_id !== currentNodeId) { return; }
+                                if (ops) { ops.playFromSignal(payload); }
+                            };
                             whChannel.listen('.warehouse.scene_updated', onScene);
                             live.onDispose(() => {
-                                try { whChannel.stopListening('.warehouse.scene_updated', onScene); window.Echo.leave('warehouse.' + currentNodeId); } catch (e) { /* ignore */ }
+                                try { whChannel.stopListening('.warehouse.scene_updated', onScene); window.Echo.leave(whRealtimeChannel); } catch (e) { /* ignore */ }
                             });
                         }
                     } catch (e) { /* sin socket: modo demo */ }

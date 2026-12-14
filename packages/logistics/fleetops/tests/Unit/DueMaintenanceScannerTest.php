@@ -47,6 +47,16 @@ function fakePlanRepository(MaintenancePlan ...$plans): MaintenancePlanRepositor
             return [];
         }
 
+        public function filter(?string $vehicleId, ?int $limit = null, ?int $offset = null): array
+        {
+            return array_slice($this->plans, $offset ?? 0, $limit);
+        }
+
+        public function countFilter(?string $vehicleId): int
+        {
+            return count($this->plans);
+        }
+
         public function allActive(): array
         {
             return $this->plans;

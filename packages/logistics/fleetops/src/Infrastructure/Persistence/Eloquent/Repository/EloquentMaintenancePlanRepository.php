@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Infrastructure\Persistence\Eloquent\Repository;
 
+use Illuminate\Database\Eloquent\Builder;
 use Logistics\FleetOps\Domain\Contract\MaintenancePlanRepository;
 use Logistics\FleetOps\Domain\Model\MaintenancePlan;
 use Logistics\FleetOps\Domain\ValueObject\MaintenancePlanId;
@@ -49,6 +50,41 @@ final readonly class EloquentMaintenancePlanRepository implements MaintenancePla
         $records = MaintenancePlanRecord::query()->where('vehicle_id', $vehicleId)->get();
 
         return $this->mapAll(array_values($records->all()));
+    }
+
+    public function filter(?string $vehicleId, ?int $limit = null, ?int $offset = null): array
+    {
+        // Orden determinista para la paginación: por id (UUID v7, ordenable en el tiempo).
+        $query = $this->filtered($vehicleId)->orderBy('id');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $this->mapAll(array_values($query->get()->all()));
+    }
+
+    public function countFilter(?string $vehicleId): int
+    {
+        return $this->filtered($vehicleId)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<MaintenancePlanRecord>
+     */
+    private function filtered(?string $vehicleId): Builder
+    {
+        $query = MaintenancePlanRecord::query();
+        if ($vehicleId !== null && $vehicleId !== '') {
+            $query->where('vehicle_id', $vehicleId);
+        }
+
+        return $query;
     }
 
     public function allActive(): array

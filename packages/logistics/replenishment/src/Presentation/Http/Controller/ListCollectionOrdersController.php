@@ -11,6 +11,7 @@ use Logistics\Replenishment\Application\Query\ListCollectionOrders\ListCollectio
 use Logistics\Replenishment\Application\ReadModel\CollectionOrderView;
 use Logistics\Replenishment\Presentation\Http\ApiController;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Lista las órdenes de recojo multi-origen, con filtros opcionales por estado y nodo de consolidación.
@@ -29,19 +30,26 @@ final class ListCollectionOrdersController extends ApiController
             $consolidationNodeId = $request->query('consolidation_node_id');
             $consolidationNodeId = is_string($consolidationNodeId) && $consolidationNodeId !== '' ? $consolidationNodeId : null;
 
-            /** @var list<CollectionOrderView> $orders */
-            $orders = $this->queries->ask(new ListCollectionOrders(
+            // Paginación opt-in (E-02): si el cliente la pide, el recorte baja a SQL (LIMIT/OFFSET + COUNT);
+            // si no, se devuelve la colección completa sin `meta` (contrato histórico).
+            $paginated = ApiPagination::requested($request);
+
+            $result = $this->queries->ask(new ListCollectionOrders(
                 status: $status,
                 consolidationNodeId: $consolidationNodeId,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
             ));
 
-            $items = array_map(static fn (CollectionOrderView $view): array => $view->toArray(), $orders);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (CollectionOrderView $view): array => $view->toArray(), $result->items);
+                $envelope = ApiPagination::envelope($items, $result->total, $request);
 
-            if (ApiPagination::requested($request)) {
-                $page = ApiPagination::paginate($items, $request);
-
-                return $this->data($page['data'], 200, $page['meta']);
+                return $this->data($envelope['data'], 200, $envelope['meta']);
             }
+
+            /** @var list<CollectionOrderView> $result */
+            $items = array_map(static fn (CollectionOrderView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });
