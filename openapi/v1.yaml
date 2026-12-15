@@ -21103,6 +21103,7 @@ components:
       - PLANNED
       - IN_PROGRESS
       - COMPLETED
+      - CLOSED_WITH_EXCEPTIONS
       - SUSPENDED
     DriverRouteStop:
       type: object

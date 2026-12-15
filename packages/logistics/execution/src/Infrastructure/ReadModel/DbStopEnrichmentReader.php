@@ -53,7 +53,7 @@ final readonly class DbStopEnrichmentReader implements StopEnrichmentReader
             ->orderBy('created_at')
             ->get(['shipment_id', 'sku', 'product_name', 'quantity', 'product_image_url']);
 
-        $itemsByShipment = $this->groupItemsByShipment($lines);
+        $itemsByShipment = $this->fillCatalogImages($this->groupItemsByShipment($lines));
         // Bultos de cada envío: misma fuente que las vistas de la entrega (units_total / unit_ids).
         $unitIdsByShipment = (new DbShipmentUnitIdsReader($this->connection))->forShipmentIds($ids);
         $nodesById = $this->nodesByIdFor($headers);
@@ -166,6 +166,51 @@ final readonly class DbStopEnrichmentReader implements StopEnrichmentReader
         foreach ($lines as $line) {
             $shipmentId = (string) $line->shipment_id;
             $itemsByShipment[$shipmentId][] = $this->mapLine($line);
+        }
+
+        return $itemsByShipment;
+    }
+
+    /**
+     * Rellena la imagen de producto FALTANTE con el fallback del catálogo (commerce/catalog) por SKU. Una
+     * línea cuya `product_image_url` quedó null (típico de envíos ingresados por SAP, que no mandan imagen en
+     * la línea) toma la imagen primaria del producto del catálogo. Lectura cross-context en lote y tolerante:
+     * si el catálogo no está montado, la imagen sigue en null. Solo lee; nunca toca el write-path.
+     *
+     * @param  array<string, list<array{sku: string, name: string, quantity: int, image_url: string|null}>> $itemsByShipment
+     * @return array<string, list<array{sku: string, name: string, quantity: int, image_url: string|null}>>
+     */
+    private function fillCatalogImages(array $itemsByShipment): array
+    {
+        $missingSkus = [];
+        foreach ($itemsByShipment as $items) {
+            foreach ($items as $item) {
+                if ($item['image_url'] === null && $item['sku'] !== '') {
+                    $missingSkus[] = $item['sku'];
+                }
+            }
+        }
+        if ($missingSkus === []) {
+            return $itemsByShipment;
+        }
+
+        $catalogImages = (new CatalogProductImageReader($this->connection))->imagesBySku($missingSkus);
+        if ($catalogImages === []) {
+            return $itemsByShipment;
+        }
+
+        foreach ($itemsByShipment as $shipmentId => $items) {
+            foreach ($items as $index => $item) {
+                if ($item['image_url'] === null && isset($catalogImages[$item['sku']])) {
+                    // Reconstruir el item completo (no mutar el offset anidado) para preservar la forma tipada.
+                    $itemsByShipment[$shipmentId][$index] = [
+                        'sku' => $item['sku'],
+                        'name' => $item['name'],
+                        'quantity' => $item['quantity'],
+                        'image_url' => $catalogImages[$item['sku']],
+                    ];
+                }
+            }
         }
 
         return $itemsByShipment;

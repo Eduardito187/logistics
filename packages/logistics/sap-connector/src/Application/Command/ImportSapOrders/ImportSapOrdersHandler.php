@@ -36,6 +36,19 @@ final class ImportSapOrdersHandler implements CommandHandler
     /** Fuente con la que los pedidos de SAP entran al contexto de envíos (OrderSource::Sap). */
     private const SHIPMENT_SOURCE = 'SAP';
 
+    /**
+     * Campo del pedido SAP que identifica la TIENDA/NODO destino (retiro en tienda / traspaso).
+     *
+     * SUPUESTO (a confirmar por el dueño): el payload de pedidos de SAP no trae hoy ningún campo de nodo
+     * destino (ver fixtures y shape actual: order_ref, customer_name, address_text, address_reference,
+     * lines[]). Se elige `destination_center` como el candidato más razonable: en el vocabulario SAP del
+     * conector el "centro" (Werk, SapCenter) es la unidad organizativa de planificación/stock, y es lo que
+     * identifica la tienda/CD que entrega. Su valor es un CÓDIGO (p. ej. 'C001'), no un UUID, así que se
+     * mapea a `destinationNodeCode` del ReceiveShipment, que shipments resuelve por `network_nodes.code`.
+     * El mapeo vive SOLO acá: si SAP usa otro nombre de campo, cambiar esta constante y listo.
+     */
+    private const SAP_DESTINATION_CENTER_FIELD = 'destination_center';
+
     /** @var list<ImportedOrderDto> */
     private array $importedOrders = [];
 
@@ -90,6 +103,8 @@ final class ImportSapOrdersHandler implements CommandHandler
             addressReference: $order->addressReference,
             lines: $lines,
             orderReference: $order->externalId,
+            // Nodo destino informado por SAP (tienda de retiro / traspaso). Null ⇒ domicilio, sin cambios.
+            destinationNodeCode: $order->destinationNodeCode,
         );
     }
 
@@ -130,6 +145,8 @@ final class ImportSapOrdersHandler implements CommandHandler
             $this->stringField($rawOrder, 'address_text'),
             $this->nullableStringField($rawOrder, 'address_reference'),
             $lines,
+            // Tolerante: si SAP no trae el campo (o viene vacío) ⇒ null ⇒ domicilio, comportamiento actual.
+            $this->nullableStringField($rawOrder, self::SAP_DESTINATION_CENTER_FIELD),
         );
     }
 

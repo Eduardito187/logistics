@@ -192,6 +192,60 @@ it('importar N pedidos de SAP despacha N ReceiveShipment, con producto nombre+SK
         ->and($first->lines[1]->quantity)->toBe(3);
 });
 
+it('un pedido SAP con centro destino lleva ese código como destinationNodeCode; sin centro, null', function (): void {
+    $bus = capturingSapBus();
+    $handler = new ImportSapOrdersHandler(
+        sapClientReturning([
+            // Con centro destino (retiro en tienda / traspaso): el código SAP viaja como destinationNodeCode.
+            [
+                'order_ref' => '100000801',
+                'customer_name' => 'Ana Cliente',
+                'address_text' => 'Tienda Central',
+                'address_reference' => null,
+                'destination_center' => 'C001',
+                'lines' => [
+                    ['material' => 'MAT-100', 'description' => 'Taladro', 'quantity' => 1],
+                ],
+            ],
+            // Sin centro destino: pedido a domicilio, destinationNodeCode = null (comportamiento actual).
+            [
+                'order_ref' => '100000802',
+                'customer_name' => 'Caro Cliente',
+                'address_text' => 'Calle Hogar 1',
+                'address_reference' => null,
+                'lines' => [
+                    ['material' => 'MAT-205', 'description' => 'Brocas', 'quantity' => 2],
+                ],
+            ],
+            // Centro destino vacío: tolerante, cae a null (no rompe el ingreso).
+            [
+                'order_ref' => '100000803',
+                'customer_name' => 'Juan Cliente',
+                'address_text' => 'Calle Hogar 2',
+                'address_reference' => null,
+                'destination_center' => '   ',
+                'lines' => [
+                    ['material' => 'MAT-310', 'description' => 'Escalera', 'quantity' => 1],
+                ],
+            ],
+        ]),
+        materialMappingRepositoryFor(),
+        $bus,
+    );
+
+    $handler->handle(new ImportSapOrders);
+
+    $byExternal = [];
+    foreach ($bus->dispatched as $cmd) {
+        assert($cmd instanceof ReceiveShipment);
+        $byExternal[$cmd->externalId] = $cmd;
+    }
+
+    expect($byExternal['100000801']->destinationNodeCode)->toBe('C001')
+        ->and($byExternal['100000802']->destinationNodeCode)->toBeNull()
+        ->and($byExternal['100000803']->destinationNodeCode)->toBeNull();
+});
+
 it('reimportar los mismos pedidos no duplica envíos (clave estable source=SAP + correlativo SAP)', function (): void {
     $bus = idempotentSapBus();
 
