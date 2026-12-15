@@ -56,6 +56,13 @@ final class OrderResource extends Resource
         return __('Orders & customers');
     }
 
+    // Fuera del menú global: su hogar es el hub «Catalog & sales» (CatalogSalesHub), que lo ofrece como tarjeta;
+    // el tablero «Order pipeline» sigue siendo el landing del frente de pedidos.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationSort(): int
     {
         return 10;

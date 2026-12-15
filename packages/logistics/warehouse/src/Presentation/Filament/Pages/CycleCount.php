@@ -47,6 +47,12 @@ final class CycleCount extends Page
 
     protected string $view = 'logistics-warehouse::filament.pages.cycle-count';
 
+    // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

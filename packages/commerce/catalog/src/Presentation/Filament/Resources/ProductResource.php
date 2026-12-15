@@ -63,6 +63,12 @@ final class ProductResource extends Resource
         return __('Orders & customers');
     }
 
+    // Fuera del menú global: su hogar es el hub «Catalog & sales» (CatalogSalesHub), que lo ofrece como tarjeta.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationSort(): int
     {
         // Catálogo: al fondo del grupo Comercio (banda de catálogo/ajustes).

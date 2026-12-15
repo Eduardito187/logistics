@@ -712,3 +712,11 @@ code, kbd, samp, pre,
 /* Confirmación de aprobación en dos pasos (Fase 4 — flujos pulidos). */
 .distrack-cockpit .ck-approve__confirm { display: inline-flex; align-items: center; gap: .4rem; }
 .distrack-cockpit .ck-approve__ask { font-size: .76rem; color: var(--ck-ink-2); }
+
+/* Barra inferior de navegación mobile (DisTrack): deja aire abajo para que el contenido no quede tapado por
+   la barra fija (solo < md, donde la barra se muestra). Alto de la barra + área segura del dispositivo. */
+@media (max-width: 767px) {
+    .fi-main {
+        padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+}

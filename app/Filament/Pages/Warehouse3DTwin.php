@@ -65,6 +65,12 @@ final class Warehouse3DTwin extends Page
     /** Archivo del mapa a importar (.csv o .xlsx) subido por Livewire; se limpia tras importar. */
     public ?TemporaryUploadedFile $mapFile = null;
 
+    // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

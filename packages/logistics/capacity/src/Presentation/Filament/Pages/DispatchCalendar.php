@@ -107,6 +107,12 @@ final class DispatchCalendar extends Page
         $this->cacheSchema('filtersForm', $this->getFiltersForm());
     }
 
+    // Tucado: se alcanza desde el hub de sección DispatchHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\BuildsTaskCards;
 use App\Models\User;
 use BackedEnum;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
-use Throwable;
 
 /**
  * «Modo simple» — la entrada por defecto del panel (ruta '/'): una pantalla de inicio pensada para que
@@ -25,6 +25,8 @@ use Throwable;
  */
 final class SimpleStart extends Page
 {
+    use BuildsTaskCards;
+
     // Entrada por defecto del panel (servida en /admin): primer destino tras el login.
     protected static string $routePath = '/';
 
@@ -79,72 +81,29 @@ final class SimpleStart extends Page
     }
 
     /**
-     * Las tarjetas de tarea que el usuario PUEDE ver, ya resueltas a {label, description, icon, tone, url}.
+     * Las tarjetas de tarea que el usuario PUEDE ver, ya resueltas a {label, description, icon, tone, url, badge}.
      * Cada candidata apunta a una clase (página o recurso de Filament); se incluye solo si la clase existe y
-     * el usuario puede acceder (gating por rol/permiso automático). El orden es el del flujo del día.
+     * el usuario puede acceder (gating por rol/permiso automático, en el trait). El orden es el del flujo del día.
      *
-     * @return list<array{label: string, description: string, icon: string, tone: string, url: string}>
+     * @return list<array{label: string, description: ?string, icon: ?string, url: string, tone: string, badge: ?string, badgeTone: string}>
      */
     public function cards(): array
     {
-        // [clase, label, descripción, ícono, tono]. El tono pinta el acento de la tarjeta (primario = acción
-        // principal del día; los demás, neutros). Cada clase se traduce a una URL si el usuario tiene acceso.
-        $candidates = [
+        return $this->resolveTaskCards([
             // Las tres tareas del día llevan a su ASISTENTE GUIADO (una decisión por pantalla), no al cockpit
             // denso: es el camino para quien recién empieza. Los cockpits completos siguen a un clic desde el
             // menú y desde la tarjeta «Full dashboard». Cada asistente se auto-filtra por su propio canAccess().
-            [DispatchGuide::class, __('Dispatch orders'), __('Send the ready orders out, one simple step at a time.'), 'heroicon-o-truck', 'primary'],
-            [PlanGuide::class, __('Plan the day'), __('Build the day\'s delivery route, one step at a time.'), 'heroicon-o-calendar-days', 'neutral'],
-            [ReceiveGuide::class, __('Receive goods'), __('Receive merchandise step by step, one screen at a time.'), 'heroicon-o-inbox-arrow-down', 'neutral'],
-            [LiveFleetMap::class, __('Live map'), __('Where every truck is, right now.'), 'heroicon-o-map', 'neutral'],
-            [CustomersDirectory::class, __('Customers'), __('Find a customer and see their orders.'), 'heroicon-o-user-group', 'neutral'],
-            [OrderPipeline::class, __('Orders'), __('Follow orders from start to delivery.'), 'heroicon-o-shopping-bag', 'neutral'],
-            [Warehouse3DTwin::class, __('Warehouse in 3D'), __('Design and view the warehouse layout.'), 'heroicon-o-cube', 'neutral'],
-            [KpiDashboard::class, __('How are we doing?'), __('The key numbers at a glance.'), 'heroicon-o-chart-bar', 'neutral'],
-            [ControlTower::class, __('Full dashboard'), __('The complete operations control tower.'), 'heroicon-o-signal', 'neutral'],
-            [Configuration::class, __('Settings'), __('Platform options and setup.'), 'heroicon-o-cog-6-tooth', 'neutral'],
-        ];
-
-        $cards = [];
-        foreach ($candidates as [$class, $label, $description, $icon, $tone]) {
-            $url = $this->urlIfAllowed($class);
-            if ($url === null) {
-                continue;
-            }
-            $cards[] = [
-                'label' => $label,
-                'description' => $description,
-                'icon' => $icon,
-                'tone' => $tone,
-                'url' => $url,
-            ];
-        }
-
-        return $cards;
-    }
-
-    /**
-     * URL de una página/recurso de Filament SOLO si el usuario puede acceder; null si la clase no existe, no
-     * tiene `canAccess()` que pase, o su ruta no está registrada. Tolerante: nunca rompe el landing.
-     *
-     * @param class-string $class
-     */
-    private function urlIfAllowed(string $class): ?string
-    {
-        try {
-            if (!class_exists($class)) {
-                return null;
-            }
-            if (method_exists($class, 'canAccess') && !$class::canAccess()) {
-                return null;
-            }
-
-            /** @var string $url */
-            $url = $class::getUrl();
-
-            return $url;
-        } catch (Throwable) {
-            return null;
-        }
+            ['class' => DispatchGuide::class, 'label' => __('Dispatch orders'), 'description' => __('Send the ready orders out, one simple step at a time.'), 'icon' => 'heroicon-o-truck', 'tone' => 'primary'],
+            ['class' => PlanGuide::class, 'label' => __('Plan the day'), 'description' => __('Build the day\'s delivery route, one step at a time.'), 'icon' => 'heroicon-o-calendar-days'],
+            ['class' => ReceiveGuide::class, 'label' => __('Receive goods'), 'description' => __('Receive merchandise step by step, one screen at a time.'), 'icon' => 'heroicon-o-inbox-arrow-down'],
+            ['class' => LiveFleetMap::class, 'label' => __('Live map'), 'description' => __('Where every truck is, right now.'), 'icon' => 'heroicon-o-map'],
+            ['class' => CustomersDirectory::class, 'label' => __('Customers'), 'description' => __('Find a customer and see their orders.'), 'icon' => 'heroicon-o-user-group'],
+            ['class' => OrderPipeline::class, 'label' => __('Orders'), 'description' => __('Follow orders from start to delivery.'), 'icon' => 'heroicon-o-shopping-bag'],
+            ['class' => NetworkHub::class, 'label' => __('The network'), 'description' => __('Stores, distribution centers and pickup points.'), 'icon' => 'heroicon-o-building-storefront'],
+            ['class' => Warehouse3DTwin::class, 'label' => __('Warehouse in 3D'), 'description' => __('Design and view the warehouse layout.'), 'icon' => 'heroicon-o-cube'],
+            ['class' => KpiDashboard::class, 'label' => __('How are we doing?'), 'description' => __('The key numbers at a glance.'), 'icon' => 'heroicon-o-chart-bar'],
+            ['class' => ControlTower::class, 'label' => __('Full dashboard'), 'description' => __('The complete operations control tower.'), 'icon' => 'heroicon-o-signal'],
+            ['class' => Configuration::class, 'label' => __('Settings'), 'description' => __('Platform options and setup.'), 'icon' => 'heroicon-o-cog-6-tooth'],
+        ]);
     }
 }
