@@ -8,7 +8,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Logistics\Execution\Application\Command\RecordStoreDrop\RecordStoreDrop;
+use Logistics\Execution\Application\Contract\EvidenceStorage;
 use Logistics\Execution\Domain\ValueObject\MissingUnitReason;
+use Logistics\Execution\Presentation\Http\Request\ProofOfDeliveryRequest;
 use Logistics\Shipments\Application\Query\FindShipment\FindShipment;
 use Logistics\Shipments\Application\ReadModel\ShipmentView;
 
@@ -35,12 +37,14 @@ final class RecordStoreDropController extends ExecutionController
 {
     private const MODES = ['store_pickup', 'transfer'];
 
-    public function __invoke(Request $request, string $shipmentId): JsonResponse
+    public function __invoke(Request $request, string $shipmentId, EvidenceStorage $storage): JsonResponse
     {
-        /** @var array{node_id?: string|null, photo_path?: string|null, occurred_at?: string|null, missing_units?: list<array{unit_id: string, reason: string}>|null} $data */
+        /** @var array{node_id?: string|null, photo_path?: string|null, has_photo?: bool, occurred_at?: string|null, missing_units?: list<array{unit_id: string, reason: string}>|null} $data */
         $data = $request->validate([
             'node_id' => ['sometimes', 'nullable', 'uuid'],
             'photo_path' => ['sometimes', 'nullable', 'string', 'max:1024'],
+            // La foto se sube por una cola aparte (offline-first); la app marca que ya la encoló.
+            'has_photo' => ['sometimes', 'boolean'],
             'occurred_at' => ['sometimes', 'nullable', 'date'],
             // La posición es informativa (la app la manda con el resto de los escaneos).
             'lat' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
@@ -80,6 +84,15 @@ final class RecordStoreDropController extends ExecutionController
         $photoPath = isset($data['photo_path']) && trim((string) $data['photo_path']) !== ''
             ? trim((string) $data['photo_path'])
             : null;
+
+        // La foto del store-drop es OPCIONAL/informativa, pero si la mandan debe ser real: se verifica igual
+        // que el POD de mostrador (nunca se acepta un texto cualquiera como "pendiente"). Con `has_photo:true`
+        // la foto sube por la cola offline y todavía puede no existir, así que no se exige su presencia. Si el
+        // almacenamiento no responde (exists() === null) no se bloquea el escaneo (offline-first).
+        $photoQueued = (bool) ($data['has_photo'] ?? false);
+        if ($photoPath !== null && !$photoQueued && $storage->exists($photoPath) === false) {
+            return $this->problem('photo_not_uploaded', ProofOfDeliveryRequest::PHOTO_NOT_UPLOADED, 422);
+        }
 
         $missingUnits = [];
         foreach ($data['missing_units'] ?? [] as $missing) {

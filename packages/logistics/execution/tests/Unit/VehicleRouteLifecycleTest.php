@@ -58,14 +58,15 @@ it('no inicia una ruta suspendida por incidente mayor', function (): void {
     $route->start(new DateTimeImmutable('2026-11-12T08:00:00-04:00'));
 })->throws(ExecutionException::class);
 
-it('cierra sin exigir paradas entregadas, informa pendientes y un POD tardío no la reabre', function (): void {
+it('cierra con paradas pendientes como CLOSED_WITH_EXCEPTIONS y un POD tardío que completa el resto la pasa a Completed', function (): void {
     $route = vrlRoute();
     $route->start(new DateTimeImmutable('2026-11-12T08:00:00-04:00'), 1000.0);
     $route->completeStop('SHIP-1', new DateTimeImmutable('2026-11-12T10:00:00-04:00'));
     $route->releaseEvents();
 
+    // Se cierra con SHIP-2 pendiente: NO es un reparto completo → cerrada con excepciones (no Completed).
     expect($route->close(new DateTimeImmutable('2026-11-12T18:00:00-04:00'), 1080.0))->toBeTrue()
-        ->and($route->status())->toBe(RouteStatus::Completed)
+        ->and($route->status())->toBe(RouteStatus::ClosedWithExceptions)
         ->and($route->stopsRemaining())->toBe(1);
 
     $events = $route->releaseEvents();
@@ -76,9 +77,34 @@ it('cierra sin exigir paradas entregadas, informa pendientes y un POD tardío no
     // Idempotente.
     expect($route->close(new DateTimeImmutable('2026-11-12T19:00:00-04:00')))->toBeFalse();
 
-    // POD tardío (cola offline) de la parada que quedó pendiente: cierra la parada, la ruta sigue cerrada.
+    // POD tardío (cola offline) de la última parada pendiente: la ruta sigue cerrada y, al quedar cada
+    // parada entregada, promueve de ClosedWithExceptions a Completed.
     $route->completeStop('SHIP-2', new DateTimeImmutable('2026-11-12T18:30:00-04:00'));
     expect($route->status())->toBe(RouteStatus::Completed)->and($route->isClosed())->toBeTrue();
+});
+
+it('cierra como Completed cuando TODAS las paradas quedaron entregadas', function (): void {
+    $route = vrlRoute();
+    $route->start(new DateTimeImmutable('2026-11-12T08:00:00-04:00'), 1000.0);
+    $route->completeStop('SHIP-1', new DateTimeImmutable('2026-11-12T10:00:00-04:00'));
+    $route->completeStop('SHIP-2', new DateTimeImmutable('2026-11-12T11:00:00-04:00'));
+
+    expect($route->status())->toBe(RouteStatus::Completed)
+        ->and($route->close(new DateTimeImmutable('2026-11-12T18:00:00-04:00'), 1080.0))->toBeTrue()
+        ->and($route->status())->toBe(RouteStatus::Completed);
+});
+
+it('una parada FALLIDA deja la ruta cerrada con excepciones, nunca Completed', function (): void {
+    $route = vrlRoute();
+    $route->start(new DateTimeImmutable('2026-11-12T08:00:00-04:00'), 1000.0);
+    $route->completeStop('SHIP-1', new DateTimeImmutable('2026-11-12T10:00:00-04:00'));
+    $route->failStop('SHIP-2', 'CUSTOMER_ABSENT', new DateTimeImmutable('2026-11-12T11:00:00-04:00'));
+
+    // Sin pendientes, pero una fallida: la ruta terminó con excepciones (no es Completed).
+    expect($route->stopsRemaining())->toBe(0)
+        ->and($route->status())->toBe(RouteStatus::ClosedWithExceptions)
+        ->and($route->close(new DateTimeImmutable('2026-11-12T18:00:00-04:00')))->toBeTrue()
+        ->and($route->status())->toBe(RouteStatus::ClosedWithExceptions);
 });
 
 it('rechaza un odómetro de cierre menor que el de salida', function (): void {

@@ -13,7 +13,6 @@ use Logistics\Execution\Domain\Exception\ExecutionException;
 use Logistics\Execution\Domain\Model\RouteStop;
 use Logistics\Execution\Domain\Model\VehicleRoute;
 use Logistics\Execution\Domain\ValueObject\RouteDate;
-use Logistics\Execution\Domain\ValueObject\RouteStatus;
 use Logistics\Execution\Domain\ValueObject\RouteStopId;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Shared\Application\Command\Command;
@@ -52,7 +51,7 @@ final class AssembleDailyRouteHandler implements CommandHandler
         // Una sola ruta ABIERTA por camión y día. Si la del día ya se completó, el camión puede volver a salir:
         // se arma una ruta NUEVA (otro id), que es la segunda salida del día.
         $existing = $this->routes->findByVehicleAndDate($command->vehicleId, $date);
-        if ($existing !== null && $existing->status() !== RouteStatus::Completed) {
+        if ($existing !== null && !$existing->status()->isClosed()) {
             throw ExecutionException::because("ya existe una ruta abierta para el vehículo {$command->vehicleId} el {$command->routeDate}");
         }
 

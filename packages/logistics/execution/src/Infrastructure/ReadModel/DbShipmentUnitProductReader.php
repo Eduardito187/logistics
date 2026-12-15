@@ -59,6 +59,41 @@ final readonly class DbShipmentUnitProductReader implements ShipmentUnitProductR
             ];
         }
 
+        return $this->fillCatalogImages($products);
+    }
+
+    /**
+     * Rellena la imagen FALTANTE de cada bulto con el fallback del catálogo (commerce/catalog) por SKU. Un
+     * bulto cuya línea no trae `product_image_url` (típico de envíos ingresados por SAP) toma la imagen
+     * primaria del producto del catálogo. Lectura cross-context en lote y tolerante: si el catálogo no está
+     * montado, la imagen sigue en null. Solo lee; nunca toca el write-path.
+     *
+     * @param  array<string, array{sku: string|null, product_name: string|null, product_image_url: string|null, unit_index: int|null, unit_total: int|null, piece_index: int|null, piece_total: int|null}> $products
+     * @return array<string, array{sku: string|null, product_name: string|null, product_image_url: string|null, unit_index: int|null, unit_total: int|null, piece_index: int|null, piece_total: int|null}>
+     */
+    private function fillCatalogImages(array $products): array
+    {
+        $missingSkus = [];
+        foreach ($products as $product) {
+            if ($product['product_image_url'] === null && $product['sku'] !== null) {
+                $missingSkus[] = $product['sku'];
+            }
+        }
+        if ($missingSkus === []) {
+            return $products;
+        }
+
+        $catalogImages = (new CatalogProductImageReader($this->connection))->imagesBySku($missingSkus);
+        if ($catalogImages === []) {
+            return $products;
+        }
+
+        foreach ($products as $unitId => $product) {
+            if ($product['product_image_url'] === null && $product['sku'] !== null && isset($catalogImages[$product['sku']])) {
+                $products[$unitId]['product_image_url'] = $catalogImages[$product['sku']];
+            }
+        }
+
         return $products;
     }
 
