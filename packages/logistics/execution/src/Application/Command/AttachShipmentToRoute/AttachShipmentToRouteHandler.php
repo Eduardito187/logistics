@@ -79,7 +79,7 @@ final readonly class AttachShipmentToRouteHandler implements CommandHandler
 
         $point = $this->facts->coordinates([$command->shipmentId])[$command->shipmentId] ?? null;
 
-        if ($route === null || $route->status() === RouteStatus::Completed) {
+        if ($route === null || $route->status()->isClosed()) {
             // Sin ruta abierta hoy (o la de hoy ya terminó: es otra salida): se arma una para hoy con este
             // único envío como primera parada.
             $route = VehicleRoute::assemble(

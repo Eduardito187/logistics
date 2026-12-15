@@ -173,7 +173,9 @@ final class VehicleRoute extends AggregateRoot
         $this->closedAt = $at;
         $this->closeOdometerKm = $odometerKm;
         if ($this->status !== RouteStatus::Suspended) {
-            $this->status = RouteStatus::Completed;
+            // Completed SOLO si se entregaron todas las paradas; si quedaron fallidas/replanificadas/sin
+            // atender, la ruta se cierra con excepciones (no es un reparto completo).
+            $this->status = $this->closedTerminalStatus();
         }
 
         $this->recordEvent(new DriverRouteClosed(
@@ -595,7 +597,9 @@ final class VehicleRoute extends AggregateRoot
         }
 
         if ($this->stopsRemaining() === 0) {
-            $this->status = RouteStatus::Completed;
+            // Sin pendientes: terminó. Completed si se entregaron todas las paradas; si hubo
+            // fallidas/replanificadas, cerrada con excepciones.
+            $this->status = $this->closedTerminalStatus();
 
             return;
         }
@@ -729,14 +733,34 @@ final class VehicleRoute extends AggregateRoot
     private function refreshStatus(): void
     {
         // Una ruta CERRADA por el chofer se queda cerrada: un POD tardío (cola offline) de una parada que
-        // quedó pendiente cierra la parada pero no reabre la ruta.
+        // quedó pendiente cierra la parada pero no reabre la ruta. Un POD tardío que completa la última
+        // parada puede, eso sí, promoverla de ClosedWithExceptions a Completed.
         if ($this->closedAt !== null) {
-            $this->status = RouteStatus::Completed;
+            $this->status = $this->closedTerminalStatus();
 
             return;
         }
 
-        $this->status = $this->stopsRemaining() === 0 ? RouteStatus::Completed : RouteStatus::InProgress;
+        if ($this->stopsRemaining() !== 0) {
+            $this->status = RouteStatus::InProgress;
+
+            return;
+        }
+
+        // Ya no quedan pendientes: Completed si se entregaron todas; si hubo fallidas/replanificadas, excepciones.
+        $this->status = $this->closedTerminalStatus();
+    }
+
+    /**
+     * Estado terminal correcto para una ruta que ya no tiene pendientes (o que el chofer cerró): Completed
+     * si cada parada quedó entregada, ClosedWithExceptions si alguna quedó fallida, replanificada o sin
+     * atender. Es el único punto que decide "completa vs. con excepciones".
+     */
+    private function closedTerminalStatus(): RouteStatus
+    {
+        return $this->deliveredCount() === $this->totalStops()
+            ? RouteStatus::Completed
+            : RouteStatus::ClosedWithExceptions;
     }
 
     /**

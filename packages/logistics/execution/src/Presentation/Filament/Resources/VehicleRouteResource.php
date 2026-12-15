@@ -612,6 +612,8 @@ final class VehicleRouteResource extends Resource
             RouteStatus::Planned->value => __('Planned'),
             RouteStatus::InProgress->value => __('In progress'),
             RouteStatus::Completed->value => __('Completed'),
+            RouteStatus::ClosedWithExceptions->value => __('Closed with exceptions'),
+            RouteStatus::Suspended->value => __('Suspended'),
             default => $state,
         };
     }
@@ -622,6 +624,8 @@ final class VehicleRouteResource extends Resource
             RouteStatus::Planned->value => 'gray',
             RouteStatus::InProgress->value => 'warning',
             RouteStatus::Completed->value => 'success',
+            RouteStatus::ClosedWithExceptions->value => 'danger',
+            RouteStatus::Suspended->value => 'danger',
             default => 'gray',
         };
     }

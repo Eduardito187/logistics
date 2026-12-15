@@ -72,7 +72,8 @@ it('no deja iniciar la segunda salida del día con un camión no apto, y sí tra
     // Primera salida: sale y vuelve.
     usdAssemble($vehicle);
     test()->postJson($start, ['occurred_at' => usdToday().'T08:00:00-04:00'])->assertOk()->assertJsonPath('data.status', 'IN_PROGRESS');
-    test()->postJson($close, ['occurred_at' => usdToday().'T11:00:00-04:00'])->assertOk()->assertJsonPath('data.status', 'COMPLETED');
+    // La primera salida vuelve con su única parada sin entregar: cierra como cerrada con excepciones.
+    test()->postJson($close, ['occurred_at' => usdToday().'T11:00:00-04:00'])->assertOk()->assertJsonPath('data.status', 'CLOSED_WITH_EXCEPTIONS');
 
     // Segunda salida del mismo camión el mismo día: ruta nueva. La inspección falló un ítem crítico.
     usdAssemble($vehicle);

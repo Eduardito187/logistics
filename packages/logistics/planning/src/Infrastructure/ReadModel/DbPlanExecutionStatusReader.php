@@ -64,7 +64,9 @@ final readonly class DbPlanExecutionStatusReader implements PlanExecutionStatusR
         return match (strtoupper($status)) {
             'PLANNED' => 'NOT_STARTED',
             'IN_PROGRESS', 'SUSPENDED' => 'IN_PROGRESS',
-            'COMPLETED' => 'COMPLETED',
+            // Una ruta cerrada con excepciones (paradas fallidas/no entregadas) igual terminó su jornada:
+            // para el estado de ejecución del plan cuenta como COMPLETED (el detalle de fallidas va aparte).
+            'COMPLETED', 'CLOSED_WITH_EXCEPTIONS' => 'COMPLETED',
             default => null,
         };
     }

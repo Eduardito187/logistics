@@ -188,9 +188,10 @@ it('permite al tripulante iniciar, cerrar y reportar incidente; al ajeno lo bloq
         ->assertJsonPath('data.status', 'IN_PROGRESS');
     // El incidente se reporta con la ruta ABIERTA (la regla de negocio exige ruta en curso).
     test()->postJson("/api/v1/app/vehicles/{$vehicle}/incidents", VCS_INCIDENT_BODY)->assertStatus(202);
+    // La ruta se cierra con su parada aún pendiente (incidente MINOR, no la reprograma): cerrada con excepciones.
     test()->postJson("/api/v1/app/vehicles/{$vehicle}/route/close", ['occurred_at' => '2026-11-12T18:00:00+00:00'])
         ->assertOk()
-        ->assertJsonPath('data.status', 'COMPLETED');
+        ->assertJsonPath('data.status', 'CLOSED_WITH_EXCEPTIONS');
 
     // Un chofer ajeno queda fuera de las tres escrituras.
     vcsActingAs(Role::Chofer, Uuid::generate()->value);
