@@ -1,5 +1,31 @@
 # Roadmap — Rediseño del admin, Fase 2 (completar y profundizar)
 
+> **ESTADO (2026-12-16): las 7 olas (6–12) están IMPLEMENTADAS e integradas.** Construidas por agentes en
+> territorios disjuntos; el coordinador integró los archivos compartidos (`theme.css`, `lang/es.json` → 3311
+> claves, `AdminPanelProvider`). Verificación estática del coordinador: archivos nuevos presentes y
+> referencias cruzadas consistentes (includes, namespaces, render hooks, sorts de hubs en banda `-14..-11`).
+> Los gates completos (Pint, PHPStan nivel 8, Pest) y el `npm run build` del tema/app los corre el dueño; la
+> verificación en dispositivo real y la medición (Ola 12) son post-deploy en staging. Resumen de lo construido:
+>
+> - **Ola 6 — Mobile real:** `visibleFrom('md'|'lg')` en columnas secundarias de 8 recursos de alto tráfico
+>   (shipments, tracking, execution, planning, network, fleet×2, carriers); CSS mobile en `theme.css` (barra de
+>   acciones pegajosa, afordancia de scroll horizontal, tap targets ≥44px).
+> - **Ola 7 — Señal viva:** `app/Filament/Support/PendingWorkCounts.php` (conteos cacheados 60s, int primitivo,
+>   tolerante a 0) reusando fuentes existentes; home por rol + urgencia en `SimpleStart`; badges en Dispatch e
+>   Inbound. Tests: PendingWorkCountsTest, HomeByRoleTest.
+> - **Ola 8 — Un solo sistema:** tokens `--ds-*` únicos en `theme.css`; los `--ck-*` del cockpit remapeados a
+>   `var(--ds-*)` SIN cambiar apariencia (198 reglas intactas); página interna Guía de estilo (solo admin).
+> - **Ola 9 — Hubs 2.0:** `navigationSort` normalizado (hubs lideran su grupo, banda `-14..-11`), íconos únicos
+>   (arregló colisión truck Dispatch↔Fleet); recientes/fijados client-side (localStorage) en la home.
+> - **Ola 10 — Buscar + primer uso:** FAB de búsqueda mobile que reusa el ⌘K; palette ampliado con ACCIONES
+>   (`PaletteActions`); coach de primer uso descartable (localStorage). 2 render hooks `BODY_END`.
+> - **Ola 11 — App de clientes:** kit Vue `resources/js/Components/distrack/` (TaskCard/SectionHub/EmptyState/
+>   AppShell) aplicado a Home/Driver.Today/Track.Show (solo presentación, props/rutas intactas); guía de
+>   principios para Flutter en `docs/distrack-ease-principles-mobile.md`.
+> - **Ola 12 — Medir:** `docs/admin-redesign-measurement.md` (10 métricas antes/después, captura por rol en
+>   staging, checklist por ola, registro de iteraciones).
+
+
 > **De dónde venimos.** La **Fase 1** (`roadmap-admin-facil-mobile-dic15.md`, olas 0–5) está cerrada y verde:
 > kit DisTrack (task-card / section-hub / empty-state), navegación **de 70 → 22 ítems** con 11 hubs de sección,
 > nodos diferenciados por tipo, barra inferior mobile, estados vacíos, a11y y badges automáticos. Esta Fase 2

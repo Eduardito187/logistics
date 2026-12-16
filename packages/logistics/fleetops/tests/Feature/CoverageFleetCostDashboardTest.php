@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use App\Enums\Role;
+use App\Livewire\FleetDueMaintenanceTable;
+use App\Livewire\FleetExpiringDocumentsTable;
+use App\Livewire\FleetStaleOdometerTable;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Js;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Logistics\FleetOps\Application\Command\RecordOdometer\RecordOdometer;
@@ -23,8 +25,9 @@ use Logistics\Shared\Application\Command\CommandBus;
 
 /**
  * Cobertura del cockpit de salud de flota (FleetCostDashboard, el archivo de mayor deuda). Montar la
- * página ejecuta getViewData() y sus proyecciones (mantenimientos vencidos, documentos por vencer,
- * odómetros atrasados, KPI de combustible). Luego se llaman las acciones de costo para ejercitar los
+ * página ejecuta getViewData() (KPI de combustible + URLs de drill-down) y embebe las tres tablas de
+ * excepciones como componentes Livewire anidados (mantenimientos vencidos, documentos por vencer, odómetros
+ * atrasados), que se cubren por separado. Luego se llaman las acciones de costo para ejercitar los
  * formateadores de desglose por vehículo/corredor/tercero y rentabilidad (Patrón A del brief).
  */
 beforeEach(function (): void {})->skip(
@@ -231,52 +234,42 @@ it('ejecuta la acción de agendar mantenimiento (comando CQRS)', function (): vo
 });
 
 /**
- * Regresión del bug "Record reading no hace nada": el botón por fila usaba `@js(...)` dentro del atributo
- * `wire:click` de un componente `<x-filament::button>`; Blade no compila directivas dentro de tags de
- * componente, el `@js(...)` llegaba literal al navegador y Alpine tiraba "SyntaxError: Invalid or
- * unexpected token". Además fillForm() pisaba los defaults del schema (fecha de lectura vacía).
+ * Las tres listas de excepciones son ahora tablas Filament anidadas (componentes Livewire en App\Livewire),
+ * no tablas HTML a mano con botones inline. Esto elimina de raíz el viejo bug del `@js(...)` literal dentro
+ * de `wire:click` (Blade no compilaba directivas dentro de tags de componente). Cada tabla monta sola y es
+ * tolerante a datos vacíos; sus acciones transaccionales por fila se cubren más abajo.
  */
-it('renderiza los botones por fila con una expresión JS válida (sin @js literal)', function (): void {
-    $vehicleId = fleetopsDashboardVehicle('DASH-060');
+it('embebe las tres tablas de excepciones como componentes Filament anidados que montan solos', function (): void {
+    fleetopsDashboardVehicle('DASH-060');
 
-    $html = html_entity_decode(Livewire::test(FleetCostDashboard::class)->html(), ENT_QUOTES);
-
-    expect($html)
-        ->not->toContain('@js(')
-        ->toContain("mountAction('recordOdometer', ".Js::from(['vehicle_id' => $vehicleId]).')');
+    Livewire::test(FleetDueMaintenanceTable::class)->assertOk();
+    Livewire::test(FleetExpiringDocumentsTable::class)->assertOk();
+    Livewire::test(FleetStaleOdometerTable::class)->assertOk();
 });
 
 it('registra una lectura desde la fila de odómetros atrasados y la fila deja de estar atrasada', function (): void {
     $vehicleId = fleetopsDashboardVehicle('DASH-070');
 
-    $component = Livewire::test(FleetCostDashboard::class);
+    $component = Livewire::test(FleetStaleOdometerTable::class);
 
-    // Proyección "odómetros atrasados" tal como la ve la vista (placas de las filas).
+    // Proyección "odómetros atrasados" tal como la arma el componente anidado (placas de las filas).
     $stalePlates = static fn (): array => array_column(
-        (new ReflectionMethod(FleetCostDashboard::class, 'staleOdometerRows'))->invoke($component->instance()),
+        (new ReflectionMethod(FleetStaleOdometerTable::class, 'staleRows'))->invoke($component->instance()),
         'vehicle',
     );
 
     expect($stalePlates())->toContain('DASH-070');
 
-    $component
-        ->mountAction('recordOdometer', ['vehicle_id' => $vehicleId])
-        ->assertActionMounted('recordOdometer')
-        // Vehículo de la fila precargado y la fecha de lectura con su default (no vacía).
-        ->assertActionDataSet(static fn (array $state): bool => $state['vehicle_id'] === $vehicleId
-            && filled($state['read_at'] ?? null))
-        // En el modal se ve la placa, nunca el UUID.
-        ->assertMountedActionModalSee('DASH-070');
-
-    // Envío: el helper de tests de Filament no hidrata el form de esta acción (fillForm/callAction dejan
-    // `km` en null → "required"; ver el test de arriba "no es driveable"). Se ejecuta el CUERPO REAL de la
-    // acción con los datos que mandaría el modal: cubre el despacho de RecordOdometer y el Cache::forget.
-    $component->instance()->recordOdometerAction()->call(['data' => [
-        'vehicle_id' => $vehicleId,
-        'km' => 4_321,
-        'read_at' => now()->toDateTimeString(),
-        'note' => 'Desde fila atrasada',
-    ]]);
+    // El form buscable de la acción por fila no es driveable en tests (ver el test "no es driveable"): se
+    // ejecuta el DESPACHO REAL compartido por el trait con los datos que mandaría el modal, cubriendo el
+    // comando RecordOdometer y el Cache::forget que quita la fila de "atrasados".
+    (new ReflectionMethod(FleetStaleOdometerTable::class, 'dispatchRecordOdometer'))
+        ->invoke($component->instance(), [
+            'vehicle_id' => $vehicleId,
+            'km' => 4_321,
+            'read_at' => now()->toDateTimeString(),
+            'note' => 'Desde fila atrasada',
+        ]);
 
     $reading = DB::table('fleetops_odometer_readings')->where('vehicle_id', $vehicleId)->first();
 

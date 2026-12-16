@@ -32,6 +32,10 @@ final class WarehouseCockpit extends Page
     /** Nodo seleccionado (id). Cadena vacía = todos los nodos (vista agregada). Nunca se muestra el id. */
     public string $nodeId = '';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Warehouse control» del
+    // hub «Warehouse». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

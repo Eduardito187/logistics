@@ -27,8 +27,10 @@ final class FleetHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';
 
-    // Primer ítem del grupo (antes que los cockpits que quedan visibles).
-    protected static ?int $navigationSort = -10;
+    // Banda de hubs (Ola 9, ver DispatchHub): único hub del grupo «Fleet & people» → lidera en -14. Tras el
+    // rediseño del menú (solo hubs en la barra), el mapa en vivo y la salud de la flota viven como tarjetas
+    // de este hub, no como ítems sueltos; el sort negativo se conserva como guarda del orden.
+    protected static ?int $navigationSort = -14;
 
     protected static string $routePath = '/fleet-hub';
 

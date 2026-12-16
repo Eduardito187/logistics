@@ -129,6 +129,45 @@
     --distrack-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', 'Menlo', monospace;
 }
 
+/* === Sistema de diseño DisTrack — tokens semánticos únicos (Ola 8) ===============
+   Fuente ÚNICA de color/forma/sombra para todo el admin, así el kit distrack (Tailwind)
+   y el cockpit (ck-*) hablan el mismo idioma: un solo sistema. En :root viven los valores
+   del modo CLARO (andén); el modo Noche los redefine en .dark (abajo) y, como el cockpit
+   es SIEMPRE oscuro, también dentro de .distrack-cockpit (ver bloque del cockpit).
+   =============================================================================== */
+:root {
+    --ds-accent: #e30613;      /* marca / acción principal (rojo DisTrack) */
+    --ds-success: #1f9d6b;     /* en plan / a tiempo / OK */
+    --ds-warning: #b8860b;     /* en riesgo / pendiente (ámbar) */
+    --ds-danger:  #d32f2f;     /* retraso / error */
+    --ds-agent:   #6f5be0;     /* inteligencia / agente (violeta) */
+    --ds-surface:   #ffffff;   /* lienzo base (tarjeta) */
+    --ds-surface-2: #f3f3f1;   /* superficie elevada / fondo (andén) */
+    --ds-ink:       #141414;   /* tinta principal */
+    --ds-ink-muted: #5c5952;   /* tinta secundaria */
+    --ds-line:      rgba(20, 20, 20, 0.1);  /* bordes / divisores */
+    --ds-radius:    18px;      /* radio de tarjeta del sistema */
+    --ds-shadow:    0 1px 2px rgba(0, 0, 0, 0.08), 0 18px 40px -20px rgba(0, 0, 0, 0.18);
+}
+
+/* Modo Noche global: redefine los --ds-* a los tonos oscuros. El kit distrack hoy pinta el
+   oscuro con utilidades Tailwind dark:, no con estas vars; este bloque deja el sistema listo
+   para que cualquier consumidor futuro (y la guía de estilo) muestre el token correcto en Noche.
+   NO altera el cockpit: el cockpit fija sus propios --ds-* en su bloque (más específico). */
+.dark {
+    --ds-accent: #ff4d57;
+    --ds-success: #3ad29a;
+    --ds-warning: #ffc24d;
+    --ds-danger:  #ff4d57;
+    --ds-agent:   #9b8bff;
+    --ds-surface:   #141414;
+    --ds-surface-2: #1f1f26;
+    --ds-ink:       #f2f0ec;
+    --ds-ink-muted: #b6b2aa;
+    --ds-line:      rgba(255, 255, 255, 0.08);
+    --ds-shadow:    0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+}
+
 /* Títulos en Barlow Condensed 800 (aspecto "andén/manifiesto" de la marca). */
 h1, h2, h3, h4,
 .fi-header-heading,
@@ -169,30 +208,46 @@ code, kbd, samp, pre,
    violeta = "agente"/inteligencia, verde = en plan, ámbar = en riesgo.
    ========================================================================== */
 .distrack-cockpit {
-    /* Lienzo OSCURO y tarjetas (tema Noche, cohesivo con el shell del admin) */
-    --ck-canvas: #141414;
-    --ck-canvas-2: #1a1a1f;
-    --ck-card: #1f1f26;
-    --ck-card-2: #262630;
-    --ck-line: rgba(255, 255, 255, 0.08);
-    --ck-line-strong: rgba(255, 255, 255, 0.16);
-    --ck-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
-    --ck-shadow-lg: 0 2px 8px rgba(0, 0, 0, 0.5), 0 36px 72px -28px rgba(0, 0, 0, 0.72);
+    /* Modo Noche del sistema de diseño: el cockpit es SIEMPRE oscuro (no depende del .dark global),
+       así que fija aquí los valores oscuros de los tokens --ds-* que consume. */
+    --ds-accent: #ff4d57;
+    --ds-danger: #ff4d57;
+    --ds-success: #3ad29a;
+    --ds-warning: #ffc24d;
+    --ds-agent: #9b8bff;
+    --ds-surface: #141414;
+    --ds-surface-2: #1f1f26;
+    --ds-ink: #f2f0ec;
+    --ds-ink-muted: #b6b2aa;
+    --ds-line: rgba(255, 255, 255, 0.08);
+    --ds-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 40px -20px rgba(0, 0, 0, 0.6);
+
+    /* Lienzo OSCURO y tarjetas (tema Noche). Los --ck-* ahora BEBEN de los tokens --ds-*
+       (un solo sistema); donde hay equivalencia, el VALOR sale de --ds-* y es idéntico al de antes.
+       Los que no tienen equivalente semántico quedan literales (segundas superficies, tintas, tintes). */
+    --ck-canvas: var(--ds-surface);            /* = #141414 */
+    --ck-canvas-2: #1a1a1f;                     /* sin equivalente --ds-*: literal */
+    --ck-card: var(--ds-surface-2);            /* = #1f1f26 */
+    --ck-card-2: #262630;                       /* sin equivalente --ds-*: literal */
+    --ck-line: var(--ds-line);                 /* = rgba(255,255,255,0.08) */
+    --ck-line-strong: rgba(255, 255, 255, 0.16); /* literal */
+    --ck-shadow: var(--ds-shadow);
+    --ck-shadow-lg: 0 2px 8px rgba(0, 0, 0, 0.5), 0 36px 72px -28px rgba(0, 0, 0, 0.72); /* literal */
 
     /* Tinta (sobre oscuro) */
-    --ck-ink: #f2f0ec;
-    --ck-ink-2: #b6b2aa;
-    --ck-ink-3: #827e76;
+    --ck-ink: var(--ds-ink);                   /* = #f2f0ec */
+    --ck-ink-2: var(--ds-ink-muted);           /* = #b6b2aa */
+    --ck-ink-3: #827e76;                        /* tercer nivel: literal */
 
     /* Acentos semánticos (brillo subido para contraste sobre oscuro) */
-    --ck-red: #ff4d57;        /* retraso / alerta */
+    --ck-red: var(--ds-accent);                /* = #ff4d57 (retraso/alerta) */
     --ck-red-bg: rgba(227, 6, 19, 0.18);
-    --ck-agent: #9b8bff;      /* inteligencia / agente */
+    --ck-agent: var(--ds-agent);               /* = #9b8bff */
     --ck-agent-2: #b6a9ff;
     --ck-agent-bg: rgba(139, 123, 240, 0.15);
-    --ck-green: #3ad29a;      /* en plan / a tiempo */
+    --ck-green: var(--ds-success);             /* = #3ad29a (en plan) */
     --ck-green-bg: rgba(46, 204, 143, 0.15);
-    --ck-amber: #ffc24d;      /* en riesgo */
+    --ck-amber: var(--ds-warning);             /* = #ffc24d (en riesgo) */
     --ck-amber-bg: rgba(255, 176, 0, 0.15);
     --ck-neutral-bg: rgba(255, 255, 255, 0.07);
 
@@ -718,5 +773,71 @@ code, kbd, samp, pre,
 @media (max-width: 767px) {
     .fi-main {
         padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+}
+
+/* ============================================================================
+   OLA 6 · MOBILE DE VERDAD — barra de acción pegajosa, afordancia de scroll y
+   objetivos táctiles. Solo en < md (768px), donde ya vive la barra inferior de
+   navegación (alto ~4.5rem). Cero CDN: solo tokens --distrack-* y colores del tema.
+   ============================================================================ */
+@media (max-width: 767px) {
+    /* Token local del lienzo para los efectos (claro por defecto, Noche en dark). */
+    :root { --dtk-m-surface: #ffffff; }
+    .dark { --dtk-m-surface: var(--distrack-night); }
+
+    /* ---- 1) Barra de acciones de formulario pegada al fondo (guardar/entregar
+            siempre al alcance del pulgar). Se apoya ENCIMA de la barra inferior de
+            navegación (4.5rem) y respeta el área segura del dispositivo. ---- */
+    .fi-form .fi-form-actions {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(4.5rem + env(safe-area-inset-bottom));
+        z-index: 20; /* sobre el contenido, por debajo de modales/overlays de Filament */
+        margin: 0;
+        padding: 0.75rem 1rem 0.75rem;
+        background: var(--dtk-m-surface);
+        border-top: 1px solid rgba(0, 0, 0, 0.08);
+        box-shadow: 0 -8px 24px -16px rgba(0, 0, 0, 0.45);
+    }
+    .dark .fi-form .fi-form-actions {
+        border-top-color: rgba(255, 255, 255, 0.1);
+    }
+    /* Deja aire extra al final del formulario para que la barra fija no tape el
+       último campo (se suma al padding que .fi-main ya reserva para la nav). */
+    .fi-form {
+        padding-bottom: 4.5rem;
+    }
+
+    /* ---- 2) Afordancia de scroll horizontal: cuando la tabla se desborda, un
+            degradado en el borde avisa que hay más columnas al costado (sin JS). ---- */
+    .fi-ta-ctn {
+        background:
+            linear-gradient(to right, var(--dtk-m-surface) 30%, rgba(255, 255, 255, 0)) left center,
+            linear-gradient(to left, var(--dtk-m-surface) 30%, rgba(255, 255, 255, 0)) right center,
+            radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) left center,
+            radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0)) right center;
+        background-repeat: no-repeat;
+        background-size: 36px 100%, 36px 100%, 16px 100%, 16px 100%;
+        background-attachment: local, local, scroll, scroll;
+    }
+    .dark .fi-ta-ctn {
+        background:
+            linear-gradient(to right, var(--dtk-m-surface) 30%, rgba(20, 20, 20, 0)) left center,
+            linear-gradient(to left, var(--dtk-m-surface) 30%, rgba(20, 20, 20, 0)) right center,
+            radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)) left center,
+            radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0)) right center;
+        background-repeat: no-repeat;
+        background-size: 36px 100%, 36px 100%, 16px 100%, 16px 100%;
+        background-attachment: local, local, scroll, scroll;
+    }
+
+    /* ---- 3) Objetivos táctiles: cada botón de acción de fila mide >= 44px. ---- */
+    .fi-ta-actions .fi-icon-btn,
+    .fi-ta-actions .fi-btn,
+    .fi-ta-actions .fi-link {
+        min-height: 44px;
+        min-width: 44px;
     }
 }

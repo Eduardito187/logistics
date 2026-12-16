@@ -217,7 +217,9 @@ final class CarrierResource extends Resource
                     ->sortable(),
                 TextColumn::make('tax_id')
                     ->label(__('Tax ID'))
-                    ->searchable(),
+                    ->searchable()
+                    // Mobile: secundaria; en el teléfono bastan nombre + estado.
+                    ->visibleFrom('md'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -240,11 +242,15 @@ final class CarrierResource extends Resource
                         ? '—'
                         : self::stars($state).' '.number_format((float) $state, 2))
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: secundaria; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 TextColumn::make('rating_count')
                     ->label(__('Ratings'))
                     ->numeric()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
             ])
             ->filters([
                 SelectFilter::make('status')

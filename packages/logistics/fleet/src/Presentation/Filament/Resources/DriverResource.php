@@ -251,16 +251,22 @@ final class DriverResource extends Resource
                 TextColumn::make('birth_date')
                     ->label(__('Age'))
                     ->placeholder('—')
-                    ->formatStateUsing(static fn (?string $state): ?int => self::ageFromBirthDate($state)),
+                    ->formatStateUsing(static fn (?string $state): ?int => self::ageFromBirthDate($state))
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('license_number')
                     ->label(__('License number'))
-                    ->searchable(),
+                    ->searchable()
+                    // Mobile: secundaria; en el teléfono bastan foto + nombre + estado de licencia.
+                    ->visibleFrom('md'),
                 TextColumn::make('license_category')
                     ->label(__('License category'))
                     ->placeholder('—')
                     ->badge()
                     ->color('gray')
-                    ->formatStateUsing(static fn (?string $state): ?string => self::licenseCategoryLabel($state)),
+                    ->formatStateUsing(static fn (?string $state): ?string => self::licenseCategoryLabel($state))
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('license_city')
                     ->label(__('License issuing city'))
                     ->placeholder('—')
@@ -268,7 +274,9 @@ final class DriverResource extends Resource
                 TextColumn::make('license_expiry')
                     ->label(__('License expiry'))
                     ->date('Y-m-d')
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: fecha secundaria; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 // Estado de la licencia: etiqueta legible + color (vigente / por vencer / vencida).
                 TextColumn::make('license_status')
                     ->label(__('License status'))

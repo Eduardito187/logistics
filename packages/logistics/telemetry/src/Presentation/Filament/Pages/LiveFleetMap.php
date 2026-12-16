@@ -46,6 +46,10 @@ final class LiveFleetMap extends Page
 
     protected string $view = 'logistics-telemetry::filament.pages.live-fleet-map';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Live fleet map» del hub
+    // «Fleet & people» y la tarjeta «Live map» de la pantalla de inicio. Sigue accesible por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Fleet & people');

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
+import AppShell from '../Components/distrack/AppShell.vue';
 
 // Landing del cliente: ingresa el código de su enlace de seguimiento y lo lleva a «Seguí tu pedido».
 const code = ref('');
@@ -21,19 +22,8 @@ const go = () => {
 <template>
     <Head><title>Seguí tu pedido</title></Head>
 
-    <div class="min-h-screen bg-neutral-950 text-neutral-100">
-        <header class="border-b border-white/10">
-            <div class="mx-auto flex max-w-xl items-center gap-2 px-4 py-4">
-                <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg" style="background:#e30613">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4">
-                        <path d="M3 7h11v8H3z" /><path d="M14 10h4l3 3v2h-7z" /><circle cx="7" cy="17" r="1.6" /><circle cx="17" cy="17" r="1.6" />
-                    </svg>
-                </span>
-                <span class="text-lg font-extrabold tracking-tight">DisTrack</span>
-            </div>
-        </header>
-
-        <main class="mx-auto max-w-xl px-4 py-12">
+    <AppShell>
+        <template #default>
             <h1 class="text-3xl font-extrabold leading-tight">Seguí tu pedido en tiempo real</h1>
             <p class="mt-2 text-neutral-400">
                 Ingresá el código de tu enlace de seguimiento (o pegá el enlace completo) y mirá dónde va tu entrega.
@@ -69,6 +59,6 @@ const go = () => {
                     El detalle de los productos de tu pedido.
                 </li>
             </ul>
-        </main>
-    </div>
+        </template>
+    </AppShell>
 </template>

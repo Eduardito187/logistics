@@ -29,6 +29,10 @@ final class OrderPipeline extends Page
 
     protected string $view = 'filament.pages.order-pipeline';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Order pipeline» del hub
+    // «Catalog & sales». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Orders & customers');

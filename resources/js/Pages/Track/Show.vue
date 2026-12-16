@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Head } from '@inertiajs/vue3';
+import AppShell from '../../Components/distrack/AppShell.vue';
 
 // Datos públicos del rastreo (sin PII), inyectados por el servidor (TrackController).
 const props = defineProps({
@@ -52,21 +53,8 @@ const unitTone = (status) => {
 <template>
     <Head><title>Seguí tu pedido</title></Head>
 
-    <div class="min-h-screen bg-neutral-950 text-neutral-100">
-        <!-- Barra de marca -->
-        <header class="border-b border-white/10">
-            <div class="mx-auto flex max-w-xl items-center gap-2 px-4 py-4">
-                <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg" style="background:#e30613">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4">
-                        <path d="M3 7h11v8H3z" /><path d="M14 10h4l3 3v2h-7z" /><circle cx="7" cy="17" r="1.6" /><circle cx="17" cy="17" r="1.6" />
-                    </svg>
-                </span>
-                <span class="text-lg font-extrabold tracking-tight">DisTrack</span>
-                <span class="ml-auto text-xs text-neutral-400">Seguimiento de tu pedido</span>
-            </div>
-        </header>
-
-        <main class="mx-auto max-w-xl px-4 py-6">
+    <AppShell tagline="Seguimiento de tu pedido">
+        <template #default>
             <!-- Estado principal -->
             <section class="rounded-2xl border border-white/10 bg-neutral-900/60 p-5 shadow-xl">
                 <div class="flex items-center justify-between">
@@ -114,6 +102,6 @@ const unitTone = (status) => {
             <p class="mt-6 text-center text-xs text-neutral-500">
                 Este enlace es privado y solo muestra el estado de tu entrega.
             </p>
-        </main>
-    </div>
+        </template>
+    </AppShell>
 </template>

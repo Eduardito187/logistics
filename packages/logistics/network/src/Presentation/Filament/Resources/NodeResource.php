@@ -180,7 +180,9 @@ final class NodeResource extends Resource
                     // (antes todos salían con el mismo badge gris, "todo mezclado").
                     ->color(static fn (string $state): string => NodeTypePresentation::colorFor($state))
                     ->icon(static fn (string $state): string => NodeTypePresentation::iconFor($state))
-                    ->formatStateUsing(static fn (string $state): string => __(NodeType::fromLoose($state)->label())),
+                    ->formatStateUsing(static fn (string $state): string => __(NodeType::fromLoose($state)->label()))
+                    // Mobile: secundaria; en el teléfono bastan código + nombre + estado.
+                    ->visibleFrom('md'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -191,7 +193,9 @@ final class NodeResource extends Resource
                     ->placeholder(__('Unassigned'))
                     ->formatStateUsing(static fn (?string $state): string => $state === null ? '' : __(Department::from($state)->label()))
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('lat')
                     ->label(__('Latitude'))
                     ->toggleable(isToggledHiddenByDefault: true),

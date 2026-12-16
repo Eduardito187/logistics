@@ -191,6 +191,18 @@ final class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => view('filament.mobile-nav')->render(),
             )
+            // Búsqueda en MOBILE (Ola 10): botón flotante (< md) que abre el MISMO command palette ⌘K (no es
+            // otro motor). Solo oficina, igual que el palette.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => self::hasOfficeScope() ? view('filament.cockpit.search-trigger-mobile')->render() : '',
+            )
+            // Coach de PRIMER USO (Ola 10): señala la home, la barra inferior mobile y el ⌘K una sola vez
+            // (recordado en localStorage, descartable). Solo oficina (sus 3 pasos aplican a esa UI).
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => self::hasOfficeScope() ? view('filament.onboarding-coach')->render() : '',
+            )
             // Arquitectura de información POR TAREA (lenguaje llano, pensada para cualquiera —incluso quien
             // nunca usó una computadora): de 9 grupos técnicos se pasó a 5 grupos nombrados por lo que la
             // persona QUIERE HACER, con un ícono por grupo. El orden sigue el día del negocio:
