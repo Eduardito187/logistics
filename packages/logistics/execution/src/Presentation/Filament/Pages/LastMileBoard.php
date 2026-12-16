@@ -75,6 +75,10 @@ final class LastMileBoard extends Page
 
     protected string $view = 'logistics-execution::filament.pages.last-mile-board';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Last-mile board» del hub
+    // «Dispatch». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

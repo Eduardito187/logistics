@@ -47,6 +47,11 @@ final class AppOutboxFailureResource extends Resource
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-signal-slash';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Rejected app actions»
+    // del hub «Integrations & system». Sigue accesible desde ahí y por el buscador ⌘K. El contador de
+    // pendientes (getNavigationBadge) se conserva para cuando se abre el hub.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         // Vive en Configuración (grupo «Administration», el área de plataforma) junto al outbox: no es

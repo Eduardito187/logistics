@@ -17,8 +17,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  * tarjetas grandes y llanas, una por tarea.
  *
  * Solo presentación: cada tarjeta apunta a un recurso/página real y aparece solo si el usuario puede
- * acceder. Alcance de oficina (administrador/supervisor). El pipeline y el directorio de clientes siguen
- * visibles en el menú por su cuenta; acá aparecen como atajos para no perder el contexto.
+ * acceder. Alcance de oficina (administrador/supervisor). Tras el rediseño del menú (solo hubs en la barra),
+ * el pipeline, el directorio de clientes y el de socios comerciales viven como tarjetas de este hub.
  */
 final class CatalogSalesHub extends SectionHubPage
 {
@@ -26,7 +26,8 @@ final class CatalogSalesHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube';
 
-    protected static ?int $navigationSort = 3;
+    // Banda de hubs (Ola 9, ver DispatchHub): lidera el grupo «Orders & customers» (lo que se vende y a quién).
+    protected static ?int $navigationSort = -14;
 
     protected static string $routePath = '/catalog-sales';
 
@@ -68,6 +69,7 @@ final class CatalogSalesHub extends SectionHubPage
             ['class' => ProductResource::class, 'label' => __('Product catalog'), 'description' => __('The products we sell and their details.'), 'icon' => 'heroicon-o-cube'],
             ['class' => BusinessAccountResource::class, 'label' => __('Business accounts'), 'description' => __('Company (B2B) customers and their commercial terms.'), 'icon' => 'heroicon-o-building-office-2'],
             ['class' => CustomersDirectory::class, 'label' => __('Customers'), 'description' => __('Find a customer and open their 360 profile.'), 'icon' => 'heroicon-o-user-group'],
+            ['class' => PartnersDirectory::class, 'label' => __('Business partners'), 'description' => __('Carriers and sellers: the third parties we work with.'), 'icon' => 'heroicon-o-building-storefront'],
         ]);
     }
 }

@@ -29,6 +29,10 @@ final class KpiDashboard extends Page
 
     protected string $view = 'filament.pages.kpi-dashboard';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «KPI dashboard» del hub
+    // «Numbers». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Numbers');

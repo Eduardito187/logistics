@@ -20,8 +20,10 @@ final class NumbersHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-chart-pie';
 
-    // Primer ítem del grupo (antes del KPI dashboard que queda visible).
-    protected static ?int $navigationSort = -10;
+    // Banda de hubs (Ola 9, ver DispatchHub): único hub del grupo «Numbers» → lidera en -14. Tras el rediseño
+    // del menú (solo hubs en la barra), el KPI dashboard vive como tarjeta de este hub, no como ítem suelto;
+    // el sort negativo se conserva como guarda del orden.
+    protected static ?int $navigationSort = -14;
 
     protected static string $routePath = '/numbers-hub';
 

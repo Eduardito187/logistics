@@ -1,9 +1,10 @@
-{{-- Cockpit de salud de flota (operaciones-primero): arriba las excepciones que requieren acción (con
-     acción inline o enlace de drill-down), y los KPIs de costo al final. Texto visible en inglés (regla 5);
-     comentarios en español (regla 6). --}}
+{{-- Cockpit de salud de flota (operaciones-primero): arriba las excepciones que requieren acción, y los
+     KPIs de costo al final. Las tres listas de excepciones son ahora tablas Filament anidadas (componentes
+     Livewire en App\Livewire) con orden/búsqueda/paginación reales y sus acciones transaccionales por fila;
+     ya no son tablas HTML a mano. Texto visible en inglés (regla 5); comentarios en español (regla 6). --}}
 <x-filament-panels::page>
     <div class="space-y-6">
-        {{-- 1) Mantenimientos vencidos / por vencer — acción inline: agendar orden (ScheduleMaintenance) --}}
+        {{-- 1) Mantenimientos vencidos / por vencer — tabla Filament con acción por fila «Schedule order». --}}
         <x-filament::section>
             <x-slot name="heading">
                 {{ __('Overdue & upcoming maintenance') }}
@@ -11,66 +12,11 @@
             <x-slot name="description">
                 {{ __('Preventive maintenance that is overdue or coming due.') }}
             </x-slot>
-            @if ($ordersUrl !== null)
-                <x-slot name="headerEnd">
-                    <x-filament::link :href="$ordersUrl" size="sm">
-                        {{ __('Open maintenance orders') }}
-                    </x-filament::link>
-                </x-slot>
-            @endif
 
-            @if (count($due) === 0)
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('No maintenance due.') }}</p>
-            @else
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="text-left text-gray-500 dark:text-gray-400">
-                                <th class="py-2 pr-4">{{ __('Vehicle') }}</th>
-                                <th class="py-2 pr-4">{{ __('Service kind') }}</th>
-                                <th class="py-2 pr-4">{{ __('Next due (km)') }}</th>
-                                <th class="py-2 pr-4">{{ __('Next due at') }}</th>
-                                <th class="py-2 pr-4">{{ __('Odometer') }}</th>
-                                <th class="py-2 pr-4">{{ __('Status') }}</th>
-                                <th class="py-2 pr-4"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($due as $row)
-                                <tr class="border-t border-gray-200 dark:border-gray-700">
-                                    <td class="py-2 pr-4 font-medium">{{ $row['vehicle'] }}</td>
-                                    <td class="py-2 pr-4">{{ $row['service_kind'] }}</td>
-                                    <td class="py-2 pr-4">{{ $row['next_due_km'] ?? '—' }}</td>
-                                    <td class="py-2 pr-4">{{ $row['next_due_at'] ?? '—' }}</td>
-                                    <td class="py-2 pr-4">{{ $row['current_odometer_km'] ?? '—' }}</td>
-                                    <td class="py-2 pr-4">
-                                        @if ($row['overdue'])
-                                            <x-filament::badge color="danger">{{ __('Overdue') }}</x-filament::badge>
-                                        @else
-                                            <x-filament::badge color="warning">{{ __('Due soon') }}</x-filament::badge>
-                                        @endif
-                                    </td>
-                                    <td class="py-2 pr-4 text-right">
-                                        {{-- Ojo: dentro de un tag <x-...> Blade NO compila directivas como @js (llegaban
-                                             literales al navegador → SyntaxError en Alpine). Se usa {{ Js::from(...) }}. --}}
-                                        <x-filament::button
-                                            size="xs"
-                                            color="warning"
-                                            icon="heroicon-o-wrench-screwdriver"
-                                            wire:click="mountAction('scheduleMaintenance', {{ \Illuminate\Support\Js::from(['vehicle_id' => $row['vehicle_id']]) }})"
-                                        >
-                                            {{ __('Schedule order') }}
-                                        </x-filament::button>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+            @livewire(\App\Livewire\FleetDueMaintenanceTable::class, ['ordersUrl' => $ordersUrl], 'fleet-due-maintenance')
         </x-filament::section>
 
-        {{-- 2) Licencias y documentos por vencer o vencidos — enlace al recurso del dueño (sin command) --}}
+        {{-- 2) Licencias y documentos por vencer o vencidos — tabla Filament de SOLO lectura (enlace al dueño). --}}
         <x-filament::section>
             <x-slot name="heading">
                 {{ __('Licenses & documents expiring') }}
@@ -79,54 +25,10 @@
                 {{ __('Driver licenses and fleet documents that are expired or due within 30 days.') }}
             </x-slot>
 
-            @if (count($documents) === 0)
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('All documents and licenses are up to date.') }}</p>
-            @else
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="text-left text-gray-500 dark:text-gray-400">
-                                <th class="py-2 pr-4">{{ __('Status') }}</th>
-                                <th class="py-2 pr-4">{{ __('Type') }}</th>
-                                <th class="py-2 pr-4">{{ __('Driver / vehicle') }}</th>
-                                <th class="py-2 pr-4">{{ __('Document') }}</th>
-                                <th class="py-2 pr-4">{{ __('Expires on') }}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($documents as $row)
-                                <tr class="border-t border-gray-200 dark:border-gray-700">
-                                    <td class="py-2 pr-4">
-                                        @php
-                                            $color = match ($row['threshold']) {
-                                                \Logistics\Fleet\Application\ReadModel\ExpiringDocumentView::THRESHOLD_EXPIRED => 'danger',
-                                                \Logistics\Fleet\Application\ReadModel\ExpiringDocumentView::THRESHOLD_DUE_SOON => 'warning',
-                                                default => 'info',
-                                            };
-                                        @endphp
-                                        <x-filament::badge :color="$color">{{ $row['threshold_label'] }}</x-filament::badge>
-                                    </td>
-                                    <td class="py-2 pr-4">
-                                        <x-filament::badge color="gray">{{ $row['owner_type_label'] }}</x-filament::badge>
-                                    </td>
-                                    <td class="py-2 pr-4 font-medium">
-                                        @if ($row['url'] !== null)
-                                            <x-filament::link :href="$row['url']">{{ $row['owner_label'] }}</x-filament::link>
-                                        @else
-                                            {{ $row['owner_label'] }}
-                                        @endif
-                                    </td>
-                                    <td class="py-2 pr-4">{{ $row['document_type_label'] }}</td>
-                                    <td class="py-2 pr-4">{{ $row['expires_on'] }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+            @livewire(\App\Livewire\FleetExpiringDocumentsTable::class, [], 'fleet-expiring-documents')
         </x-filament::section>
 
-        {{-- 3) Odómetros atrasados / sin lectura reciente — acción inline: registrar lectura (RecordOdometer) --}}
+        {{-- 3) Odómetros atrasados / sin lectura reciente — tabla Filament con acción por fila «Record odometer». --}}
         <x-filament::section>
             <x-slot name="heading">
                 {{ __('Stale odometer readings') }}
@@ -134,54 +36,8 @@
             <x-slot name="description">
                 {{ __('Vehicles without a recent odometer reading.') }}
             </x-slot>
-            @if ($readingsUrl !== null)
-                <x-slot name="headerEnd">
-                    <x-filament::link :href="$readingsUrl" size="sm">
-                        {{ __('Open odometer readings') }}
-                    </x-filament::link>
-                </x-slot>
-            @endif
 
-            @if (count($stale) === 0)
-                <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('All vehicles have recent odometer readings.') }}</p>
-            @else
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm">
-                        <thead>
-                            <tr class="text-left text-gray-500 dark:text-gray-400">
-                                <th class="py-2 pr-4">{{ __('Vehicle') }}</th>
-                                <th class="py-2 pr-4">{{ __('Last reading') }}</th>
-                                <th class="py-2 pr-4">{{ __('Days since reading') }}</th>
-                                <th class="py-2 pr-4"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($stale as $row)
-                                <tr class="border-t border-gray-200 dark:border-gray-700">
-                                    <td class="py-2 pr-4 font-medium">{{ $row['vehicle'] }}</td>
-                                    <td class="py-2 pr-4">{{ $row['last_read_at'] ?? __('Never') }}</td>
-                                    <td class="py-2 pr-4">
-                                        @if ($row['days_since'] === null)
-                                            <x-filament::badge color="danger">{{ __('Never') }}</x-filament::badge>
-                                        @else
-                                            <x-filament::badge color="warning">{{ $row['days_since'] }}</x-filament::badge>
-                                        @endif
-                                    </td>
-                                    <td class="py-2 pr-4 text-right">
-                                        <x-filament::button
-                                            size="xs"
-                                            icon="heroicon-o-arrow-trending-up"
-                                            wire:click="mountAction('recordOdometer', {{ \Illuminate\Support\Js::from(['vehicle_id' => $row['vehicle_id']]) }})"
-                                        >
-                                            {{ __('Record reading') }}
-                                        </x-filament::button>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+            @livewire(\App\Livewire\FleetStaleOdometerTable::class, ['readingsUrl' => $readingsUrl], 'fleet-stale-odometer')
         </x-filament::section>
 
         {{-- 4) KPI de combustible del día + precio de diésel vigente --}}

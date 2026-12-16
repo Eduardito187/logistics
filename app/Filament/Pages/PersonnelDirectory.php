@@ -7,9 +7,19 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\StoreUserResource;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
+use Filament\Support\Enums\FontWeight;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Livewire\Attributes\Computed;
 use Logistics\Access\Presentation\Filament\Resources\UserResource;
 use Logistics\Fleet\Presentation\Filament\Resources\DriverResource;
 use Logistics\Fleet\Presentation\Filament\Resources\HelperResource;
@@ -18,14 +28,18 @@ use Throwable;
 
 /**
  * Directorio unificado de PERSONAS (CRM): choferes, ayudantes y usuarios son personas con roles distintos;
- * acá se ven y se gestionan como lo que son —personas— en un solo lugar, con su tipo, documento, contacto,
- * estado y un enlace a su ficha. El DOMINIO sigue separado (Driver/Helper/User son agregados distintos con
- * sus reglas); lo que se unifica es la EXPERIENCIA del admin. SOLO lectura y tolerante; sin UUID visible.
+ * acá se ven y se gestionan como lo que son —personas— en un solo lugar. El DOMINIO sigue separado
+ * (Driver/Helper/User son agregados distintos); lo que se unifica es la EXPERIENCIA del admin.
  *
- * Página cockpit (capa `.distrack-cockpit`, español directo), alcance de oficina, grupo Personal.
+ * Ahora es una TABLA nativa de Filament con datos a medida (`->records()`): las tres fuentes se fusionan en
+ * memoria y la propia tabla da búsqueda, orden y paginación reales (antes era un listado armado a mano). Cada
+ * fila enlaza a la ficha de su persona. SOLO lectura y tolerante; sin UUID visible; alcance de oficina.
  */
-final class PersonnelDirectory extends Page
+final class PersonnelDirectory extends Page implements HasActions, HasForms, HasTable
 {
+    use InteractsWithActions;
+    use InteractsWithForms;
+    use InteractsWithTable;
     use OfficeOnly;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-users';
@@ -33,9 +47,6 @@ final class PersonnelDirectory extends Page
     protected static ?int $navigationSort = -1;
 
     protected string $view = 'filament.pages.personnel-directory';
-
-    /** Texto de búsqueda (nombre, documento, teléfono o email). */
-    public string $search = '';
 
     // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
     // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
@@ -59,15 +70,22 @@ final class PersonnelDirectory extends Page
         return 'Directorio de personas';
     }
 
-    public function getHeading(): string
+    /** Resumen por tipo como subtítulo (antes era una tira de KPIs hecha a mano). */
+    public function getSubheading(): string
     {
-        return '';
+        $c = $this->counts();
+
+        return __(':drivers drivers · :helpers helpers · :users users', [
+            'drivers' => $c['drivers'],
+            'helpers' => $c['helpers'],
+            'users' => $c['users'],
+        ]);
     }
 
     /**
      * Accesos «gestionar» a las listas CRUD de cada rol, que ya NO viven en el menú (su hogar es este
      * Directorio). Así cada recurso demotado sigue alcanzable desde su sección de pertenencia, sin
-     * ensuciar la navegación con un ítem por rol. Mismo patrón «avanzado» del calendario y el mapa.
+     * ensuciar la navegación con un ítem por rol.
      *
      * @return array<int, Action>
      */
@@ -82,15 +100,97 @@ final class PersonnelDirectory extends Page
     }
 
     /**
+     * Tabla de personas con datos a medida: fusiona choferes, ayudantes y usuarios, y aplica búsqueda, orden
+     * y paginación en memoria (no hay un único modelo Eloquent). Clave estable por tipo + nombre + contacto.
+     */
+    public function table(Table $table): Table
+    {
+        return $table
+            ->records(fn (int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator => $this->peopleRecords($page, $recordsPerPage, $search, $sortColumn, $sortDirection))
+            ->columns([
+                TextColumn::make('name')
+                    ->label(__('Person'))
+                    ->weight(FontWeight::SemiBold)
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('type')
+                    ->label(__('Type'))
+                    ->badge()
+                    ->color(fn (array $record): string => match ((string) ($record['tone'] ?? '')) {
+                        'agent' => 'info',
+                        'warning' => 'warning',
+                        'positive' => 'success',
+                        'danger' => 'danger',
+                        default => 'gray',
+                    })
+                    ->sortable(),
+                TextColumn::make('document')
+                    ->label(__('ID document'))
+                    ->placeholder('—'),
+                TextColumn::make('contact')
+                    ->label(__('Contact'))
+                    ->placeholder('—')
+                    ->icon('heroicon-m-at-symbol'),
+                TextColumn::make('active')
+                    ->label(__('Status'))
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? __('Active') : __('Inactive'))
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger')
+                    ->sortable(),
+            ])
+            ->recordActions([
+                Action::make('profile')
+                    ->label(__('View profile'))
+                    ->icon('heroicon-m-arrow-right')
+                    ->iconPosition('after')
+                    ->link()
+                    ->visible(fn (array $record): bool => is_string($record['url'] ?? null) && $record['url'] !== '')
+                    ->url(fn (array $record): string => (string) $record['url']),
+            ])
+            ->defaultSort('name', 'asc')
+            ->paginated([25, 50, 100])
+            ->emptyStateHeading(__('No people yet'))
+            ->emptyStateDescription(__('Drivers, helpers and users show up here as soon as they are registered.'))
+            ->emptyStateIcon('heroicon-o-users');
+    }
+
+    /**
+     * Resuelve la página pedida por la tabla: fusiona las tres fuentes (con la búsqueda ya aplicada en SQL),
+     * ordena y pagina en memoria. Tolerante: ante cualquier error devuelve una página vacía.
+     *
+     * @return LengthAwarePaginator<string, array{name: string, type: string, tone: string, document: ?string, contact: ?string, active: bool, url: ?string}>
+     */
+    private function peopleRecords(int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator
+    {
+        $all = Collection::make($this->buildPeople(trim((string) $search)));
+
+        $column = in_array($sortColumn, ['name', 'type', 'document', 'contact', 'active'], true) ? $sortColumn : 'name';
+        $descending = $sortDirection === 'desc';
+        $all = $all->sortBy(
+            static fn (array $row): string => mb_strtolower((string) ($row[$column] ?? '')),
+            SORT_NATURAL,
+            $descending,
+        )->values();
+
+        $total = $all->count();
+
+        $records = [];
+        foreach ($all->forPage($page, $recordsPerPage) as $row) {
+            $key = 'person:'.hash('sha256', $row['type'].'|'.$row['name'].'|'.((string) ($row['contact'] ?? '')));
+            $records[$key] = $row;
+        }
+
+        return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);
+    }
+
+    /**
      * Todas las personas (choferes + ayudantes + usuarios), con su tipo, contacto, estado y enlace a su
-     * ficha. Ordenadas por nombre. Filtradas por la búsqueda.
+     * ficha, filtradas por la búsqueda. El orden fino lo aplica la tabla.
      *
      * @return list<array{name: string, type: string, tone: string, document: ?string, contact: ?string, active: bool, url: ?string}>
      */
-    #[Computed]
-    public function people(): array
+    private function buildPeople(string $term): array
     {
-        $term = trim($this->search);
         $out = [];
 
         foreach ($this->drivers($term) as $r) {
@@ -103,18 +203,15 @@ final class PersonnelDirectory extends Page
             $out[] = $r;
         }
 
-        usort($out, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
-
         return $out;
     }
 
     /**
-     * Conteos por tipo para la tira de KPIs.
+     * Conteos por tipo para el subtítulo.
      *
      * @return array{drivers: int, helpers: int, users: int}
      */
-    #[Computed]
-    public function counts(): array
+    private function counts(): array
     {
         try {
             return [

@@ -45,6 +45,10 @@ final class Configuration extends Page implements HasForms
     /** @var array<string, mixed> */
     public array $data = [];
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Configuration» del hub
+    // «Integrations & system», la tarjeta «Settings» de la pantalla de inicio y el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Settings');
