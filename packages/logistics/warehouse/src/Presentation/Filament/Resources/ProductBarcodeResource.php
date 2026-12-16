@@ -61,6 +61,12 @@ final class ProductBarcodeResource extends Resource
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-qr-code';
 
+    // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

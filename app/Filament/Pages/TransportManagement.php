@@ -33,6 +33,13 @@ final class TransportManagement extends Page
     /** Ventana del período en días (botones 7 / 30 / 90); solo reselecciona la lectura, no muta nada. */
     public int $days = 30;
 
+    // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
+    // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Fleet & people');

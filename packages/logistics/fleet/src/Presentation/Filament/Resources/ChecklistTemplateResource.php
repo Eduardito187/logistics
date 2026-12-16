@@ -44,6 +44,14 @@ final class ChecklistTemplateResource extends Resource
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-list';
 
+    // Fuera del menú global: el hogar de este recurso es el hub «Notifications & devices»
+    // (NotificationsSettingsHub), que agrupa mensajería y catálogos de apoyo en tarjetas llanas.
+    // (Reemplaza el viejo anidamiento bajo "Configuration".)
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     // Vive en «Configuración» (grupo Administration), al mismo nivel que outbox, versiones de configuración e
     // impresoras de red: las plantillas del checklist son configuración del sistema, no un ítem de flota.
     public static function getNavigationGroup(): string

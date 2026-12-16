@@ -74,6 +74,13 @@ final class VehicleResource extends Resource
 
     protected static ?int $navigationSort = 10;
 
+    // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
+    // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Fleet & people');

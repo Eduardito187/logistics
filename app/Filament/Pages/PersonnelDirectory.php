@@ -37,6 +37,13 @@ final class PersonnelDirectory extends Page
     /** Texto de búsqueda (nombre, documento, teléfono o email). */
     public string $search = '';
 
+    // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
+    // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Fleet & people');

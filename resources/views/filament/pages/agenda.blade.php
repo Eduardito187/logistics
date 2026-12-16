@@ -85,7 +85,7 @@
                                             · {{ $task['author'] }}@if($task['due']) · vence {{ $task['due'] }}@endif
                                         </small>
                                     </span>
-                                    <button type="button" wire:click="completeTask({{ $task['id'] }})" class="ck-pill ck-pill--positive" style="border:0;cursor:pointer">Marcar hecha</button>
+                                    <button type="button" wire:click="completeTask({{ $task['id'] }})" class="ck-pill ck-pill--positive" style="border:0;cursor:pointer">{{ __('Mark done') }}</button>
                                 </div>
                             @endforeach
                         </div>

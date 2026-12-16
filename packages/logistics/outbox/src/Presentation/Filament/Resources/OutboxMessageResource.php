@@ -72,6 +72,14 @@ final class OutboxMessageResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'event_name';
 
+    // Fuera del menú global: el hogar de este recurso es el hub «Integrations & system» (IntegrationsHub),
+    // que agrupa el plumbing SAP y la mecánica interna (outbox, versiones de config) en tarjetas llanas.
+    // (Reemplaza el viejo anidamiento bajo "Configuration".)
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Settings');

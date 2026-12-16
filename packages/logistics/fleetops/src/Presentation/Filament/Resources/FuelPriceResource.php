@@ -11,6 +11,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -45,6 +46,13 @@ final class FuelPriceResource extends Resource
     protected static ?string $model = FuelPriceRecord::class;
 
     protected static ?string $recordTitleAttribute = 'fuel_type';
+
+    // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
+    // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getNavigationGroup(): string
     {
@@ -118,9 +126,15 @@ final class FuelPriceResource extends Resource
                 ->native(false)
                 ->default(date('Y-m-d'))
                 ->required(),
-            TextInput::make('source')
-                ->label(__('Source'))
-                ->maxLength(255),
+            // Campo opcional y poco usado: va en una sección «Advanced options» colapsada para no recargar
+            // el alta (Ola 3 — formularios más simples por defecto).
+            Section::make(__('Advanced options'))
+                ->collapsed()
+                ->schema([
+                    TextInput::make('source')
+                        ->label(__('Source'))
+                        ->maxLength(255),
+                ]),
         ]);
     }
 
