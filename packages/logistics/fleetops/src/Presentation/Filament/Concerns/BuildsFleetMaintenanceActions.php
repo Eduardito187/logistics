@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\FleetOps\Presentation\Filament\Concerns;
 
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Field;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -33,7 +34,7 @@ trait BuildsFleetMaintenanceActions
     /**
      * Esquema del formulario de «Schedule maintenance order» (idéntico en la cabecera y en la fila).
      *
-     * @return list<\Filament\Forms\Components\Field>
+     * @return list<Field>
      */
     protected function maintenanceFormSchema(): array
     {
@@ -95,7 +96,7 @@ trait BuildsFleetMaintenanceActions
     /**
      * Esquema del formulario de «Record odometer reading» (idéntico en la cabecera y en la fila).
      *
-     * @return list<\Filament\Forms\Components\Field>
+     * @return list<Field>
      */
     protected function odometerFormSchema(): array
     {

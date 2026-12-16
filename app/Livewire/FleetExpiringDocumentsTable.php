@@ -124,7 +124,7 @@ final class FleetExpiringDocumentsTable extends Component implements HasActions,
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $key = md5(((string) ($row['owner_label'] ?? '')).'|'.((string) ($row['document_type_label'] ?? '')).'|'.((string) ($row['expires_on'] ?? '')));
+            $key = hash('sha256', ((string) ($row['owner_label'] ?? '')).'|'.((string) ($row['document_type_label'] ?? '')).'|'.((string) ($row['expires_on'] ?? '')));
             $records['doc:'.$key] = $row;
         }
 

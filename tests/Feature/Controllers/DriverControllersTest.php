@@ -28,7 +28,7 @@ function driverAccount(): User
 it('la página de login del chofer renderiza cuando no hay sesión', function (): void {
     $this->get('/app/login')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Driver/Login'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Driver/Login', false));
 });
 
 it('un chofer ya logueado es redirigido a su ruta', function (): void {
@@ -63,7 +63,7 @@ it('«mi ruta» muestra hasRoute=false cuando el chofer no tiene ruta', function
     $this->actingAs(driverAccount())
         ->get('/app/driver')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Driver/Today')->where('hasRoute', false));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Driver/Today', false)->where('hasRoute', false));
 });
 
 it('iniciar ruta sin ruta asignada vuelve con error', function (): void {

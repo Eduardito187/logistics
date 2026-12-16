@@ -195,7 +195,7 @@ final class StockReconciliation extends Page implements HasActions, HasForms, Ha
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $records['sku:'.md5((string) ($row['sku'] ?? ''))] = $row;
+            $records['sku:'.hash('sha256', (string) ($row['sku'] ?? ''))] = $row;
         }
 
         return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);

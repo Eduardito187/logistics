@@ -34,7 +34,7 @@
     aria-modal="true"
     aria-labelledby="dtk-onb-title"
 >
-    <div class="w-full max-w-md rounded-2xl border border-white/10 bg-gray-900 p-6 text-gray-100 shadow-2xl" @click.stop>
+    <div class="w-full max-w-md rounded-2xl border border-white/10 bg-gray-900 p-6 text-gray-100 shadow-2xl" @click.stop @keydown.stop>
         <div class="mb-4 flex items-start justify-between gap-4">
             <h2 id="dtk-onb-title" class="text-lg font-semibold" x-text="steps[step].title"></h2>
             <button

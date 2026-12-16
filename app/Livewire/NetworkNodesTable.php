@@ -114,7 +114,7 @@ final class NetworkNodesTable extends Component implements HasActions, HasForms,
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $records['node:'.md5((string) ($row['label'] ?? ''))] = $row;
+            $records['node:'.hash('sha256', (string) ($row['label'] ?? ''))] = $row;
         }
 
         return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);

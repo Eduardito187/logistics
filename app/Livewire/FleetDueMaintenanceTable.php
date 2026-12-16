@@ -152,7 +152,7 @@ final class FleetDueMaintenanceTable extends Component implements HasActions, Ha
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $key = md5(((string) $row['vehicle_id']).'|'.((string) $row['service_kind']).'|'.((string) ($row['next_due_at'] ?? '')).'|'.((string) ($row['next_due_km'] ?? '')));
+            $key = hash('sha256', ((string) $row['vehicle_id']).'|'.((string) $row['service_kind']).'|'.((string) ($row['next_due_at'] ?? '')).'|'.((string) ($row['next_due_km'] ?? '')));
             $records['due:'.$key] = $row;
         }
 

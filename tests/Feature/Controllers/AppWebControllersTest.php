@@ -15,11 +15,11 @@ beforeEach(function (): void {
 it('la landing /app renderiza el componente Home', function (): void {
     $this->get('/app')
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Home'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Home', false));
 });
 
 it('track con un token inexistente responde 404 con la página NotFound', function (): void {
     $this->get('/app/track/token-que-no-existe')
         ->assertStatus(404)
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Track/NotFound'));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Track/NotFound', false));
 });

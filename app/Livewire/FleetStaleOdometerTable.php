@@ -137,7 +137,7 @@ final class FleetStaleOdometerTable extends Component implements HasActions, Has
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $records['stale:'.md5((string) $row['vehicle_id'])] = $row;
+            $records['stale:'.hash('sha256', (string) $row['vehicle_id'])] = $row;
         }
 
         return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);

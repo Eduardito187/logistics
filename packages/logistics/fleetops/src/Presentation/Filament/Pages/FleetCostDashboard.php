@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Presentation\Filament\Pages;
 
+use App\Livewire\FleetDueMaintenanceTable;
+use App\Livewire\FleetExpiringDocumentsTable;
+use App\Livewire\FleetStaleOdometerTable;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -39,11 +42,11 @@ use Throwable;
  *
  * La página se ordena por lo que requiere acción AHORA y deja los KPIs de costo al final. Las tres listas de
  * excepciones son ahora tablas Filament anidadas (orden/búsqueda/paginación reales), no tablas HTML a mano:
- *   1. Mantenimientos vencidos / por vencer → {@see \App\Livewire\FleetDueMaintenanceTable}, con la acción
+ *   1. Mantenimientos vencidos / por vencer → {@see FleetDueMaintenanceTable}, con la acción
  *      por fila «Schedule order» que despacha ScheduleMaintenance al bus CQRS.
- *   2. Licencias y documentos por vencer o vencidos → {@see \App\Livewire\FleetExpiringDocumentsTable}
+ *   2. Licencias y documentos por vencer o vencidos → {@see FleetExpiringDocumentsTable}
  *      (contexto fleet, SOLO lectura cross-context por el QueryBus; no se duplica la lógica de dominio).
- *   3. Vehículos sin lectura de odómetro reciente → {@see \App\Livewire\FleetStaleOdometerTable}, con la
+ *   3. Vehículos sin lectura de odómetro reciente → {@see FleetStaleOdometerTable}, con la
  *      acción por fila «Record odometer» que despacha RecordOdometer.
  *   4. KPI de combustible del día (GetDailyFuelSpend) con el precio de diésel vigente (GetCurrentFuelPrice).
  *   5. Resumen de costos (TCO) y costo por km de un vehículo en un rango (GetVehicleCostSummary): se mantiene,
@@ -64,7 +67,7 @@ final class FleetCostDashboard extends Page
     /**
      * Clave de caché de la proyección "última lectura por vehículo" (se invalida al registrar una lectura).
      * Sigue viviendo aquí porque la comparten {@see BuildsFleetMaintenanceActions} (al registrar odómetro) y
-     * {@see \App\Livewire\FleetStaleOdometerTable} (al leer los atrasados).
+     * {@see FleetStaleOdometerTable} (al leer los atrasados).
      */
     public const LAST_READS_CACHE_KEY = 'fleet-cost:odometer-last-reads';
 

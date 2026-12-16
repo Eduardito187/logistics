@@ -174,7 +174,7 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $records['entry:'.md5((string) ($row['reference'] ?? '').'|'.(string) ($row['deadline'] ?? ''))] = $row;
+            $records['entry:'.hash('sha256', (string) ($row['reference'] ?? '').'|'.(string) ($row['deadline'] ?? ''))] = $row;
         }
 
         return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);

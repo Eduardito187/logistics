@@ -176,7 +176,7 @@ final class PersonnelDirectory extends Page implements HasActions, HasForms, Has
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $key = 'person:'.md5($row['type'].'|'.$row['name'].'|'.((string) ($row['contact'] ?? '')));
+            $key = 'person:'.hash('sha256', $row['type'].'|'.$row['name'].'|'.((string) ($row['contact'] ?? '')));
             $records[$key] = $row;
         }
 

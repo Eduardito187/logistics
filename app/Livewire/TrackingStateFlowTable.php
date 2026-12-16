@@ -117,7 +117,7 @@ final class TrackingStateFlowTable extends Component implements HasActions, HasF
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $records['state:'.md5((string) ($row['state'] ?? ''))] = $row;
+            $records['state:'.hash('sha256', (string) ($row['state'] ?? ''))] = $row;
         }
 
         return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);

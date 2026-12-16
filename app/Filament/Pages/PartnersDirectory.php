@@ -154,7 +154,7 @@ final class PartnersDirectory extends Page implements HasActions, HasForms, HasT
 
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
-            $key = 'partner:'.md5($row['type'].'|'.$row['name'].'|'.((string) ($row['document'] ?? '')));
+            $key = 'partner:'.hash('sha256', $row['type'].'|'.$row['name'].'|'.((string) ($row['document'] ?? '')));
             $records[$key] = $row;
         }
 
