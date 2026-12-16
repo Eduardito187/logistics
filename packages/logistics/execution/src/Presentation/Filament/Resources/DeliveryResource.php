@@ -181,7 +181,9 @@ final class DeliveryResource extends Resource
                 TextColumn::make('vehicle.plate')
                     ->label(__('Vehicle'))
                     ->searchable()
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    // Mobile: secundaria; en el teléfono bastan pedido + estado.
+                    ->visibleFrom('md'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()
@@ -192,16 +194,22 @@ final class DeliveryResource extends Resource
                     ->badge()
                     ->color('danger')
                     ->formatStateUsing(static fn (?string $state): ?string => $state === null ? null : self::failureReasonLabel($state))
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('pod_captured_at')
                     ->label(__('Delivered at'))
                     ->dateTime()
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: fecha secundaria; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 TextColumn::make('created_at')
                     ->label(__('Opened at'))
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: fecha muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
             ])
             ->filters([
                 SelectFilter::make('status')

@@ -502,7 +502,9 @@ final class ShipmentResource extends Resource
                     ->label(__('Source'))
                     ->badge()
                     ->formatStateUsing(static fn (string $state): string => self::sources()[$state] ?? $state)
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: secundaria; en el teléfono bastan referencia + cliente + estado.
+                    ->visibleFrom('lg'),
                 TextColumn::make('customer_name')
                     ->label(__('Customer name'))
                     ->searchable()
@@ -510,7 +512,9 @@ final class ShipmentResource extends Resource
                 TextColumn::make('address_text')
                     ->label(__('Delivery address'))
                     ->limit(50)
-                    ->wrap(),
+                    ->wrap()
+                    // Mobile: la dirección es larga; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 TextColumn::make('address_confidence')
                     ->label(__('Confidence'))
                     ->badge()
@@ -521,7 +525,9 @@ final class ShipmentResource extends Resource
                         'MEDIUM' => 'warning',
                         default => 'danger',
                     })
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria (score de geocodificación); solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()

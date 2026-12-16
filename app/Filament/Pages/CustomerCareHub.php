@@ -19,8 +19,9 @@ use Logistics\Tracking\Presentation\Filament\Resources\ShipmentTrackingResource;
  * tarea de posventa, cada una entrando directo a su pantalla real.
  *
  * Solo presentación: cada tarjeta apunta a un recurso real y aparece solo si el usuario puede acceder.
- * Alcance de oficina (administrador/supervisor); el seguimiento de envíos, de acceso más amplio, sigue
- * visible en el menú por su cuenta (lo usan roles de campo), y acá aparece como atajo para la oficina.
+ * Alcance de oficina (administrador/supervisor). Tras el rediseño del menú (solo hubs en la barra), el
+ * seguimiento de envíos vive como tarjeta de este hub; los roles de campo lo usan desde la app y la barra
+ * inferior mobile, no desde el menú lateral del backoffice.
  */
 final class CustomerCareHub extends SectionHubPage
 {
@@ -28,7 +29,8 @@ final class CustomerCareHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-lifebuoy';
 
-    protected static ?int $navigationSort = 4;
+    // Banda de hubs (Ola 9, ver DispatchHub): segundo del grupo «Orders & customers» (posventa, tras la venta).
+    protected static ?int $navigationSort = -13;
 
     protected static string $routePath = '/customer-care';
 

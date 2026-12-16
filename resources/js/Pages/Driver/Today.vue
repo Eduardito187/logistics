@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
+import AppShell from '../../Components/distrack/AppShell.vue';
+import EmptyState from '../../Components/distrack/EmptyState.vue';
 
 const props = defineProps({
     hasRoute: { type: Boolean, default: false },
@@ -44,24 +46,17 @@ const confirmDeliver = (stop) => {
 <template>
     <Head><title>Mi ruta de hoy</title></Head>
 
-    <div class="min-h-screen bg-neutral-950 text-neutral-100">
-        <!-- Cabecera -->
-        <header class="sticky top-0 z-10 border-b border-white/10 bg-neutral-950/90 backdrop-blur">
-            <div class="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
-                <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg" style="background:#e30613">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4">
-                        <path d="M3 7h11v8H3z" /><path d="M14 10h4l3 3v2h-7z" /><circle cx="7" cy="17" r="1.6" /><circle cx="17" cy="17" r="1.6" />
-                    </svg>
-                </span>
-                <div class="min-w-0">
-                    <p class="truncate text-sm font-bold leading-tight">{{ driverName }}</p>
-                    <p class="text-xs text-neutral-400">Camión {{ plate }}</p>
-                </div>
-                <button class="ml-auto rounded-lg border border-white/10 px-3 py-1.5 text-xs text-neutral-300 hover:bg-white/5" @click="logout">Salir</button>
+    <AppShell sticky>
+        <!-- Datos del chofer + salir, en la barra de marca. -->
+        <template #header-end>
+            <div class="min-w-0 text-right">
+                <p class="truncate text-sm font-bold leading-tight">{{ driverName }}</p>
+                <p class="text-xs text-neutral-400">Camión {{ plate }}</p>
             </div>
-        </header>
+            <button class="shrink-0 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-neutral-300 hover:bg-white/5" @click="logout">Salir</button>
+        </template>
 
-        <main class="mx-auto max-w-xl px-4 py-5">
+        <template #default>
             <!-- Flash -->
             <p v-if="flash.success" class="mb-4 rounded-xl bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">{{ flash.success }}</p>
             <p v-if="flash.error" class="mb-4 rounded-xl bg-red-500/15 px-4 py-3 text-sm text-red-300 ring-1 ring-red-500/30">{{ flash.error }}</p>
@@ -131,10 +126,11 @@ const confirmDeliver = (stop) => {
             </template>
 
             <!-- Sin ruta hoy -->
-            <div v-else class="rounded-2xl border border-white/10 bg-neutral-900/60 p-6 text-center">
-                <p class="text-sm text-neutral-300">No tenés una ruta asignada para hoy.</p>
-                <p class="mt-1 text-xs text-neutral-500">Cuando la central publique tu ruta, aparecerá acá.</p>
-            </div>
-        </main>
-    </div>
+            <EmptyState
+                v-else
+                title="No tenés una ruta asignada para hoy."
+                hint="Cuando la central publique tu ruta, aparecerá acá."
+            />
+        </template>
+    </AppShell>
 </template>

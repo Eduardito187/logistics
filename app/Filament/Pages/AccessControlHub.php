@@ -25,7 +25,8 @@ final class AccessControlHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-shield-check';
 
-    protected static ?int $navigationSort = 2;
+    // Banda de hubs (Ola 9, ver DispatchHub): lidera el grupo «Settings» (seguridad primero).
+    protected static ?int $navigationSort = -14;
 
     protected static string $routePath = '/settings-access';
 

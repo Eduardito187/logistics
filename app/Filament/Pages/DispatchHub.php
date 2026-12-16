@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Support\PendingWorkCounts;
 use BackedEnum;
 use Logistics\Capacity\Presentation\Filament\Pages\DispatchCalendar;
 use Logistics\Execution\Presentation\Filament\Pages\LastMileBoard;
@@ -22,9 +23,14 @@ use Logistics\Treasury\Presentation\Filament\Resources\CashSessionResource;
  */
 final class DispatchHub extends SectionHubPage
 {
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';
+    // Ícono de salida (par semántico con la bandeja de entrada de «Receiving & supply», arrow-down-tray):
+    // acá la mercadería SALE. Libera el camión para «Fleet & people», que es el frente de vehículos.
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-arrow-up-tray';
 
-    protected static ?int $navigationSort = 2;
+    // Convención de orden (Ola 9): los hubs lideran su grupo con sort en la banda negativa [-14, -11]; los
+    // cockpits/recursos quedan en 0+. El hub líder del grupo va en -14 y los siguientes suben de a uno por
+    // orden de uso diario. En «Move goods», Despacho es el camino caliente del día → lidera el grupo.
+    protected static ?int $navigationSort = -14;
 
     protected static string $routePath = '/dispatch-hub';
 
@@ -41,6 +47,19 @@ final class DispatchHub extends SectionHubPage
     public static function getNavigationGroup(): string
     {
         return __('Move goods');
+    }
+
+    /** Señal viva en el menú (Ola 7): cuántas entregas están listas para salir hoy; 0 → sin badge. */
+    public static function getNavigationBadge(): ?string
+    {
+        $count = PendingWorkCounts::dispatchReady();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return PendingWorkCounts::dispatchReady() > 0 ? 'primary' : null;
     }
 
     public function hubEyebrow(): string
