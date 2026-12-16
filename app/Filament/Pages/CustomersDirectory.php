@@ -59,7 +59,7 @@ final class CustomersDirectory extends Page implements HasActions, HasForms, Has
         return 'Clientes';
     }
 
-    public function getSubheading(): ?string
+    public function getSubheading(): string
     {
         return __('Customers derived from their shipments. Search, sort and open each 360 profile.');
     }

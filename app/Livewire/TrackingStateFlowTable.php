@@ -115,6 +115,7 @@ final class TrackingStateFlowTable extends Component implements HasActions, HasF
 
         $total = $all->count();
 
+        /** @var array<string, array<string, mixed>> $records */
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
             $records['state:'.hash('sha256', (string) ($row['state'] ?? ''))] = $row;

@@ -135,6 +135,7 @@ final class FleetStaleOdometerTable extends Component implements HasActions, Has
 
         $total = $all->count();
 
+        /** @var array<string, array<string, mixed>> $records */
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
             $records['stale:'.hash('sha256', (string) $row['vehicle_id'])] = $row;

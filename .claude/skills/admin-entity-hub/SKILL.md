@@ -5,7 +5,9 @@ description: >-
   360" (cockpit de detalle) y "tucar" sus recursos dependientes fuera del menú hacia la sección «Gestión»
   de ese hub, filtrados a la entidad, sin huérfanos y sin UUIDs visibles. Usar al pedir "menos CRUD / más
   CRM", unificar ítems del menú, crear un hub de vehículo/chofer/envío/pedido/cliente/seller/carrier, o
-  mover un Resource suelto a la ficha de su entidad padre.
+  mover un Resource suelto a la ficha de su entidad padre. También cubre convertir un listado/directorio/tabla
+  HTML a mano del admin en una tabla Filament nativa con búsqueda/orden/paginación reales (Receta E), incluso
+  anidada como componente Livewire y con acciones CQRS por fila.
 ---
 
 # Admin entity hub — CRUD → CRM (Dismac logistics / Filament v4)
@@ -115,6 +117,55 @@ CONSULTA — p. ej. el checklist pre-salida se REALIZA desde el camión (Conduct
    UUID), EN QUÉ entidad, CUÁNDO, RESULTADO (badge), y el detalle (ítems con ✓/✗ como lista `->listWithLineBreaks()->bulleted()`).
 4. **Ajustar el test de cobertura** que renderizaba el create borrado (`CoverageResourcesRenderTest`): quitar el
    `Livewire::test(Create…)` + su import, o el gate de cobertura rompe.
+
+## Receta E — Listado/directorio HTML a mano → tabla Filament nativa (custom-data)
+
+Cuando una página del admin arma una `<table>`/lista a mano en Blade (filas en un `foreach`, "orden" como enlaces,
+sin búsqueda ni paginación reales), pasarla a una tabla Filament con datos a medida. Verificado dic 2026 (ola de
+rediseño): se convirtieron directorios (clientes, socios, personal), cockpits de lectura (importaciones, flujo de
+tracking, nodos de red) y las 3 tablas de excepción del FleetCostDashboard. Memoria [[handrolled-list-to-filament-table]].
+
+### 1. Tabla sin Eloquent = `->records()`
+```php
+use Illuminate\Pagination\LengthAwarePaginator;
+
+$table->records(function (int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator {
+    $rows = $this->rows();                         // el componente OBTIENE sus propios datos (QueryBus/DB), tolerante a fallos
+    if ($search !== null && $search !== '') { /* filtrar a mano sobre $rows */ }
+    if ($sortColumn !== null) { /* usort a mano */ }
+    $slice = array_slice($rows, ($page - 1) * $recordsPerPage, $recordsPerPage);
+    return new LengthAwarePaginator($slice, count($rows), $recordsPerPage, $page); // UN solo return (ver PHPStan abajo)
+})
+->columns([
+    TextColumn::make('name'),                                   // lee $record['name']
+    TextColumn::make('status')->badge()
+        ->state(fn (array $record) => $record['overdue'] ? 'Overdue' : 'Due soon')   // columna computada
+        ->color(fn (array $record) => $record['overdue'] ? 'danger' : 'warning'),
+]);
+```
+- **PHPStan nivel 8:** devolver `new LengthAwarePaginator(...)` en **un solo** `return`; varios returns con el
+  `$records` tipado por phpdoc rompen por invarianza de genéricos.
+- Las columnas leen **claves del array** (nunca UUID visible; resolver FK→valor legible al armar las filas).
+
+### 2. La página/componente que hospeda la tabla
+`implements HasActions, HasForms, HasTable` + `use InteractsWithActions, InteractsWithForms, InteractsWithTable`;
+la vista renderiza `{{ $this->table }}` (la tabla pinta sus propios modales de acción).
+
+### 3. Varias tablas en una página = un componente Livewire anidado por tabla
+Un `HasTable` por componente. Van en `app/Livewire/` (se autodescubren; NO hay precedente de `Livewire::component()`
+en packages). Embeber con `@livewire(\App\Livewire\X::class, [...params], 'clave-string')` dentro de
+`<x-filament::section>` (conservando encabezado/descripción del HTML viejo).
+
+### 4. Acción transaccional por fila (despachar un Command CQRS)
+Compartir el **schema del formulario + el método de despacho en un TRAIT** que usan la Page (acción de CABECERA, para
+cualquier entidad) y el componente anidado (acción POR FILA, `->fillForm(fn (array $record) => [...])` precargando la
+entidad de la fila). El componente obtiene sus propios datos en `->records()` para refrescarse solo tras la acción; si
+hay caché, el despacho hace `Cache::forget(<CLAVE pública>)`. **Esto SUPERA el gotcha #1 de abajo** (`@js()`+`mountAction`
+en botones HTML): una tabla nativa pasa `array $record` directo a la acción, sin `Js::from`.
+
+### 5. Qué NO convertir
+Cockpits/mapas/charts 3D, resultados ad-hoc de una acción (p. ej. desgloses por rango del FleetCostDashboard, que SE
+MANTIENEN como HTML), calendarios, scan, config estilo Magento. Solo se convierten DIRECTORIOS/LISTADOS de registros.
 
 ## Gotchas de Blade / Alpine / Livewire en el admin (vistos en producción de dev, 2026-11-11)
 

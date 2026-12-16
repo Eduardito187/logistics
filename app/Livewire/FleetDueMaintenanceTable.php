@@ -150,6 +150,7 @@ final class FleetDueMaintenanceTable extends Component implements HasActions, Ha
 
         $total = $all->count();
 
+        /** @var array<string, array<string, mixed>> $records */
         $records = [];
         foreach ($all->forPage($page, $recordsPerPage) as $row) {
             $key = hash('sha256', ((string) $row['vehicle_id']).'|'.((string) $row['service_kind']).'|'.((string) ($row['next_due_at'] ?? '')).'|'.((string) ($row['next_due_km'] ?? '')));

@@ -97,7 +97,14 @@ así: ahí el fix va en el código.
 ## Paso 3 — Recetas por tipo (fix por código)
 
 ### Security (vulnerabilities)
-- **S4790 hash débil** (`md5()`/`sha1()`), típico en una clave de caché → `hash('sha256', $x)`.
+- **S4790 hash débil** (`md5()`/`sha1()`), típico en una clave de caché → `hash('sha256', $x)`. En ESTE repo
+  cuenta como **vulnerability CRITICAL** (baja el Security Rating a D), no como hotspot. Nido recurrente
+  (confirmado PR 149, 9 de una: baja a D): los builders de datos custom de Filament/Livewire que arman una
+  clave sintética de fila para `->records()`/`LengthAwarePaginator` con `$records['x:'.md5(...)] = $row` (en
+  `app/Livewire/*Table.php`, `app/Filament/Pages/*Directory.php`, `StockReconciliation`, `ImportsCockpit`…).
+  Son claves NO criptográficas → `md5(` → `hash('sha256', ` (mismo paréntesis de cierre) deja el
+  comportamiento intacto. `grep -rn "md5\|sha1" app/Livewire app/Filament packages` para barrerlos todos de
+  una, no solo el del New Code.
 - **S5693 "content length limit"** en subida de archivo: dispara por el **string** de validación
   `['...,'file','image','max:N']` (NO por el valor — bajar `10240`→`8192` NO lo quita). Dodge con la
   regla-objeto fluida de Laravel `Illuminate\Validation\Rules\File`:
@@ -253,6 +260,14 @@ docker compose exec -T app composer audit --locked   # "No security vulnerabilit
 Laravel 13.x admite symfony 7.4 y 8 (`^7.4||^8.0`): el salto 7.4→8 es válido pero **verificar con la suite
 completa** que no rompe (el dueño la corre, [[owner-runs-full-suite]]).
 
+**Caso de un solo paquete (2026-12-16):** advisory medium de `nette/php-generator <4.2.5` (transitiva de
+`filament/support ^4.0`, lockeada en v4.2.4). El constraint ya admite el parche → NO se toca `composer.json`;
+`docker compose exec -T app composer update nette/php-generator --with-all-dependencies` sube a v4.2.5 y
+`composer audit --locked` queda en *"No security vulnerability advisories found."*. OJO: el
+`post-autoload-dump` corre `filament:upgrade` y puede republicar `public/{js,css}/filament/**` (si cambian,
+commitearlos junto con `composer.lock`; acá no cambiaron). Si hay un run de Pest en vuelo en el MISMO
+contenedor, esperá a que termine antes del `composer update` (reescribe `vendor/`).
+
 ## Paso 5 — DoD local antes de reportar (todo en Docker — SOLO si el dueño lo pide)
 
 Regla del dueño ([[no-docker-unless-asked]]): no levantar docker ni correr estos comandos por iniciativa
@@ -308,6 +323,15 @@ Para solo confirmar que la suite pasa (sin el gate de %), correrla **sin `--cove
 suficiente para validar un fix puntual; el % lo valida CI. Si hay que matar un run colgado:
 `docker compose exec -T app sh -c 'pkill -f "vendor/bin/pest"'` (el `TaskStop` del wrapper local NO mata el
 proceso dentro del contenedor).
+
+**🔴 Pest SOLO imprime la tabla de cobertura si la suite termina 100% VERDE (verificado 2026-12-16).** Una
+sola falla (aunque sea un test obsoleto que el working tree ya arregló pero el proceso corrió una versión
+vieja) SUPRIME TODA la tabla `--coverage`: el output termina en el resumen `Tests: N failed…` y nunca
+imprime los `%`. Si corriste la suite completa (~74 min con pcov) para medir cobertura y volvió con ≥1 FAIL,
+NO la vuelvas a correr a ciegas: primero arreglá/confirmá la falla (correr ESE archivo aislado para ver si ya
+pasa en el working tree), y recién entonces re-lanzá el `--coverage`. Referencia del último hito: suite
+completa **5849 passed / 0 fail**, **cobertura total 81.1 %** (app + todos los packages). Medir en background
+(`run_in_background`), no en foreground: tarda >1 h.
 
 **NO usar `pest --parallel`.** Las bases paralelas `logistics_test_test_1..4` NO tienen PostGIS (las
 migraciones no crean la extensión; solo el init de la imagen la puso en `logistics_test`) → ~1.000 fallas
@@ -372,6 +396,16 @@ Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
   aceptar escalar numérico, `$v = $this->option($k); is_numeric($v) ? (int) $v : $default;`. Regla general: un
   parser de opciones debe tolerar int Y string (programático vs CLI). Pista diagnóstica: si un conteo esperado
   sale igual a la suma de los defaults del `$signature`, las opciones no están llegando.
+- **Test de Inertia `->component('X')` exige que el .vue EXISTA → pasa local, falla en CI (2026-12-16).**
+  `AssertableInertia::component($value)` con el default `inertia.testing.ensure_pages_exist=true` (no hay
+  `config/inertia.php`) hace `app('inertia.view-finder')->find($value)` y revienta con *"Inertia page component
+  file [X] does not exist"* (`AssertableInertia.php:137`). Local (Windows) resuelve `resources/js/Pages/*.vue`
+  y pasa; el job `test` del CI NO los resuelve aunque estén commiteados y pusheados → fallas falsas (caso real:
+  `AppWebControllersTest` Home·Track/NotFound, `DriverControllersTest` Driver/Login·Driver/Today). **FIX: 2º arg
+  `$shouldExist = false`** → `$page->component('Home', false)`. Salta SOLO el lookup del archivo (la guarda en
+  `:133` no se entra); la aserción del NOMBRE del componente se mantiene. Es lo correcto en un test de BACKEND:
+  la existencia del .vue es cosa del build de frontend (mismo espíritu que `$this->withoutVite()`). NO crear un
+  `config/inertia.php` solo para esto. Ver [[ci-docker-vite-gotchas]].
 
 ### Pint a mano (el dueño suele prohibir docker)
 

@@ -66,7 +66,7 @@ final class PartnersDirectory extends Page implements HasActions, HasForms, HasT
     }
 
     /** Resumen por tipo como subtítulo (antes era una tira de KPIs hecha a mano). */
-    public function getSubheading(): ?string
+    public function getSubheading(): string
     {
         $c = $this->counts();
 
