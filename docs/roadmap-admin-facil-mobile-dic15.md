@@ -50,9 +50,10 @@ Cada ola valida contra estos 8 principios como checklist de aceptación.
 > **Estado (2026-12-15): las 6 olas (0–5) implementadas y verdes en estático** (Pint PASS 93 archivos +
 > PHPStan 8 [OK] sobre 88 de producción; es.json 3243 claves). La navegación bajó de **70 a 22 ítems visibles**
 > (11 hubs de sección + ~50 recursos tucados sin huérfanos). Ola 4: las task-cards de los hubs muestran
-> automáticamente el badge de pendientes que el recurso destino ya publica (`getNavigationBadge`). Tests escritos
-> (7 archivos), a la espera de la corrida de suite del dueño. El build del tema se compila en el deploy.
-> Detalle en memoria `admin-ease-mobile-roadmap-dic15`.
+> automáticamente el badge de pendientes que el recurso destino ya publica (`getNavigationBadge`).
+> **Verificado: 23 tests del feature + 137 del package network = 160 verdes (681 aserciones).** La suite
+> completa la corre el dueño; el build del tema se compila en el deploy. Detalle en memoria
+> `admin-ease-mobile-roadmap-dic15`.
 
 ## Ola 0 — Kit de diseño de navegación (fundaciones) ✅ IMPLEMENTADA
 
