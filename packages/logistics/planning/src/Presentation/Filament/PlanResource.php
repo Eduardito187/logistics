@@ -159,7 +159,9 @@ final class PlanResource extends Resource
                 TextColumn::make('stops_count')
                     ->label(__('Stops'))
                     ->counts('stops')
-                    ->alignCenter(),
+                    ->alignCenter()
+                    // Mobile: secundaria; bastan día + placa + estado del plan.
+                    ->visibleFrom('md'),
                 TextColumn::make('updated_at')
                     ->label(__('Updated'))
                     ->dateTime()

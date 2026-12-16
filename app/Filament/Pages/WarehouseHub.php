@@ -26,7 +26,8 @@ final class WarehouseHub extends SectionHubPage
 {
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-office-2';
 
-    protected static ?int $navigationSort = 6;
+    // Banda de hubs (Ola 9, ver DispatchHub): tercero del grupo «Move goods».
+    protected static ?int $navigationSort = -12;
 
     protected static string $routePath = '/warehouse-hub';
 

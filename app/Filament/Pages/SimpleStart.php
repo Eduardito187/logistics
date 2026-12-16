@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Enums\Role;
 use App\Filament\Concerns\BuildsTaskCards;
+use App\Filament\Support\PendingWorkCounts;
 use App\Models\User;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -83,27 +85,103 @@ final class SimpleStart extends Page
     /**
      * Las tarjetas de tarea que el usuario PUEDE ver, ya resueltas a {label, description, icon, tone, url, badge}.
      * Cada candidata apunta a una clase (página o recurso de Filament); se incluye solo si la clase existe y
-     * el usuario puede acceder (gating por rol/permiso automático, en el trait). El orden es el del flujo del día.
+     * el usuario puede acceder (gating por rol/permiso automático, en el trait).
+     *
+     * El ORDEN sale del rol (Ola 7): el campo que recibe ve Recibir/Despachar primero; el que reparte, el Mapa
+     * primero; admin y planificación, el orden del flujo del día. Es solo un preset de urgencia SOBRE el gating
+     * que ya existe (no muestra nada que el rol no pueda abrir). Las tareas núcleo suman su conteo de pendientes
+     * (señal viva cacheada, {@see PendingWorkCounts}) como badge, para decir de un vistazo dónde hay trabajo.
      *
      * @return list<array{label: string, description: ?string, icon: ?string, url: string, tone: string, badge: ?string, badgeTone: string}>
      */
     public function cards(): array
     {
-        return $this->resolveTaskCards([
+        // Señal viva: conteos baratos y cacheados (nunca rompen la home). Se arman como badge solo si hay > 0.
+        $dispatchReady = PendingWorkCounts::dispatchReady();
+        $incoming = PendingWorkCounts::incomingToReceive();
+
+        $candidates = [
             // Las tres tareas del día llevan a su ASISTENTE GUIADO (una decisión por pantalla), no al cockpit
             // denso: es el camino para quien recién empieza. Los cockpits completos siguen a un clic desde el
             // menú y desde la tarjeta «Full dashboard». Cada asistente se auto-filtra por su propio canAccess().
-            ['class' => DispatchGuide::class, 'label' => __('Dispatch orders'), 'description' => __('Send the ready orders out, one simple step at a time.'), 'icon' => 'heroicon-o-truck', 'tone' => 'primary'],
-            ['class' => PlanGuide::class, 'label' => __('Plan the day'), 'description' => __('Build the day\'s delivery route, one step at a time.'), 'icon' => 'heroicon-o-calendar-days'],
-            ['class' => ReceiveGuide::class, 'label' => __('Receive goods'), 'description' => __('Receive merchandise step by step, one screen at a time.'), 'icon' => 'heroicon-o-inbox-arrow-down'],
-            ['class' => LiveFleetMap::class, 'label' => __('Live map'), 'description' => __('Where every truck is, right now.'), 'icon' => 'heroicon-o-map'],
-            ['class' => CustomersDirectory::class, 'label' => __('Customers'), 'description' => __('Find a customer and see their orders.'), 'icon' => 'heroicon-o-user-group'],
-            ['class' => OrderPipeline::class, 'label' => __('Orders'), 'description' => __('Follow orders from start to delivery.'), 'icon' => 'heroicon-o-shopping-bag'],
-            ['class' => NetworkHub::class, 'label' => __('The network'), 'description' => __('Stores, distribution centers and pickup points.'), 'icon' => 'heroicon-o-building-storefront'],
-            ['class' => Warehouse3DTwin::class, 'label' => __('Warehouse in 3D'), 'description' => __('Design and view the warehouse layout.'), 'icon' => 'heroicon-o-cube'],
-            ['class' => KpiDashboard::class, 'label' => __('How are we doing?'), 'description' => __('The key numbers at a glance.'), 'icon' => 'heroicon-o-chart-bar'],
-            ['class' => ControlTower::class, 'label' => __('Full dashboard'), 'description' => __('The complete operations control tower.'), 'icon' => 'heroicon-o-signal'],
-            ['class' => Configuration::class, 'label' => __('Settings'), 'description' => __('Platform options and setup.'), 'icon' => 'heroicon-o-cog-6-tooth'],
-        ]);
+            ['key' => 'dispatch', 'class' => DispatchGuide::class, 'label' => __('Dispatch orders'), 'description' => __('Send the ready orders out, one simple step at a time.'), 'icon' => 'heroicon-o-truck', 'tone' => 'primary', 'badge' => $dispatchReady > 0 ? __(':count ready', ['count' => $dispatchReady]) : null, 'badgeTone' => 'primary'],
+            ['key' => 'plan', 'class' => PlanGuide::class, 'label' => __('Plan the day'), 'description' => __('Build the day\'s delivery route, one step at a time.'), 'icon' => 'heroicon-o-calendar-days'],
+            ['key' => 'receive', 'class' => ReceiveGuide::class, 'label' => __('Receive goods'), 'description' => __('Receive merchandise step by step, one screen at a time.'), 'icon' => 'heroicon-o-inbox-arrow-down', 'badge' => $incoming > 0 ? __(':count incoming', ['count' => $incoming]) : null, 'badgeTone' => 'primary'],
+            ['key' => 'map', 'class' => LiveFleetMap::class, 'label' => __('Live map'), 'description' => __('Where every truck is, right now.'), 'icon' => 'heroicon-o-map'],
+            ['key' => 'customers', 'class' => CustomersDirectory::class, 'label' => __('Customers'), 'description' => __('Find a customer and see their orders.'), 'icon' => 'heroicon-o-user-group'],
+            ['key' => 'orders', 'class' => OrderPipeline::class, 'label' => __('Orders'), 'description' => __('Follow orders from start to delivery.'), 'icon' => 'heroicon-o-shopping-bag'],
+            ['key' => 'network', 'class' => NetworkHub::class, 'label' => __('The network'), 'description' => __('Stores, distribution centers and pickup points.'), 'icon' => 'heroicon-o-building-storefront'],
+            ['key' => 'warehouse3d', 'class' => Warehouse3DTwin::class, 'label' => __('Warehouse in 3D'), 'description' => __('Design and view the warehouse layout.'), 'icon' => 'heroicon-o-cube'],
+            ['key' => 'kpi', 'class' => KpiDashboard::class, 'label' => __('How are we doing?'), 'description' => __('The key numbers at a glance.'), 'icon' => 'heroicon-o-chart-bar'],
+            ['key' => 'control_tower', 'class' => ControlTower::class, 'label' => __('Full dashboard'), 'description' => __('The complete operations control tower.'), 'icon' => 'heroicon-o-signal'],
+            ['key' => 'settings', 'class' => Configuration::class, 'label' => __('Settings'), 'description' => __('Platform options and setup.'), 'icon' => 'heroicon-o-cog-6-tooth'],
+        ];
+
+        return $this->resolveTaskCards($this->orderByRole($candidates));
+    }
+
+    /**
+     * Reordena las candidatas poniendo PRIMERO las tareas que el rol prioriza; el resto conserva el orden del
+     * flujo del día. No cambia el gating: cada tarjeta igual se filtra por su propio `canAccess()` en el trait,
+     * así reordenar nunca muestra algo que el rol no pueda abrir. Preset vacío = orden del flujo (sin reordenar).
+     *
+     * @param  list<array<string, mixed>> $candidates
+     * @return list<array<string, mixed>>
+     */
+    private function orderByRole(array $candidates): array
+    {
+        $priority = $this->priorityKeysForRole();
+        if ($priority === []) {
+            return $candidates;
+        }
+
+        $ranked = [];
+        $rest = [];
+        foreach ($candidates as $candidate) {
+            $key = is_string($candidate['key'] ?? null) ? $candidate['key'] : '';
+            $rank = array_search($key, $priority, true);
+            if ($rank !== false) {
+                $ranked[$rank] = $candidate;
+            } else {
+                $rest[] = $candidate;
+            }
+        }
+
+        ksort($ranked);
+
+        return array_values([...$ranked, ...$rest]);
+    }
+
+    /**
+     * Claves de tarea que cada familia de rol ve primero (preset de urgencia). Sale del rol, sin configurar nada.
+     * Lista vacía = orden del flujo del día (admin / planificación, que ven todo en el orden de hoy).
+     *
+     * @return list<string>
+     */
+    private function priorityKeysForRole(): array
+    {
+        $user = Auth::user();
+        if (!$user instanceof User) {
+            return [];
+        }
+
+        $roles = array_map(static fn (Role $role): string => $role->value, $user->roles());
+
+        // Admin y planificación ven todo en el orden del flujo del día (no se reordena).
+        if (array_intersect($roles, [Role::Admin->value, Role::Planificador->value]) !== []) {
+            return [];
+        }
+
+        // Campo/oficina que RECIBE (tienda, almacén, preparación, supervisor de tienda): recibir y despachar primero.
+        if (array_intersect($roles, [Role::Tienda->value, Role::Almacenero->value, Role::Preparador->value, Role::Supervisor->value]) !== []) {
+            return ['receive', 'dispatch'];
+        }
+
+        // Campo que REPARTE (chofer, tripulante, transportista): el mapa primero, luego despachar.
+        if (array_intersect($roles, [Role::Chofer->value, Role::Tripulante->value, Role::Transportista->value]) !== []) {
+            return ['map', 'dispatch'];
+        }
+
+        return [];
     }
 }

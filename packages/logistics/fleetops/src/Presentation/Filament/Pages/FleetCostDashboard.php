@@ -5,24 +5,11 @@ declare(strict_types=1);
 namespace Logistics\FleetOps\Presentation\Filament\Pages;
 
 use BackedEnum;
-use DateTimeImmutable;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
-use Logistics\Fleet\Application\Query\ListExpiringDocuments\ListExpiringDocuments;
-use Logistics\Fleet\Application\ReadModel\ExpiringDocumentView;
-use Logistics\Fleet\Domain\ValueObject\FleetDocumentType;
-use Logistics\Fleet\Presentation\Filament\Resources\DriverResource;
-use Logistics\Fleet\Presentation\Filament\Resources\HelperResource;
-use Logistics\Fleet\Presentation\Filament\Resources\VehicleResource;
-use Logistics\FleetOps\Application\Command\RecordOdometer\RecordOdometer;
-use Logistics\FleetOps\Application\Command\ScheduleMaintenance\ScheduleMaintenance;
 use Logistics\FleetOps\Application\Query\GetCarrierCostBreakdown\GetCarrierCostBreakdown;
 use Logistics\FleetOps\Application\Query\GetCorridorCostBreakdown\GetCorridorCostBreakdown;
 use Logistics\FleetOps\Application\Query\GetCorridorProfitability\GetCorridorProfitability;
@@ -30,23 +17,19 @@ use Logistics\FleetOps\Application\Query\GetCurrentFuelPrice\GetCurrentFuelPrice
 use Logistics\FleetOps\Application\Query\GetDailyFuelSpend\GetDailyFuelSpend;
 use Logistics\FleetOps\Application\Query\GetVehicleCostBreakdown\GetVehicleCostBreakdown;
 use Logistics\FleetOps\Application\Query\GetVehicleCostSummary\GetVehicleCostSummary;
-use Logistics\FleetOps\Application\Query\ListDueMaintenance\ListDueMaintenance;
 use Logistics\FleetOps\Application\ReadModel\CarrierCostBreakdownView;
 use Logistics\FleetOps\Application\ReadModel\CorridorCostBreakdownView;
 use Logistics\FleetOps\Application\ReadModel\CorridorProfitabilityView;
 use Logistics\FleetOps\Application\ReadModel\DailyFuelSpendView;
-use Logistics\FleetOps\Application\ReadModel\DueMaintenanceView;
 use Logistics\FleetOps\Application\ReadModel\FuelPriceView;
 use Logistics\FleetOps\Application\ReadModel\VehicleCostBreakdownView;
 use Logistics\FleetOps\Application\ReadModel\VehicleCostSummaryView;
 use Logistics\FleetOps\Domain\ValueObject\FuelType;
 use Logistics\FleetOps\Domain\ValueObject\MaintenanceType;
-use Logistics\FleetOps\Domain\ValueObject\OdometerSource;
-use Logistics\FleetOps\Domain\ValueObject\ServiceKind;
+use Logistics\FleetOps\Presentation\Filament\Concerns\BuildsFleetMaintenanceActions;
 use Logistics\FleetOps\Presentation\Filament\Resources\MaintenanceOrderResource;
 use Logistics\FleetOps\Presentation\Filament\Resources\OdometerReadingResource;
 use Logistics\FleetOps\Presentation\Filament\Support\VehiclePlates;
-use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Throwable;
@@ -54,35 +37,35 @@ use Throwable;
 /**
  * Cockpit de SALUD de flota del admin (operaciones-primero).
  *
- * La página se ordena por lo que requiere acción AHORA y deja los KPIs de costo al final:
- *   1. Mantenimientos vencidos / por vencer (ListDueMaintenance) → acción inline: agendar la orden
- *      despachando el comando ScheduleMaintenance al bus CQRS (mismo patrón que MaintenanceOrderResource),
- *      con enlace de drill-down al recurso de órdenes.
- *   2. Licencias y documentos por vencer o vencidos (ListExpiringDocuments, contexto fleet, SOLO lectura
- *      cross-context por el QueryBus; no se duplica la lógica de dominio) → enlace al recurso del dueño.
- *   3. Vehículos sin lectura de odómetro reciente → acción inline: registrar lectura (RecordOdometer).
+ * La página se ordena por lo que requiere acción AHORA y deja los KPIs de costo al final. Las tres listas de
+ * excepciones son ahora tablas Filament anidadas (orden/búsqueda/paginación reales), no tablas HTML a mano:
+ *   1. Mantenimientos vencidos / por vencer → {@see \App\Livewire\FleetDueMaintenanceTable}, con la acción
+ *      por fila «Schedule order» que despacha ScheduleMaintenance al bus CQRS.
+ *   2. Licencias y documentos por vencer o vencidos → {@see \App\Livewire\FleetExpiringDocumentsTable}
+ *      (contexto fleet, SOLO lectura cross-context por el QueryBus; no se duplica la lógica de dominio).
+ *   3. Vehículos sin lectura de odómetro reciente → {@see \App\Livewire\FleetStaleOdometerTable}, con la
+ *      acción por fila «Record odometer» que despacha RecordOdometer.
  *   4. KPI de combustible del día (GetDailyFuelSpend) con el precio de diésel vigente (GetCurrentFuelPrice).
  *   5. Resumen de costos (TCO) y costo por km de un vehículo en un rango (GetVehicleCostSummary): se mantiene,
  *      pero movido debajo de las excepciones.
  *
  * Nota de arquitectura: los números salen del lado de lectura CQRS (QueryBus) y las mutaciones del lado de
- * escritura (CommandBus); nunca se escribe el agregado desde aquí. La única lectura directa a tabla es la de
- * odómetros atrasados: es una proyección de SOLO presentación, tolerante a tablas ausentes (patrón
- * ReadsControlTowerData), porque no hay un ReadModel de flota para "sin lectura reciente". La placa del
- * vehículo se resuelve desde `fleet_vehicles` (cross-context, solo lectura). Texto visible en inglés
- * (regla 5); comentarios en español (regla 6).
+ * escritura (CommandBus); nunca se escribe el agregado desde aquí. Las dos acciones transaccionales (agendar
+ * mantenimiento y registrar odómetro) comparten su formulario y su despacho con las tablas anidadas vía
+ * {@see BuildsFleetMaintenanceActions}: aquí se montan como acciones de CABECERA (cualquier vehículo) y en las
+ * tablas como acciones POR FILA (vehículo precargado). Texto visible en inglés (regla 5); comentarios en
+ * español (regla 6).
  */
 final class FleetCostDashboard extends Page
 {
+    use BuildsFleetMaintenanceActions;
     use OfficeOnly;
 
-    /** Días sin lectura de odómetro a partir de los cuales un vehículo se considera "atrasado". */
-    private const ODOMETER_STALE_DAYS = 14;
-
-    /** Vida del caché de las proyecciones de odómetro (segundos); el atraso se mide en días, 5 min sobra. */
-    private const STALE_ODOMETER_TTL_SECONDS = 300;
-
-    /** Clave de caché de la proyección "última lectura por vehículo" (se invalida al registrar una lectura). */
+    /**
+     * Clave de caché de la proyección "última lectura por vehículo" (se invalida al registrar una lectura).
+     * Sigue viviendo aquí porque la comparten {@see BuildsFleetMaintenanceActions} (al registrar odómetro) y
+     * {@see \App\Livewire\FleetStaleOdometerTable} (al leer los atrasados).
+     */
     public const LAST_READS_CACHE_KEY = 'fleet-cost:odometer-last-reads';
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-heart';
@@ -106,6 +89,10 @@ final class FleetCostDashboard extends Page
      */
     public ?array $breakdown = null;
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Fleet health» del hub
+    // «Fleet & people». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Fleet & people');
@@ -127,9 +114,10 @@ final class FleetCostDashboard extends Page
     }
 
     /**
-     * Acciones de cabecera del cockpit: agendar mantenimiento, registrar odómetro y el resumen de costos.
-     * Registrarlas aquí monta sus modales, que las acciones por fila (botones de la vista) reutilizan vía
-     * `mountAction(...)` con los argumentos del vehículo precargados.
+     * Acciones de cabecera del cockpit: agendar mantenimiento, registrar odómetro, resumen de costos y
+     * desglose/rentabilidad. Las de agendar y registrar precargan el vehículo cuando se montan con argumentos
+     * (cualquier vehículo desde la cabecera); las tablas anidadas ofrecen las mismas como acciones POR FILA,
+     * compartiendo formulario y despacho vía {@see BuildsFleetMaintenanceActions}.
      *
      * @return array<int, Action>
      */
@@ -301,8 +289,9 @@ final class FleetCostDashboard extends Page
     }
 
     /**
-     * Acción transaccional "Schedule order": agenda una orden de mantenimiento despachando el comando
-     * ScheduleMaintenance al bus CQRS. Precarga el vehículo cuando se monta desde una fila de excepción.
+     * Acción de CABECERA "Schedule order": agenda una orden de mantenimiento despachando ScheduleMaintenance
+     * al bus CQRS. El formulario y el despacho son los compartidos por {@see BuildsFleetMaintenanceActions};
+     * aquí el vehículo arranca vacío (cualquier vehículo), a diferencia de la acción por fila de la tabla.
      */
     public function scheduleMaintenanceAction(): Action
     {
@@ -319,57 +308,14 @@ final class FleetCostDashboard extends Page
                 'type' => MaintenanceType::Preventive->value,
                 'scheduled_at' => now()->toDateTimeString(),
             ])
-            ->schema([
-                Select::make('vehicle_id')
-                    ->label(__('Vehicle'))
-                    ->native(false)
-                    ->searchable()
-                    ->required()
-                    ->getSearchResultsUsing(static fn (string $search): array => VehiclePlates::search($search))
-                    ->getOptionLabelUsing(static fn (string $value): ?string => VehiclePlates::label($value)),
-                Select::make('type')
-                    ->label(__('Type'))
-                    ->options(self::maintenanceTypeOptions())
-                    ->native(false)
-                    ->default(MaintenanceType::Preventive->value)
-                    ->required(),
-                TextInput::make('odometer_km')
-                    ->label(__('Odometer'))
-                    ->numeric()
-                    ->minValue(0),
-                TextInput::make('workshop')
-                    ->label(__('Workshop'))
-                    ->maxLength(255),
-                DateTimePicker::make('scheduled_at')
-                    ->label(__('Scheduled at'))
-                    ->native(false)
-                    ->seconds(false)
-                    ->default(now())
-                    ->required(),
-                TextInput::make('note')
-                    ->label(__('Note'))
-                    ->maxLength(255),
-            ])
-            ->action(static function (array $data): void {
-                app(CommandBus::class)->dispatch(new ScheduleMaintenance(
-                    vehicleId: (string) $data['vehicle_id'],
-                    type: (string) $data['type'],
-                    odometerKm: is_numeric($data['odometer_km'] ?? null) ? (int) $data['odometer_km'] : null,
-                    workshop: self::nullableString($data['workshop'] ?? null),
-                    scheduledAt: (string) $data['scheduled_at'],
-                    note: self::nullableString($data['note'] ?? null),
-                ));
-
-                Notification::make()
-                    ->title(__('Maintenance scheduled'))
-                    ->success()
-                    ->send();
-            });
+            ->schema($this->maintenanceFormSchema())
+            ->action(fn (array $data) => $this->dispatchScheduleMaintenance($data));
     }
 
     /**
-     * Acción transaccional "Record odometer": registra una lectura de odómetro despachando RecordOdometer.
-     * Precarga el vehículo cuando se monta desde una fila de odómetros atrasados.
+     * Acción de CABECERA "Record odometer": registra una lectura de odómetro despachando RecordOdometer.
+     * El formulario y el despacho (con la invalidación del caché) son los compartidos por
+     * {@see BuildsFleetMaintenanceActions}; aquí el vehículo arranca vacío.
      */
     public function recordOdometerAction(): Action
     {
@@ -384,47 +330,8 @@ final class FleetCostDashboard extends Page
                 'vehicle_id' => self::vehicleArgument($arguments),
                 'read_at' => now()->toDateTimeString(),
             ])
-            ->schema([
-                Select::make('vehicle_id')
-                    ->label(__('Vehicle'))
-                    ->native(false)
-                    ->searchable()
-                    ->required()
-                    ->getSearchResultsUsing(static fn (string $search): array => VehiclePlates::search($search))
-                    ->getOptionLabelUsing(static fn (string $value): ?string => VehiclePlates::label($value)),
-                TextInput::make('km')
-                    ->label(__('Odometer'))
-                    ->numeric()
-                    ->minValue(0)
-                    ->required(),
-                DateTimePicker::make('read_at')
-                    ->label(__('Read at'))
-                    ->native(false)
-                    ->seconds(false)
-                    ->default(now())
-                    ->required(),
-                TextInput::make('note')
-                    ->label(__('Note'))
-                    ->maxLength(255),
-            ])
-            ->action(static function (array $data): void {
-                app(CommandBus::class)->dispatch(new RecordOdometer(
-                    vehicleId: (string) $data['vehicle_id'],
-                    km: (int) $data['km'],
-                    source: OdometerSource::Manual->value,
-                    readAt: (string) $data['read_at'],
-                    note: self::nullableString($data['note'] ?? null),
-                ));
-
-                // La lista de odómetros atrasados sale de una proyección cacheada: se invalida para que el
-                // vehículo recién leído deje de figurar como atrasado en el próximo render (no a los 5 min).
-                Cache::forget(self::LAST_READS_CACHE_KEY);
-
-                Notification::make()
-                    ->title(__('Odometer recorded'))
-                    ->success()
-                    ->send();
-            });
+            ->schema($this->odometerFormSchema())
+            ->action(fn (array $data) => $this->dispatchRecordOdometer($data));
     }
 
     /**
@@ -491,185 +398,21 @@ final class FleetCostDashboard extends Page
     }
 
     /**
-     * Datos para la vista: excepciones (mantenimientos, documentos, odómetros atrasados), el KPI de
-     * combustible y el resumen de costos ya calculado.
+     * Datos para la vista: el KPI de combustible, las URLs de drill-down que se pasan a las tablas anidadas
+     * y el resumen/desglose de costos ya calculado. Las tres listas de excepciones las obtienen por su cuenta
+     * los componentes Livewire anidados (así se refrescan solos tras cada acción transaccional).
      *
      * @return array<string, mixed>
      */
     protected function getViewData(): array
     {
         return [
-            'due' => $this->dueMaintenanceRows(),
-            'documents' => $this->expiringDocumentRows(),
-            'stale' => $this->staleOdometerRows(),
             'fuel' => $this->fuelKpi(),
             'ordersUrl' => $this->resourceIndexUrl(MaintenanceOrderResource::class),
             'readingsUrl' => $this->resourceIndexUrl(OdometerReadingResource::class),
             'summary' => $this->summary,
             'breakdown' => $this->breakdown,
         ];
-    }
-
-    /**
-     * Filas de mantenimiento vencido / por vencer. `vehicle_id` viaja solo como argumento de la acción
-     * inline (nunca se pinta); lo visible es la placa.
-     *
-     * @return list<array{vehicle: string, vehicle_id: string, service_kind: string, next_due_km: int|null, next_due_at: string|null, current_odometer_km: int|null, overdue: bool}>
-     */
-    private function dueMaintenanceRows(): array
-    {
-        try {
-            /** @var list<DueMaintenanceView> $due */
-            $due = app(QueryBus::class)->ask(new ListDueMaintenance);
-        } catch (Throwable) {
-            return [];
-        }
-
-        $rows = [];
-        foreach ($due as $item) {
-            $rows[] = [
-                'vehicle' => VehiclePlates::label($item->vehicleId) ?? '—',
-                'vehicle_id' => $item->vehicleId,
-                'service_kind' => __(ServiceKind::fromLoose($item->serviceKind)->label()),
-                'next_due_km' => $item->nextDueKm,
-                'next_due_at' => $item->nextDueAt,
-                'current_odometer_km' => $item->currentOdometerKm,
-                'overdue' => $item->overdue,
-            ];
-        }
-
-        return $rows;
-    }
-
-    /**
-     * Filas de licencias y documentos por vencer o vencidos, leídas del contexto fleet por el QueryBus
-     * (ventana de 30 días) y ordenadas de lo más urgente a lo menos. Enlazan al recurso del dueño.
-     *
-     * @return list<array{threshold: string, threshold_label: string, owner_type_label: string, owner_label: string, document_type_label: string, expires_on: string, url: string|null}>
-     */
-    private function expiringDocumentRows(): array
-    {
-        try {
-            /** @var list<ExpiringDocumentView> $views */
-            $views = app(QueryBus::class)->ask(new ListExpiringDocuments(30));
-        } catch (Throwable) {
-            return [];
-        }
-
-        $ref = new DateTimeImmutable('today');
-
-        $rows = [];
-        foreach ($views as $view) {
-            $threshold = $view->thresholdAt($ref);
-            $rows[] = [
-                'threshold' => $threshold,
-                'threshold_label' => $this->thresholdLabel($threshold),
-                'owner_type_label' => $this->ownerTypeLabel($view->ownerType),
-                'owner_label' => $view->ownerLabel !== '' ? $view->ownerLabel : '—',
-                'document_type_label' => $this->documentTypeLabel($view->documentType),
-                'expires_on' => $view->expiresOn,
-                'url' => $this->ownerUrl($view->ownerType, $view->ownerId),
-            ];
-        }
-
-        usort($rows, static function (array $a, array $b): int {
-            $order = [
-                ExpiringDocumentView::THRESHOLD_EXPIRED => 0,
-                ExpiringDocumentView::THRESHOLD_DUE_SOON => 1,
-                ExpiringDocumentView::THRESHOLD_UPCOMING => 2,
-            ];
-
-            return [$order[$a['threshold']] ?? 3, $a['expires_on']]
-                <=> [$order[$b['threshold']] ?? 3, $b['expires_on']];
-        });
-
-        return $rows;
-    }
-
-    /**
-     * Vehículos sin lectura de odómetro reciente (o nunca). Proyección de SOLO lectura, tolerante a
-     * tablas ausentes (patrón ReadsControlTowerData): si el esquema no existe en este entorno devuelve
-     * una lista vacía en vez de romper el cockpit. Se excluyen los vehículos dados de baja ('inactive').
-     *
-     * @return list<array{vehicle: string, vehicle_id: string, last_read_at: string|null, days_since: int|null}>
-     */
-    private function staleOdometerRows(): array
-    {
-        try {
-            $threshold = now()->subDays(self::ODOMETER_STALE_DAYS);
-
-            // Ambas proyecciones son de SOLO presentación y se cachean en forma primitiva (regla 7):
-            // el GROUP BY sobre `fleetops_odometer_readings` (append-only, crece sin tope) y el catálogo
-            // de vehículos. Con TTL de minutos el cockpit no dispara el agregado ni relee toda la flota en
-            // cada render (auditoría A-1 / FleetCostDashboard).
-
-            // Última lectura por vehículo (id → fecha ISO), para medir la antigüedad.
-            /** @var array<string, string> $lastReads */
-            $lastReads = Cache::remember(
-                self::LAST_READS_CACHE_KEY,
-                self::STALE_ODOMETER_TTL_SECONDS,
-                static fn (): array => DB::table('fleetops_odometer_readings')
-                    ->selectRaw('vehicle_id, MAX(read_at) as last_read_at')
-                    ->groupBy('vehicle_id')
-                    ->pluck('last_read_at', 'vehicle_id')
-                    ->map(static fn ($value): string => (string) $value)
-                    ->all(),
-            );
-
-            // Catálogo de vehículos activos (id → placa), acotado y cacheado para no releer toda la flota.
-            /** @var array<string, string> $vehicles */
-            $vehicles = Cache::remember(
-                'fleet-cost:active-vehicles',
-                self::STALE_ODOMETER_TTL_SECONDS,
-                static fn (): array => DB::table('fleet_vehicles')
-                    ->where('status', '!=', 'inactive')
-                    ->orderBy('plate')
-                    ->pluck('plate', 'id')
-                    ->map(static fn ($plate): string => (string) $plate)
-                    ->all(),
-            );
-
-            $rows = [];
-            foreach ($vehicles as $vehicleId => $plate) {
-                $vehicleId = (string) $vehicleId;
-                $lastRaw = $lastReads[$vehicleId] ?? null;
-
-                // Vehículo sin ninguna lectura: siempre es una excepción.
-                if ($lastRaw === null) {
-                    $rows[] = [
-                        'vehicle' => $plate,
-                        'vehicle_id' => $vehicleId,
-                        'last_read_at' => null,
-                        'days_since' => null,
-                    ];
-
-                    continue;
-                }
-
-                $lastAt = new DateTimeImmutable($lastRaw);
-
-                // Solo las que superan el umbral de antigüedad entran al cockpit.
-                if ($lastAt->getTimestamp() >= $threshold->getTimestamp()) {
-                    continue;
-                }
-
-                $daysSince = (int) floor((time() - $lastAt->getTimestamp()) / 86400);
-
-                $rows[] = [
-                    'vehicle' => $plate,
-                    'vehicle_id' => $vehicleId,
-                    'last_read_at' => $lastAt->format('Y-m-d'),
-                    'days_since' => $daysSince,
-                ];
-            }
-
-            // Lo más atrasado primero; los "nunca" (null) al tope.
-            usort($rows, static fn (array $a, array $b): int => ($b['days_since'] ?? PHP_INT_MAX) <=> ($a['days_since'] ?? PHP_INT_MAX));
-
-            return $rows;
-        } catch (Throwable) {
-            return [];
-        }
     }
 
     /**
@@ -714,101 +457,6 @@ final class FleetCostDashboard extends Page
             'price' => $price,
             'price_currency' => $priceCurrency,
         ];
-    }
-
-    /**
-     * Opciones valor→etiqueta de los tipos de mantenimiento (texto en inglés desde el enum).
-     *
-     * @return array<string, string>
-     */
-    private static function maintenanceTypeOptions(): array
-    {
-        $options = [];
-        foreach (MaintenanceType::cases() as $case) {
-            $options[$case->value] = __($case->label());
-        }
-
-        return $options;
-    }
-
-    /**
-     * Vehículo precargado desde una fila de excepción (argumento de `mountAction`), solo si es un vehículo
-     * conocido; cualquier otro valor se descarta y el usuario lo elige en el select buscable.
-     *
-     * @param array<string, mixed> $arguments
-     */
-    private static function vehicleArgument(array $arguments): ?string
-    {
-        $vehicleId = $arguments['vehicle_id'] ?? null;
-
-        return is_string($vehicleId) && VehiclePlates::label($vehicleId) !== null ? $vehicleId : null;
-    }
-
-    /**
-     * Normaliza un campo de texto opcional del formulario a string no vacío o null.
-     */
-    private static function nullableString(mixed $value): ?string
-    {
-        if (!is_string($value)) {
-            return null;
-        }
-
-        $value = trim($value);
-
-        return $value !== '' ? $value : null;
-    }
-
-    private function thresholdLabel(string $threshold): string
-    {
-        return match ($threshold) {
-            ExpiringDocumentView::THRESHOLD_EXPIRED => (string) __('Expired'),
-            ExpiringDocumentView::THRESHOLD_DUE_SOON => (string) __('Due within 7 days'),
-            default => (string) __('Due within 30 days'),
-        };
-    }
-
-    private function ownerTypeLabel(string $ownerType): string
-    {
-        return match ($ownerType) {
-            'driver' => (string) __('Driver'),
-            'helper' => (string) __('Helper'),
-            'vehicle' => (string) __('Vehicle'),
-            default => $ownerType,
-        };
-    }
-
-    /**
-     * Etiqueta legible del tipo de documento: usa el enum conocido de flota y cae al valor crudo si es
-     * un tipo libre no previsto.
-     */
-    private function documentTypeLabel(string $documentType): string
-    {
-        $known = FleetDocumentType::tryFromLoose($documentType);
-
-        return $known !== null ? (string) __($known->label()) : $documentType;
-    }
-
-    /**
-     * URL al recurso del dueño del documento; null si el tipo no tiene recurso o la ruta no resuelve.
-     */
-    private function ownerUrl(string $ownerType, string $ownerId): ?string
-    {
-        $resource = match ($ownerType) {
-            'driver' => DriverResource::class,
-            'helper' => HelperResource::class,
-            'vehicle' => VehicleResource::class,
-            default => null,
-        };
-
-        if ($resource === null) {
-            return null;
-        }
-
-        try {
-            return $resource::getUrl('view', ['record' => $ownerId]);
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     /**

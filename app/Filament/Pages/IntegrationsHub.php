@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\AppOutboxFailureResource;
 use BackedEnum;
 use Logistics\Access\Presentation\Filament\Concerns\AdminOnly;
 use Logistics\Outbox\Presentation\Filament\Resources\OutboxMessageResource;
 use Logistics\SapConnector\Presentation\Filament\Resources\MaterialMappingResource;
 use Logistics\SapConnector\Presentation\Filament\Resources\SapNotificationResource;
 use Logistics\SapConnector\Presentation\Filament\Resources\StockTransferResource;
+use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Settings\Presentation\Filament\Resources\SettingVersionResource;
 
 /**
@@ -26,7 +28,8 @@ final class IntegrationsHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
 
-    protected static ?int $navigationSort = 3;
+    // Banda de hubs (Ola 9, ver DispatchHub): segundo del grupo «Settings».
+    protected static ?int $navigationSort = -13;
 
     protected static string $routePath = '/settings-integrations';
 
@@ -63,10 +66,12 @@ final class IntegrationsHub extends SectionHubPage
     public function cards(): array
     {
         return $this->resolveTaskCards([
-            ['class' => MaterialMappingResource::class, 'label' => __('SAP material mappings'), 'description' => __('How our SKUs map to SAP materials.'), 'icon' => 'heroicon-o-arrows-right-left', 'tone' => 'primary'],
+            ['class' => Configuration::class, 'label' => __('Configuration'), 'description' => __('Platform options and setup.'), 'icon' => 'heroicon-o-cog-6-tooth', 'tone' => 'primary'],
+            ['class' => MaterialMappingResource::class, 'label' => __('SAP material mappings'), 'description' => __('How our SKUs map to SAP materials.'), 'icon' => 'heroicon-o-arrows-right-left'],
             ['class' => SapNotificationResource::class, 'label' => __('SAP notifications'), 'description' => __('Messages exchanged with SAP.'), 'icon' => 'heroicon-o-bell-alert'],
             ['class' => StockTransferResource::class, 'label' => __('Stock transfers'), 'description' => __('Stock movements synced with SAP.'), 'icon' => 'heroicon-o-truck'],
             ['class' => OutboxMessageResource::class, 'label' => __('Outbox messages'), 'description' => __('The transactional outbox: queued, retried and dead-lettered events.'), 'icon' => 'heroicon-o-inbox-arrow-down'],
+            ['class' => AppOutboxFailureResource::class, 'label' => __('Rejected app actions'), 'description' => __('Offline actions from the mobile app the server rejected for good.'), 'icon' => 'heroicon-o-signal-slash'],
             ['class' => SettingVersionResource::class, 'label' => __('Setting versions'), 'description' => __('The change history of platform configuration.'), 'icon' => 'heroicon-o-adjustments-horizontal'],
         ]);
     }

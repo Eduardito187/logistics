@@ -1,6 +1,6 @@
-{{-- Cockpit de importaciones: KPIs + buckets de semáforo de las entradas en depósito transitorio por
-     urgencia del plazo. Solo lectura, operaciones-primero (mismo patrón que InboundBoard). Texto visible en
-     inglés (regla 5); CERO UUID a la vista. --}}
+{{-- Cockpit de importaciones: KPIs + landed cost estimado, y el detalle de entradas en depósito como TABLA
+     nativa de Filament (urgencia como badge, orden/búsqueda reales). Antes eran 4 tablas HTML por bucket.
+     Solo lectura; texto visible en inglés (regla 5); CERO UUID a la vista. --}}
 <x-filament-panels::page>
     <div class="space-y-6">
         {{-- KPIs de cabecera --}}
@@ -58,50 +58,8 @@
             @endif
         </x-filament::section>
 
-        {{-- Buckets de semáforo por urgencia del plazo --}}
-        @foreach ($buckets as $bucket)
-            <x-filament::section>
-                <x-slot name="heading">
-                    <span class="flex items-center gap-2">
-                        {{ $bucket['label'] }}
-                        <x-filament::badge :color="$bucket['color']">{{ $bucket['count'] }}</x-filament::badge>
-                    </span>
-                </x-slot>
-
-                @if (count($bucket['rows']) === 0)
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('Nothing here right now.') }}</p>
-                @else
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-sm">
-                            <thead>
-                                <tr class="text-left text-gray-500 dark:text-gray-400">
-                                    <th class="py-2 pr-4">{{ __('Reference') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Bonded warehouse') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Supplier') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Deadline') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Days to deadline') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Lines') }}</th>
-                                    <th class="py-2 pr-4">{{ __('Estimated landed cost') }}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach ($bucket['rows'] as $row)
-                                    <tr class="border-t border-gray-100 dark:border-gray-800">
-                                        <td class="py-2 pr-4 font-medium">{{ $row['reference'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['bonded_node'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['supplier'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['deadline'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['days_to_deadline'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['lines'] }}</td>
-                                        <td class="py-2 pr-4">{{ $row['estimated'] }}</td>
-                                    </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
-                    </div>
-                @endif
-            </x-filament::section>
-        @endforeach
+        {{-- Detalle de entradas en depósito: tabla nativa de Filament (urgencia como columna) --}}
+        {{ $this->table }}
 
         <p class="text-xs text-gray-400">{{ __('Updated at') }} {{ $generatedAt }}</p>
     </div>

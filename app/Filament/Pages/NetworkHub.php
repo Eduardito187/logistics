@@ -24,7 +24,8 @@ final class NetworkHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-storefront';
 
-    protected static ?int $navigationSort = 10;
+    // Banda de hubs (Ola 9, ver DispatchHub): cuarto del grupo «Move goods» (estructura de red, uso menos diario).
+    protected static ?int $navigationSort = -11;
 
     protected static string $routePath = '/network';
 

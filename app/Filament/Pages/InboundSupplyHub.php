@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Support\PendingWorkCounts;
 use BackedEnum;
 use Logistics\Customs\Presentation\Filament\Pages\ImportsCockpit;
 use Logistics\Customs\Presentation\Filament\Resources\BondedEntryResource;
@@ -28,7 +29,8 @@ final class InboundSupplyHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-arrow-down-tray';
 
-    protected static ?int $navigationSort = 7;
+    // Banda de hubs (Ola 9, ver DispatchHub): segundo del grupo «Move goods», debajo de Despacho.
+    protected static ?int $navigationSort = -13;
 
     protected static string $routePath = '/inbound-supply';
 
@@ -45,6 +47,19 @@ final class InboundSupplyHub extends SectionHubPage
     public static function getNavigationGroup(): string
     {
         return __('Move goods');
+    }
+
+    /** Señal viva en el menú (Ola 7): cuántos envíos entrantes esperan recepción; 0 → sin badge. */
+    public static function getNavigationBadge(): ?string
+    {
+        $count = PendingWorkCounts::incomingToReceive();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return PendingWorkCounts::incomingToReceive() > 0 ? 'warning' : null;
     }
 
     public function hubEyebrow(): string

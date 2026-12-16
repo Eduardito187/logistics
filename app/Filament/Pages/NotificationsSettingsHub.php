@@ -28,7 +28,8 @@ final class NotificationsSettingsHub extends SectionHubPage
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-bell';
 
-    protected static ?int $navigationSort = 4;
+    // Banda de hubs (Ola 9, ver DispatchHub): tercero del grupo «Settings».
+    protected static ?int $navigationSort = -12;
 
     protected static string $routePath = '/settings-notifications';
 

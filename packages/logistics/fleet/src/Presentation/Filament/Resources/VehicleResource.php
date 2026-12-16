@@ -298,16 +298,22 @@ final class VehicleResource extends Resource
                     ->label(__('Make'))
                     ->placeholder('—')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: secundaria; en el teléfono bastan foto + placa + estado.
+                    ->visibleFrom('md'),
                 TextColumn::make('model')
                     ->label(__('Model'))
                     ->placeholder('—')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: secundaria; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 TextColumn::make('model_year')
                     ->label(__('Model year'))
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('capacity_kg')
                     ->label(__('Capacity (kg)'))
                     ->numeric()
@@ -323,7 +329,9 @@ final class VehicleResource extends Resource
                     ->label(__('Home base'))
                     ->placeholder('—')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('status')
                     ->label(__('Status'))
                     ->badge()

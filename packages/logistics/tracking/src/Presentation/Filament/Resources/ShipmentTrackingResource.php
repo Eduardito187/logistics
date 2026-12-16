@@ -84,6 +84,10 @@ final class ShipmentTrackingResource extends Resource
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-map-pin';
 
+    // Fuera del menú lateral (rediseño: solo hubs en la barra): su casa es la tarjeta «Shipment tracking» del
+    // hub «Customer care». Sigue accesible desde ahí y por el buscador ⌘K.
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function getNavigationGroup(): string
     {
         return __('Orders & customers');
@@ -260,12 +264,16 @@ final class ShipmentTrackingResource extends Resource
                     ->numeric()
                     ->sortable()
                     // Lectura humana: cuántas paradas faltan antes de la del cliente.
-                    ->tooltip(__('Stops the truck serves before reaching this customer.')),
+                    ->tooltip(__('Stops the truck serves before reaching this customer.'))
+                    // Mobile: secundaria; en el teléfono bastan referencia + estado + ETA.
+                    ->visibleFrom('md'),
                 TextColumn::make('route_position')
                     ->label(__('Route position'))
                     ->numeric()
                     ->sortable()
-                    ->placeholder(__('Not on a route yet')),
+                    ->placeholder(__('Not on a route yet'))
+                    // Mobile: muy secundaria (detalle de ruta); solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('eta')
                     ->label(__('ETA'))
                     ->dateTime()
@@ -277,12 +285,16 @@ final class ShipmentTrackingResource extends Resource
                     // Verdadero cuando ya hay al menos una posición GPS reportada.
                     ->state(fn (TrackingRecord $record): bool => $record->last_position_at !== null)
                     ->trueIcon('heroicon-o-map-pin')
-                    ->falseIcon('heroicon-o-no-symbol'),
+                    ->falseIcon('heroicon-o-no-symbol')
+                    // Mobile: indicador secundario; se oculta en el teléfono.
+                    ->visibleFrom('md'),
                 TextColumn::make('last_position_at')
                     ->label(__('Last position'))
                     ->dateTime()
                     ->placeholder(__('No position'))
-                    ->sortable(),
+                    ->sortable()
+                    // Mobile: muy secundaria; solo en pantallas anchas.
+                    ->visibleFrom('lg'),
                 TextColumn::make('updated_at')
                     ->label(__('Updated'))
                     ->dateTime()
