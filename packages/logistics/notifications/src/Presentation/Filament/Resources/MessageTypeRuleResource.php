@@ -41,6 +41,13 @@ final class MessageTypeRuleResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'message_type';
 
+    // Fuera del menú global: el hogar de este recurso es el hub «Notifications & devices»
+    // (NotificationsSettingsHub), que agrupa mensajería y catálogos de apoyo en tarjetas llanas.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Settings');

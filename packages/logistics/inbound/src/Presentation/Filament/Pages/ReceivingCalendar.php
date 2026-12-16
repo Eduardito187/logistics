@@ -38,6 +38,12 @@ final class ReceivingCalendar extends Page
         }
     }
 
+    // Tucado: se alcanza desde el hub de sección InboundSupplyHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

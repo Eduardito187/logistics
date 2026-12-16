@@ -32,6 +32,12 @@ final class NeedsAttention extends Page
 
     protected string $view = 'filament.pages.needs-attention';
 
+    // Tucado: se alcanza desde el hub de sección DispatchHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

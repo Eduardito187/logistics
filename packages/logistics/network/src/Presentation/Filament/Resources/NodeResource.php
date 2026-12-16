@@ -24,6 +24,7 @@ use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
 use Logistics\Network\Presentation\Filament\Resources\NodeResource\Pages\CreateNode;
 use Logistics\Network\Presentation\Filament\Resources\NodeResource\Pages\ListNodes;
 use Logistics\Network\Presentation\Filament\Resources\NodeResource\Pages\ViewNode;
+use Logistics\Network\Presentation\Filament\Support\NodeTypePresentation;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
@@ -52,6 +53,13 @@ final class NodeResource extends Resource
 
     // Título legible del registro para búsqueda global y selects: el código, nunca el UUID.
     protected static ?string $recordTitleAttribute = 'code';
+
+    // Fuera del menú global: el hogar de los nodos es el hub «La red» (NetworkHub), que entra a esta lista ya
+    // separada por tipo (tiendas / CDs / puntos de recojo). Evita el ítem suelto "Nodos" con todo mezclado.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getNavigationIcon(): string
     {
@@ -134,6 +142,8 @@ final class NodeResource extends Resource
             TextEntry::make('type')
                 ->label(__('Type'))
                 ->badge()
+                ->color(static fn (string $state): string => NodeTypePresentation::colorFor($state))
+                ->icon(static fn (string $state): string => NodeTypePresentation::iconFor($state))
                 ->formatStateUsing(static fn (string $state): string => __(NodeType::fromLoose($state)->label())),
             TextEntry::make('status')
                 ->label(__('Status'))
@@ -166,6 +176,10 @@ final class NodeResource extends Resource
                 TextColumn::make('type')
                     ->label(__('Type'))
                     ->badge()
+                    // Color + ícono por tipo: una tienda, un CD y un punto de recojo se distinguen de un vistazo
+                    // (antes todos salían con el mismo badge gris, "todo mezclado").
+                    ->color(static fn (string $state): string => NodeTypePresentation::colorFor($state))
+                    ->icon(static fn (string $state): string => NodeTypePresentation::iconFor($state))
                     ->formatStateUsing(static fn (string $state): string => __(NodeType::fromLoose($state)->label())),
                 TextColumn::make('status')
                     ->label(__('Status'))

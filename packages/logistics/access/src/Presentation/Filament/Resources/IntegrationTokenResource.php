@@ -51,6 +51,13 @@ final class IntegrationTokenResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'name';
 
+    // Fuera del menú global: el hogar de los tokens es el hub «Access & security» (AccessControlHub), que
+    // agrupa la seguridad de la plataforma (roles, permisos, tokens, auditoría) en tarjetas llanas.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Settings');

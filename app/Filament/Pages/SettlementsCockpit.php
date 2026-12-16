@@ -30,6 +30,13 @@ final class SettlementsCockpit extends Page
 
     protected string $view = 'filament.pages.settlements-cockpit';
 
+    // Fuera del menú: su hogar es el hub «Numbers» (NumbersHub), que lo ofrece como tarjeta. No es un
+    // ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Numbers');
