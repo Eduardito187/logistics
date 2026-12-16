@@ -32,6 +32,12 @@ final class NetworkGraph extends Page
 
     protected string $view = 'filament.pages.network-graph';
 
+    // Tucado: se alcanza desde el hub de sección DispatchHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

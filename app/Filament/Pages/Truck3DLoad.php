@@ -40,6 +40,12 @@ final class Truck3DLoad extends Page
     /** Fecha del plan ('Y-m-d'). Por defecto, hoy. */
     public ?string $planDate = null;
 
+    // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

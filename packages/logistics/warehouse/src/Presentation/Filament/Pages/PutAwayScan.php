@@ -48,6 +48,12 @@ final class PutAwayScan extends Page
 
     protected string $view = 'logistics-warehouse::filament.pages.put-away-scan';
 
+    // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

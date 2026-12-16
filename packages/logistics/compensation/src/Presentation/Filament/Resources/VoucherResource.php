@@ -58,6 +58,12 @@ final class VoucherResource extends Resource
         return __('Orders & customers');
     }
 
+    // Fuera del menú global: su hogar es el hub «Customer care» (CustomerCareHub), que lo ofrece como tarjeta.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationIcon(): string
     {
         return 'heroicon-o-ticket';

@@ -184,6 +184,13 @@ final class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => self::hasOfficeScope() ? view('filament.cockpit.palette-mount')->render() : '',
             )
+            // Barra inferior de navegación MOBILE (solo < md): las tareas núcleo al alcance del pulgar, en vez
+            // del cajón hamburguesa con decenas de ítems. Para TODOS los roles (los ítems se filtran por permiso
+            // en MobileNavItems); el campo es quien más la usa desde el teléfono.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): string => view('filament.mobile-nav')->render(),
+            )
             // Arquitectura de información POR TAREA (lenguaje llano, pensada para cualquiera —incluso quien
             // nunca usó una computadora): de 9 grupos técnicos se pasó a 5 grupos nombrados por lo que la
             // persona QUIERE HACER, con un ícono por grupo. El orden sigue el día del negocio:

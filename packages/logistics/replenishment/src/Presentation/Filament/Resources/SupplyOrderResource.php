@@ -54,6 +54,12 @@ final class SupplyOrderResource extends Resource
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-arrow-path-rounded-square';
 
+    // Tucado: se alcanza desde el hub de sección InboundSupplyHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

@@ -12,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -50,6 +51,13 @@ final class GeofenceResource extends Resource
     protected static ?string $model = GeofenceRecord::class;
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    // Fuera del menú: su hogar es el hub «Fleet & people» (FleetHub), que lo ofrece como tarjeta. No es
+    // un ítem suelto del menú (declutter Ola 1); sigue alcanzable desde el hub y por URL directa.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function getNavigationGroup(): string
     {
@@ -121,29 +129,36 @@ final class GeofenceResource extends Resource
                 ->options(self::typeOptions())
                 ->disabledOn('edit')
                 ->dehydrated(),
-            // Nodo logístico asociado (opcional): select buscable con datos reales de la red. Guarda el
-            // id del nodo como referencia opaca. Bloqueado en edición (no hay comando que lo modifique).
-            Select::make('node_ref')
-                ->label(__('Logistics node'))
-                ->native(false)
-                ->searchable()
-                ->options(static function (?GeofenceRecord $record): array {
-                    $options = NodeRecord::query()->orderBy('name')->pluck('name', 'id')->all();
+            // Nodo logístico asociado (opcional): va en una sección «Advanced options» colapsada para no
+            // recargar el alta; los campos esenciales (nombre, tipo, polígono) quedan a la vista (Ola 3).
+            Section::make(__('Advanced options'))
+                ->collapsed()
+                ->schema([
+                    // Select buscable con datos reales de la red. Guarda el id del nodo como referencia
+                    // opaca. Bloqueado en edición (no hay comando que lo modifique).
+                    Select::make('node_ref')
+                        ->label(__('Logistics node'))
+                        ->native(false)
+                        ->searchable()
+                        ->options(static function (?GeofenceRecord $record): array {
+                            $options = NodeRecord::query()->orderBy('name')->pluck('name', 'id')->all();
 
-                    // Los datos sembrados guardan `node_ref` por CÓDIGO (p. ej. "CD-LPZ"), no por id; como
-                    // las opciones van indexadas por id, ese valor no figuraba y el Select lo marcaba
-                    // "inválido", bloqueando la edición del formulario entero. Si el valor actual no está
-                    // entre las opciones, lo incluimos resuelto por código o id para que valide y se edite.
-                    $current = $record?->node_ref;
-                    if (is_string($current) && $current !== '' && !array_key_exists($current, $options)) {
-                        $node = NodeRecord::query()->where('code', $current)->orWhere('id', $current)->first();
-                        $options[$current] = $node instanceof NodeRecord ? $node->name : $current;
-                    }
+                            // Los datos sembrados guardan `node_ref` por CÓDIGO (p. ej. "CD-LPZ"), no por id;
+                            // como las opciones van indexadas por id, ese valor no figuraba y el Select lo
+                            // marcaba "inválido", bloqueando la edición del formulario entero. Si el valor
+                            // actual no está entre las opciones, lo incluimos resuelto por código o id para
+                            // que valide y se edite.
+                            $current = $record?->node_ref;
+                            if (is_string($current) && $current !== '' && !array_key_exists($current, $options)) {
+                                $node = NodeRecord::query()->where('code', $current)->orWhere('id', $current)->first();
+                                $options[$current] = $node instanceof NodeRecord ? $node->name : $current;
+                            }
 
-                    return $options;
-                })
-                ->disabledOn('edit')
-                ->helperText(__('Optional node (distribution center, store) this geofence refers to.')),
+                            return $options;
+                        })
+                        ->disabledOn('edit')
+                        ->helperText(__('Optional node (distribution center, store) this geofence refers to.')),
+                ]),
             // Polígono dibujado en el mapa Leaflet-Geoman; su estado alimenta el comando.
             GeofenceMapField::make('polygon')
                 ->label(__('Polygon'))

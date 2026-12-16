@@ -44,6 +44,12 @@ final class SupplierResource extends Resource
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-truck';
 
+    // Tucado: se alcanza desde el hub de sección InboundSupplyHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

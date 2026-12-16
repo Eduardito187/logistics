@@ -129,6 +129,12 @@ final class ShipmentResource extends Resource
         return 'heroicon-o-inbox-arrow-down';
     }
 
+    // Tucado: se alcanza desde el hub de sección DispatchHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

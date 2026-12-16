@@ -75,6 +75,12 @@ final class PlanResource extends Resource
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-map';
 
+    // Tucado: se alcanza desde el hub de sección DispatchHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');

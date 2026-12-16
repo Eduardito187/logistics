@@ -41,6 +41,13 @@ final class AuditLogResource extends Resource
 
     protected static ?int $navigationSort = 40;
 
+    // Fuera del menú global: el hogar de la bitácora es el hub «Access & security» (AccessControlHub), que
+    // agrupa la seguridad de la plataforma (roles, permisos, tokens, auditoría) en tarjetas llanas.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Settings');

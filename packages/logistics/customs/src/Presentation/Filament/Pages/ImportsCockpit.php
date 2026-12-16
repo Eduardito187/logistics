@@ -37,6 +37,12 @@ final class ImportsCockpit extends Page
 
     protected string $view = 'filament.pages.imports-cockpit';
 
+    // Tucado: se alcanza desde el hub de sección InboundSupplyHub, no desde el menú global.
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public static function getNavigationGroup(): string
     {
         return __('Move goods');
