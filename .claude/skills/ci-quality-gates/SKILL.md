@@ -268,6 +268,20 @@ completa** que no rompe (el dueño la corre, [[owner-runs-full-suite]]).
 commitearlos junto con `composer.lock`; acá no cambiaron). Si hay un run de Pest en vuelo en el MISMO
 contenedor, esperá a que termine antes del `composer update` (reescribe `vendor/`).
 
+**Otro caso de un solo paquete (2026-12-17):** advisory high de `guzzlehttp/guzzle <8.8.1` (header de proxy
+usado como proxy HTTP en CLI; transitiva vía `laravel/framework` y otros, lockeada en 8.6.5). Idéntico patrón:
+`composer update guzzlehttp/guzzle --with-all-dependencies` → 8.8.1, `composer audit --locked` limpio, solo
+cambia `composer.lock`.
+
+**Con el STACK ABAJO (lo normal cuando el dueño pega un gate): contenedor one-off, NO `exec`.** Si
+`docker compose ps` no lista nada, `docker compose exec app …` falla ("service not running"). Correr composer
+en un contenedor efímero aislado que ni bootea el entrypoint ni arranca deps:
+`docker compose run --rm --no-deps --entrypoint composer app update <pkg> --with-all-dependencies --no-interaction`
+y luego el comando EXACTO del CI `docker compose run --rm --no-deps --entrypoint composer app audit --locked --no-interaction`.
+El `--entrypoint composer` saltea el entrypoint.sh (que esperaría la DB). El ruido rojo de PowerShell
+(`NativeCommandError` envolviendo stderr) NO es fallo: la ÚLTIMA línea (`No security vulnerability advisories
+found.`) es el resultado real.
+
 ## Paso 5 — DoD local antes de reportar (todo en Docker — SOLO si el dueño lo pide)
 
 Regla del dueño ([[no-docker-unless-asked]]): no levantar docker ni correr estos comandos por iniciativa
@@ -351,6 +365,21 @@ Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
 
 ### Gotchas de Pest que rompen al escribir tests nuevos (arreglar a mano, sin adivinar)
 
+- **422 "el id del dispositivo no puede estar vacío" (o user_id) en un test con `withoutMiddleware()`
+  (2026-12-17).** Los endpoints de escaneo de `execution` (POD, carga, preparación, handoff, failed…) sacan el
+  ACTOR (device + user) del token Sanctum (`ExecutionController::deviceId/userId`, ver
+  [[scan-actor-from-sanctum-token]]), con respaldo al CUERPO (`device_id`/`user_id`) cuando no hay token. Un
+  Coverage*Test que hace `withoutMiddleware()` NO tiene token → si el cuerpo tampoco trae `device_id`/`user_id`,
+  `DeviceContext::of()` lanza 422. Es bug DEL TEST, no del controlador: agregar `device_id`/`user_id` al cuerpo
+  (como ya hace el helper `handoffScanBody`), no tocar la ruta. Caso real: `CoverageCarrierHandoffResolveTest`
+  posteaba el handoff sin el actor mientras los demás scans sí lo mandaban.
+- **Correr UN archivo de test con el STACK ABAJO (contenedor one-off).** Levantar solo la DB y correr pest en un
+  contenedor efímero que saltea el entrypoint:
+  `docker compose up -d postgres pgbouncer valkey` y luego
+  `docker compose run --rm --no-deps --entrypoint ./vendor/bin/pest app <ruta/al/Test.php>`.
+  OJO PowerShell: `--entrypoint ""` (string vacío) lo DESCARTA PowerShell y el siguiente token (`app`) se toma
+  como entrypoint → "no such service". Pasar SIEMPRE un binario real a `--entrypoint` (`./vendor/bin/pest`,
+  `composer`), nunca `""`.
 - **`UniqueConstraintViolationException` en un campo único derivado de un UUID v7** (p. ej.
   `fleet_vehicles_plate_unique` al crear 2 vehículos en un test): el UUID v7 lleva el timestamp en el PREFIJO,
   así que `substr($id, 0, N)` colisiona entre entidades creadas en el mismo milisegundo. Usar la COLA

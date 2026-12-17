@@ -104,4 +104,19 @@ interface StockQueryStore
         \DateTimeImmutable $to,
         int $limit = 500,
     ): array;
+
+    /**
+     * Resumen agregado del inventario para los tiles de cabecera, opcionalmente acotado a un almacén.
+     *
+     * Devuelve, en UNA sola query agregada sobre `inventory_lots` (apoyada en los índices por almacén):
+     *   - `skus`        = número de SKUs distintos,
+     *   - `on_hand`     = SUM(available_quantity + reserved_quantity),
+     *   - `reserved`    = SUM(reserved_quantity),
+     *   - `available`   = SUM(available_quantity),
+     *   - `value_cents` = SUM(on_hand * unit_cost_cents) (dinero en centavos, int),
+     *   - `currency`    = moneda representativa de los lotes (BOB por defecto si no hay lotes).
+     *
+     * @return array{skus: int, on_hand: int, reserved: int, available: int, value_cents: int, currency: string}
+     */
+    public function inventorySummary(?string $warehouseId = null): array;
 }

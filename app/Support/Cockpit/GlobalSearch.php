@@ -85,6 +85,36 @@ final class GlobalSearch
                 ])->all();
         });
 
+        // Productos — por SKU canónico o nombre del catálogo comercial. El id del resultado es el SKU
+        // (no un UUID): la pantalla de stock se abre buscando por ese SKU.
+        $this->source($out, static function () use ($like): array {
+            return DB::table('commerce_products')
+                ->where(function ($w) use ($like): void {
+                    $w->whereRaw('canonical_sku ilike ?', [$like])
+                        ->orWhereRaw('name ilike ?', [$like]);
+                })
+                ->orderBy('name')->limit(self::PER_GROUP)
+                ->get(['canonical_sku', 'name'])
+                ->map(static fn ($r): array => [
+                    'type' => 'product', 'id' => (string) $r->canonical_sku, 'group' => 'Productos', 'icon' => 'PR',
+                    'title' => (string) ($r->name !== null && $r->name !== '' ? $r->name : $r->canonical_sku),
+                    'subtitle' => 'SKU '.(string) $r->canonical_sku,
+                ])->all();
+        });
+
+        // Ubicaciones de almacén — por código del bin. Lleva a la ficha de la ubicación.
+        $this->source($out, static function () use ($like): array {
+            return DB::table('warehouse_locations')
+                ->whereRaw('code ilike ?', [$like])
+                ->orderBy('code')->limit(self::PER_GROUP)
+                ->get(['id', 'code', 'zone', 'aisle'])
+                ->map(static fn ($r): array => [
+                    'type' => 'location', 'id' => (string) $r->id, 'group' => 'Ubicaciones', 'icon' => 'UB',
+                    'title' => (string) $r->code,
+                    'subtitle' => trim(trim((string) $r->zone).' · '.(string) $r->aisle, ' ·'),
+                ])->all();
+        });
+
         // Nodos de red — por código o nombre.
         $this->source($out, static function () use ($like): array {
             return DB::table('network_nodes')

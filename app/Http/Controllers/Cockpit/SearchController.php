@@ -14,8 +14,10 @@ use Illuminate\Http\Request;
 use Logistics\Carriers\Presentation\Filament\Resources\CarrierResource;
 use Logistics\Fleet\Presentation\Filament\Resources\DriverResource;
 use Logistics\Fleet\Presentation\Filament\Resources\VehicleResource;
+use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource;
 use Logistics\Network\Presentation\Filament\Resources\NodeResource;
 use Logistics\Shipments\Presentation\Filament\Resources\ShipmentResource;
+use Logistics\Warehouse\Presentation\Filament\Resources\WarehouseLocationResource;
 use Throwable;
 
 /**
@@ -36,6 +38,7 @@ final class SearchController
         'node' => NodeResource::class,
         'carrier' => CarrierResource::class,
         'order' => OrderResource::class,
+        'location' => WarehouseLocationResource::class,
     ];
 
     public function __invoke(Request $request, GlobalSearch $search): JsonResponse
@@ -72,6 +75,16 @@ final class SearchController
         if ($type === 'customer') {
             try {
                 return CustomerProfile::urlFor($id);
+            } catch (Throwable) {
+                return null;
+            }
+        }
+
+        // Producto: el stock es por lote (no hay ficha por SKU); se abre el listado de stock buscando por
+        // el SKU (el id del resultado es el SKU, no un UUID).
+        if ($type === 'product') {
+            try {
+                return StockOnHandResource::getUrl('index').'?tableSearch='.rawurlencode($id);
             } catch (Throwable) {
                 return null;
             }

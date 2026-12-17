@@ -59,6 +59,11 @@ function fakeLogicalStore(array $rows): StockQueryStore
         {
             return [];
         }
+
+        public function inventorySummary(?string $warehouseId = null): array
+        {
+            return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
+        }
     };
 }
 
