@@ -40,6 +40,7 @@ use Logistics\Labels\Presentation\Filament\Pages\LabelFormatSettings;
 use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
 use Logistics\Warehouse\Presentation\Filament\Pages\CycleCount;
+use Logistics\Warehouse\Presentation\Filament\Pages\PickingWorklist;
 use Logistics\Warehouse\Presentation\Filament\Pages\PutAwayScan;
 use Logistics\Warehouse\Presentation\Filament\Pages\WarehouseCockpit;
 
@@ -385,6 +386,8 @@ final class AdminPanelProvider extends PanelProvider
                 // WMS (OLA II, F10): put-away por escaneo del código de fábrica y conteo cíclico (contexto Warehouse).
                 PutAwayScan::class,
                 CycleCount::class,
+                // Lista de picking FEFO por SKU con reservar/confirmar/liberar por ubicación (contexto Warehouse).
+                PickingWorklist::class,
                 // Cockpit de almacén (W-042): sala de operaciones con la salud del nodo (contexto Warehouse).
                 WarehouseCockpit::class,
                 // Cockpit de importaciones (I-046): entradas en depósito por urgencia de plazo + landed cost

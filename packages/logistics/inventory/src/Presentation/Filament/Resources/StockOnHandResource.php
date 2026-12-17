@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Logistics\Inventory\Infrastructure\Persistence\Eloquent\Model\InventoryLotRecord;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ListStockOnHand;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ViewStockLot;
+use Logistics\Inventory\Presentation\Filament\Support\InventoryProductNames;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 
@@ -89,6 +90,9 @@ final class StockOnHandResource extends Resource
         return $schema->components([
             Section::make(__('Stock lot'))
                 ->schema([
+                    TextEntry::make('product')
+                        ->label(__('Product'))
+                        ->state(static fn (InventoryLotRecord $record): string => InventoryProductNames::label($record->sku)),
                     TextEntry::make('sku')->label(__('SKU')),
                     TextEntry::make('warehouse_id')
                         ->label(__('Warehouse'))
@@ -117,6 +121,8 @@ final class StockOnHandResource extends Resource
                         ->label(__('Unit cost'))
                         ->formatStateUsing(static fn (int | string $state, InventoryLotRecord $record): string => number_format(((int) $state) / 100, 2).' '.$record->currency),
                     TextEntry::make('received_at')->label(__('Received at'))->dateTime(),
+                    // Vencimiento (FEFO): lo que vence primero sale primero. Null = sin vencimiento.
+                    TextEntry::make('expires_at')->label(__('Expires at'))->dateTime()->placeholder('—'),
                     TextEntry::make('goods_receipt_ref')->label(__('Goods receipt'))->placeholder('—'),
                 ])
                 ->columns(3),
@@ -127,10 +133,14 @@ final class StockOnHandResource extends Resource
     {
         return $table
             ->columns([
+                // Producto legible «Nombre (SKU)». La columna se apoya en el atributo `sku`, de modo que la
+                // búsqueda y el orden operan en SQL sobre `sku` (no sobre el nombre resuelto en memoria).
                 TextColumn::make('sku')
-                    ->label(__('SKU'))
+                    ->label(__('Product'))
+                    ->formatStateUsing(static fn (string $state): string => InventoryProductNames::label($state))
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->wrap(),
                 TextColumn::make('warehouse_id')
                     ->label(__('Warehouse'))
                     ->formatStateUsing(static fn (string $state): string => self::warehouseLabel($state)),
@@ -162,8 +172,21 @@ final class StockOnHandResource extends Resource
                     ->dateTime()
                     ->sortable()
                     ->toggleable(),
+                // Vencimiento (FEFO): oculto por defecto, se activa desde el selector de columnas.
+                TextColumn::make('expires_at')
+                    ->label(__('Expires at'))
+                    ->dateTime()
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                // Filtro por ALMACÉN por nombre (nunca UUID): opciones reales desde network_nodes.
+                SelectFilter::make('warehouse_id')
+                    ->label(__('Warehouse'))
+                    ->options(static fn (): array => self::warehouseNames())
+                    ->searchable()
+                    ->native(false),
                 // Filtro por dueño: propio de Dismac vs. consignación de seller.
                 SelectFilter::make('owner')
                     ->label(__('Owner'))

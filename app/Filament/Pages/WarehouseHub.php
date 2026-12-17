@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Support\PendingWorkCounts;
 use BackedEnum;
 use Logistics\Inventory\Presentation\Filament\Pages\StockVelocityDashboard;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource;
 use Logistics\Warehouse\Presentation\Filament\Pages\CycleCount;
+use Logistics\Warehouse\Presentation\Filament\Pages\PickingWorklist;
 use Logistics\Warehouse\Presentation\Filament\Pages\PutAwayScan;
 use Logistics\Warehouse\Presentation\Filament\Pages\WarehouseCockpit;
 use Logistics\Warehouse\Presentation\Filament\Resources\ProductBarcodeResource;
@@ -46,6 +48,20 @@ final class WarehouseHub extends SectionHubPage
         return __('Move goods');
     }
 
+    /** Señal viva en el menú: señales de almacén que piden acción (reservas colgadas, sobre-capacidad,
+     *  discrepancias de conteo). 0 → sin badge. */
+    public static function getNavigationBadge(): ?string
+    {
+        $count = PendingWorkCounts::warehouseAttention();
+
+        return $count > 0 ? (string) $count : null;
+    }
+
+    public static function getNavigationBadgeColor(): ?string
+    {
+        return PendingWorkCounts::warehouseAttention() > 0 ? 'warning' : null;
+    }
+
     public function hubEyebrow(): string
     {
         return __('Warehouse');
@@ -71,6 +87,7 @@ final class WarehouseHub extends SectionHubPage
             ['class' => WarehouseLiquidationResource::class, 'label' => __('Liquidations'), 'description' => __('Clear out damaged or slow-moving stock.'), 'icon' => 'heroicon-o-tag'],
             ['class' => CycleCount::class, 'label' => __('Cycle counts'), 'description' => __('Count stock bin by bin to keep it accurate.'), 'icon' => 'heroicon-o-clipboard-document-check'],
             ['class' => PutAwayScan::class, 'label' => __('Put-away scan'), 'description' => __('Scan received goods into their location.'), 'icon' => 'heroicon-o-inbox-arrow-down'],
+            ['class' => PickingWorklist::class, 'label' => __('Picking worklist'), 'description' => __('Where to pick each product from, in FEFO order.'), 'icon' => 'heroicon-o-queue-list'],
             ['class' => StockVelocityDashboard::class, 'label' => __('Stock velocity'), 'description' => __('What moves fast and what sits still.'), 'icon' => 'heroicon-o-chart-bar'],
             ['class' => Warehouse3DTwin::class, 'label' => __('Warehouse 3D twin'), 'description' => __('Walk the warehouse in 3D with real contents.'), 'icon' => 'heroicon-o-cube-transparent'],
             ['class' => Truck3DLoad::class, 'label' => __('Truck 3D load'), 'description' => __('Plan how a truck is packed in 3D.'), 'icon' => 'heroicon-o-truck'],

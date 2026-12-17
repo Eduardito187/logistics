@@ -48,6 +48,9 @@
         ];
     @endphp
 
+    {{-- Refresco en vivo: el poll re-ejecuta getViewData() cada 30s manteniendo el nodo y la señal abierta.
+         Tolerante por diseño: cada lectura degrada a 0/estado vacío, así el poll nunca rompe la pantalla. --}}
+    <div wire:poll.30s class="space-y-6">
     @if ($metrics['total_bins'] === 0)
         <x-filament::section>
             <div class="flex flex-col items-center gap-2 py-8 text-center">
@@ -72,32 +75,60 @@
             <x-slot name="heading">{{ __('Needs attention') }}</x-slot>
             <x-slot name="description">{{ __('Signals a warehouse keeper should act on, derived from live stock data.') }}</x-slot>
 
-            @php
-                $attention = array_values(array_filter([
-                    $metrics['dangling_reservations'] > 0 ? ['label' => __('Dangling reservations (reserved beyond on hand)'), 'count' => $metrics['dangling_reservations'], 'tone' => 'danger'] : null,
-                    $metrics['over_capacity_bins'] > 0 ? ['label' => __('Bins over volume capacity'), 'count' => $metrics['over_capacity_bins'], 'tone' => 'danger'] : null,
-                    $metrics['skus_without_barcode'] > 0 ? ['label' => __('SKUs on hand without a barcode mapping'), 'count' => $metrics['skus_without_barcode'], 'tone' => 'warning'] : null,
-                    $metrics['bins_without_geometry'] > 0 ? ['label' => __('Active bins missing 3D geometry'), 'count' => $metrics['bins_without_geometry'], 'tone' => 'warning'] : null,
-                    $metrics['count_discrepancies'] > 0 ? ['label' => __('Cycle counts with a large discrepancy (30d)'), 'count' => $metrics['count_discrepancies'], 'tone' => 'warning'] : null,
-                ]));
-            @endphp
-
             @if (count($attention) === 0)
                 <p class="text-sm text-gray-500 dark:text-gray-400">{{ __('All clear. No warehouse health signals right now.') }}</p>
             @else
+                {{-- Cada señal es un botón: expande inline la lista de bins/SKU ofensores SIN navegar fuera
+                     (drilldown servido por WarehouseBinMetrics::attentionDrilldown). Una señal abierta a la vez. --}}
                 <ul class="divide-y divide-gray-100 dark:divide-white/5">
                     @foreach ($attention as $item)
-                        <li class="flex items-center justify-between py-2 text-sm">
-                            <span class="text-gray-950 dark:text-white">{{ $item['label'] }}</span>
-                            <span @class([
-                                'rounded-full px-2 py-0.5 text-xs font-semibold',
-                                'bg-danger-50 text-danger-700 dark:bg-danger-400/10 dark:text-danger-400' => $item['tone'] === 'danger',
-                                'bg-warning-50 text-warning-700 dark:bg-warning-400/10 dark:text-warning-400' => $item['tone'] === 'warning',
-                            ])>{{ number_format($item['count']) }}</span>
+                        @php($isOpen = $openSignal === $item['key'])
+                        <li class="py-1">
+                            <button
+                                type="button"
+                                wire:click="toggleSignal('{{ $item['key'] }}')"
+                                aria-expanded="{{ $isOpen ? 'true' : 'false' }}"
+                                class="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-2 text-left text-sm transition hover:bg-gray-50 dark:hover:bg-white/5"
+                            >
+                                <span class="flex items-center gap-2 text-gray-950 dark:text-white">
+                                    <x-filament::icon
+                                        :icon="$isOpen ? 'heroicon-m-chevron-down' : 'heroicon-m-chevron-right'"
+                                        class="h-4 w-4 flex-shrink-0 text-gray-400"
+                                    />
+                                    <span>{{ $item['label'] }}</span>
+                                </span>
+                                <span @class([
+                                    'rounded-full px-2 py-0.5 text-xs font-semibold',
+                                    'bg-danger-50 text-danger-700 dark:bg-danger-400/10 dark:text-danger-400' => $item['tone'] === 'danger',
+                                    'bg-warning-50 text-warning-700 dark:bg-warning-400/10 dark:text-warning-400' => $item['tone'] === 'warning',
+                                ])>{{ number_format($item['count']) }}</span>
+                            </button>
+
+                            @if ($isOpen)
+                                <div class="mb-2 ml-6 mt-1 rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-white/5 dark:bg-white/5">
+                                    @if (count($drilldownItems) === 0)
+                                        <p class="text-xs text-gray-500 dark:text-gray-400">
+                                            {{ __('No offending bins to show right now. They may have just been resolved.') }}
+                                        </p>
+                                    @else
+                                        <ul class="divide-y divide-gray-100 dark:divide-white/10">
+                                            @foreach ($drilldownItems as $drill)
+                                                <li class="flex items-center justify-between gap-3 py-1 text-xs">
+                                                    <span class="font-medium text-gray-950 dark:text-white">{{ $drill['location'] }}</span>
+                                                    @if ($drill['detail'] !== '')
+                                                        <span class="truncate text-right text-gray-500 dark:text-gray-400">{{ $drill['detail'] }}</span>
+                                                    @endif
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
+                                </div>
+                            @endif
                         </li>
                     @endforeach
                 </ul>
             @endif
         </x-filament::section>
     @endif
+    </div>
 </x-filament-panels::page>

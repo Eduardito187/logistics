@@ -276,4 +276,41 @@ final class EloquentStockQueryStore implements StockQueryStore
 
         return $result;
     }
+
+    public function inventorySummary(?string $warehouseId = null): array
+    {
+        $query = DB::table('inventory_lots');
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        // Una sola query agregada (sin cargar lotes en memoria): on-hand = disponible + reservado; el valor
+        // es SUM(on_hand * costo unitario) en centavos. La moneda representativa sale con MAX(currency) (el
+        // inventario es monomoneda en datos reales). COALESCE evita null cuando no hay lotes.
+        /** @var \stdClass|null $row */
+        $row = $query->first([
+            DB::raw('COUNT(DISTINCT sku) AS skus'),
+            DB::raw('COALESCE(SUM(available_quantity + reserved_quantity), 0) AS on_hand'),
+            DB::raw('COALESCE(SUM(reserved_quantity), 0) AS reserved'),
+            DB::raw('COALESCE(SUM(available_quantity), 0) AS available'),
+            DB::raw('COALESCE(SUM((available_quantity + reserved_quantity) * unit_cost_cents), 0) AS value_cents'),
+            DB::raw('MAX(currency) AS currency'),
+        ]);
+
+        if ($row === null) {
+            return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
+        }
+
+        $currency = $row->currency;
+
+        return [
+            'skus' => (int) $row->skus,
+            'on_hand' => (int) $row->on_hand,
+            'reserved' => (int) $row->reserved,
+            'available' => (int) $row->available,
+            'value_cents' => (int) $row->value_cents,
+            'currency' => $currency !== null && (string) $currency !== '' ? (string) $currency : 'BOB',
+        ];
+    }
 }

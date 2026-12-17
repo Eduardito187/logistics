@@ -6,16 +6,28 @@ namespace Logistics\Warehouse\Presentation\Filament\Pages;
 
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Warehouse\Application\Command\RecordCycleCount\RecordCycleCount;
 use Logistics\Warehouse\Application\Query\ListCycleCounts\ListCycleCounts;
+use Logistics\Warehouse\Application\Query\ResolveBarcode\ResolveBarcode;
 use Logistics\Warehouse\Application\ReadModel\CycleCountView;
 use Logistics\Warehouse\Domain\Exception\WarehouseException;
 use Logistics\Warehouse\Presentation\Filament\Concerns\WarehouseKeeperOnly;
@@ -24,28 +36,60 @@ use Throwable;
 
 /**
  * Página "Cycle count" (grupo «Move goods»): registrar un conteo cíclico (lectura física) de un SKU en una
- * ubicación (F10.2). Una acción de cabecera abre el formulario (ubicación, SKU, cantidad contada) y despacha
- * RecordCycleCount al bus CQRS; el cuerpo muestra una tabla de los conteos recientes (ListCycleCounts) con el
- * producto «Nombre (SKU)», la ubicación (código) y las cantidades sistema/contada/delta.
+ * ubicación (F10.2), con un flujo SCAN-FIRST de cuerpo persistente: el foco vive en el input de ubicación;
+ * se escanea ubicación + producto, se teclea la cantidad contada y, al Enter, se despacha RecordCycleCount
+ * (firmado por el usuario autenticado) y la línea entra a un FEED vivo con su delta; el foco vuelve al inicio
+ * sin cerrar nada. El nodo se elige una vez y se RECUERDA.
+ *
+ * Los "conteos recientes" (ListCycleCounts) son una TABLA NATIVA de Filament (orden/búsqueda/paginación
+ * reales), con el producto «Nombre (SKU)». Se conserva la acción de cabecera ("Record count") con selects
+ * buscables server-side como camino alternativo.
  *
  * Alcance: {@see WarehouseKeeperOnly} (W-053). La sección la ven oficina + almacenero; el conteo (ajusta
- * inventario) lo registra solo quien puede ajustar inventario (administrador + almacenero). El conteo queda
- * firmado por el usuario autenticado (W-044), nunca null.
+ * inventario) lo registra solo quien puede ajustar inventario. El conteo queda firmado por el usuario
+ * autenticado (W-044), nunca null.
  *
- * Texto visible en inglés (regla 5); comentarios en español (regla 6). SKU y ubicación son selects BUSCABLES
- * con datos reales y búsqueda SERVER-SIDE (W-043/W-046), nunca un campo libre ni 500 opciones en memoria;
- * nunca se muestra el UUID (el SKU se ve como «Nombre (SKU)» y la ubicación por su código).
+ * Texto visible en inglés (regla 5); comentarios en español (regla 6). Nunca se muestra el UUID (el SKU se ve
+ * como «Nombre (SKU)» y la ubicación por su código).
  */
-final class CycleCount extends Page
+final class CycleCount extends Page implements HasActions, HasForms, HasTable
 {
+    use InteractsWithActions;
+    use InteractsWithForms;
+    use InteractsWithTable;
     use WarehouseKeeperOnly;
 
     /** Tope de resultados por búsqueda de un select server-side (no vuelca el maestro completo en memoria). */
     private const int SEARCH_LIMIT = 25;
 
+    /** Tope de conteos recientes leídos para la tabla y la resolución del delta del feed. */
+    private const int RECENT_LIMIT = 200;
+
+    /** Máximo de líneas que conserva el feed vivo de la sesión (lo más reciente primero). */
+    private const int FEED_LIMIT = 30;
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clipboard-document-check';
 
     protected string $view = 'logistics-warehouse::filament.pages.cycle-count';
+
+    /** Nodo de trabajo, elegido una vez y recordado entre escaneos (nunca UUID a la vista). */
+    public ?string $nodeId = null;
+
+    /** Código de ubicación escaneado. */
+    public string $scanLocation = '';
+
+    /** Código de producto escaneado (barcode de fábrica o SKU directo). */
+    public string $scanSku = '';
+
+    /** Cantidad física contada. */
+    public int $scanCounted = 0;
+
+    /**
+     * Feed vivo de los conteos de esta sesión, lo más reciente primero.
+     *
+     * @var list<array{product: string, location: string, delta: int, at: string}>
+     */
+    public array $feed = [];
 
     // Tucado: se alcanza desde el hub de sección WarehouseHub, no desde el menú global.
     public static function shouldRegisterNavigation(): bool
@@ -74,7 +118,7 @@ final class CycleCount extends Page
     }
 
     /**
-     * Acción de cabecera: formulario de conteo cíclico. Solo visible para quien puede ajustar inventario.
+     * Acción de cabecera: formulario de conteo cíclico (selects buscables). Solo para quien puede ajustar.
      *
      * @return array<int, Action>
      */
@@ -118,19 +162,137 @@ final class CycleCount extends Page
     }
 
     /**
-     * Datos de la vista: los conteos recientes ya en forma de fila para la tabla.
-     *
-     * @return array<string, mixed>
+     * Tabla nativa de los conteos recientes (datos a medida): toma las filas de ListCycleCounts y aplica
+     * búsqueda (por producto), orden y paginación en memoria. Producto SIEMPRE «Nombre (SKU)».
      */
-    protected function getViewData(): array
+    public function table(Table $table): Table
     {
-        return [
-            'rows' => $this->recentCounts(),
-        ];
+        return $table
+            ->records(fn (int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator => $this->recentCountRecords($page, $recordsPerPage, $search, $sortColumn, $sortDirection))
+            ->columns([
+                TextColumn::make('product')
+                    ->label(__('Product'))
+                    ->searchable()
+                    ->sortable()
+                    ->wrap(),
+                TextColumn::make('location')
+                    ->label(__('Location'))
+                    ->sortable(),
+                TextColumn::make('system')
+                    ->label(__('System'))
+                    ->numeric()
+                    ->alignEnd()
+                    ->sortable(),
+                TextColumn::make('counted')
+                    ->label(__('Counted'))
+                    ->numeric()
+                    ->alignEnd()
+                    ->sortable(),
+                TextColumn::make('delta')
+                    ->label(__('Delta'))
+                    ->alignEnd()
+                    ->sortable()
+                    ->formatStateUsing(static fn (mixed $state): string => ((int) $state > 0 ? '+' : '').number_format((int) $state))
+                    ->color(static fn (mixed $state): string => match (true) {
+                        (int) $state > 0 => 'success',
+                        (int) $state < 0 => 'danger',
+                        default => 'gray',
+                    }),
+                TextColumn::make('counted_at')
+                    ->label(__('Counted at'))
+                    ->sortable(),
+            ])
+            ->defaultSort('counted_at', 'desc')
+            ->paginated([25, 50, 100])
+            ->emptyStateHeading(__('No cycle counts recorded yet.'))
+            ->emptyStateIcon('heroicon-o-clipboard-document-check');
     }
 
     /**
-     * Despacha el conteo (firmado por el usuario autenticado) y notifica el resultado.
+     * Registra el conteo del escaneo: resuelve la ubicación por código y el producto por barcode o SKU, despacha
+     * RecordCycleCount firmado por el usuario autenticado y suma la línea (con delta) al feed vivo. El foco vuelve
+     * al input de ubicación. Tolerante a fallos.
+     */
+    public function recordScan(): void
+    {
+        if (!self::canAdjustInventory()) {
+            Notification::make()->title(__('You are not allowed to adjust inventory.'))->danger()->send();
+
+            return;
+        }
+
+        $locationCode = trim($this->scanLocation);
+        $scanned = trim($this->scanSku);
+        $counted = $this->scanCounted >= 0 ? $this->scanCounted : 0;
+
+        if ($locationCode === '') {
+            Notification::make()->title(__('Scan a location first.'))->warning()->send();
+            $this->dispatch('cyclecount-focus-location');
+
+            return;
+        }
+        if ($scanned === '') {
+            Notification::make()->title(__('Scan a product first.'))->warning()->send();
+            $this->dispatch('cyclecount-focus-sku');
+
+            return;
+        }
+
+        $locationId = self::resolveLocationId($locationCode, trim(self::asString($this->nodeId)));
+        if ($locationId === null) {
+            Notification::make()->title(__('Unknown location'))->body(__('No active location matches that code.'))->danger()->send();
+            $this->dispatch('cyclecount-focus-location');
+
+            return;
+        }
+
+        // El producto se resuelve por barcode (ResolveBarcode); si no mapea, se usa lo escaneado como SKU directo.
+        $sku = self::resolveSku($scanned) ?? $scanned;
+
+        try {
+            app(CommandBus::class)->dispatch(new RecordCycleCount(
+                locationId: $locationId,
+                sku: $sku,
+                countedQuantity: $counted,
+                countedBy: self::currentActor(),
+            ));
+        } catch (WarehouseException $e) {
+            Notification::make()->title(__('Cycle count failed'))->body($e->getMessage())->danger()->send();
+            $this->dispatch('cyclecount-focus-location');
+
+            return;
+        } catch (Throwable) {
+            Notification::make()->title(__('Cycle count failed'))->danger()->send();
+            $this->dispatch('cyclecount-focus-location');
+
+            return;
+        }
+
+        $delta = self::latestDelta($locationId, $sku);
+
+        array_unshift($this->feed, [
+            'product' => WarehouseProductNames::label($sku),
+            'location' => $locationCode,
+            'delta' => $delta,
+            'at' => Carbon::now()->format('H:i:s'),
+        ]);
+        $this->feed = array_slice($this->feed, 0, self::FEED_LIMIT);
+
+        Notification::make()
+            ->title(__('Cycle count recorded'))
+            ->body(__('Counted :quantity of :product', ['quantity' => $counted, 'product' => WarehouseProductNames::label($sku)]))
+            ->success()
+            ->send();
+
+        // Listo para el próximo conteo: se limpia el renglón y el foco vuelve a la ubicación.
+        $this->scanLocation = '';
+        $this->scanSku = '';
+        $this->scanCounted = 0;
+        $this->dispatch('cyclecount-focus-location');
+    }
+
+    /**
+     * Despacha el conteo del formulario completo (firmado por el usuario autenticado) y notifica el resultado.
      *
      * @param array<string, mixed> $data
      */
@@ -173,16 +335,46 @@ final class CycleCount extends Page
     }
 
     /**
-     * Filas de los conteos recientes: producto legible, ubicación por código, sistema/contada/delta. Tolerante
-     * a fallos de lectura.
+     * Resuelve la página pedida por la tabla sobre los conteos recientes (ListCycleCounts), con búsqueda por
+     * producto, orden y paginación en memoria. Producto «Nombre (SKU)». Tolerante a fallos de lectura.
      *
-     * @return list<array{product: string, location: string, system: int, counted: int, delta: int, counted_at: string}>
+     * @return LengthAwarePaginator<string, array<string, mixed>>
      */
-    private function recentCounts(): array
+    private function recentCountRecords(int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator
+    {
+        $all = Collection::make($this->recentRows());
+
+        $term = trim((string) $search);
+        if ($term !== '') {
+            $needle = mb_strtolower($term);
+            $all = $all->filter(static fn (array $row): bool => str_contains(mb_strtolower((string) ($row['product'] ?? '')), $needle))->values();
+        }
+
+        $column = in_array($sortColumn, ['product', 'location', 'system', 'counted', 'delta', 'counted_at'], true) ? $sortColumn : 'counted_at';
+        $all = $all->sortBy($column, SORT_REGULAR, ($sortDirection ?? 'desc') === 'desc')->values();
+
+        $total = $all->count();
+
+        /** @var array<string, array<string, mixed>> $records */
+        $records = [];
+        foreach ($all->forPage($page, $recordsPerPage) as $row) {
+            $records['count:'.(string) ($row['id'] ?? '')] = $row;
+        }
+
+        return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);
+    }
+
+    /**
+     * Conteos recientes ya en forma de fila para la tabla (producto legible, ubicación por código,
+     * sistema/contada/delta). Tolerante a fallos de lectura.
+     *
+     * @return list<array{id: string, product: string, location: string, system: int, counted: int, delta: int, counted_at: string}>
+     */
+    private function recentRows(): array
     {
         try {
             /** @var list<CycleCountView> $views */
-            $views = app(QueryBus::class)->ask(new ListCycleCounts(limit: 50));
+            $views = app(QueryBus::class)->ask(new ListCycleCounts(limit: self::RECENT_LIMIT));
         } catch (Throwable) {
             return [];
         }
@@ -190,6 +382,7 @@ final class CycleCount extends Page
         $rows = [];
         foreach ($views as $view) {
             $rows[] = [
+                'id' => $view->id,
                 'product' => WarehouseProductNames::label($view->sku),
                 'location' => $view->locationCode !== '' ? $view->locationCode : __('Unknown location'),
                 'system' => $view->systemQuantity,
@@ -203,6 +396,28 @@ final class CycleCount extends Page
     }
 
     /**
+     * Delta del conteo recién registrado (busca en los recientes por ubicación + SKU, el más nuevo). 0 si no se
+     * puede leer. Tolerante a fallos.
+     */
+    private static function latestDelta(string $locationId, string $sku): int
+    {
+        try {
+            /** @var list<CycleCountView> $views */
+            $views = app(QueryBus::class)->ask(new ListCycleCounts(limit: self::RECENT_LIMIT));
+        } catch (Throwable) {
+            return 0;
+        }
+
+        foreach ($views as $view) {
+            if ($view->locationId === $locationId && $view->sku === $sku) {
+                return $view->delta;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
      * Identificador del usuario autenticado para firmar el conteo (id del admin), o null si no hay sesión.
      */
     private static function currentActor(): ?string
@@ -210,6 +425,31 @@ final class CycleCount extends Page
         $id = Auth::id();
 
         return $id !== null ? (string) $id : null;
+    }
+
+    /**
+     * id de una ubicación ACTIVA por su código exacto, acotada a un nodo si se indicó. null si no existe.
+     * Tolerante a fallos.
+     */
+    private static function resolveLocationId(string $code, string $nodeId): ?string
+    {
+        $code = trim($code);
+        if ($code === '') {
+            return null;
+        }
+
+        try {
+            $query = DB::table('warehouse_locations')->where('active', true)->where('code', $code);
+            if ($nodeId !== '') {
+                $query->where('node_id', $nodeId);
+            }
+            /** @var \stdClass|null $row */
+            $row = $query->first(['id']);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $row !== null ? (string) $row->id : null;
     }
 
     /**
@@ -278,6 +518,20 @@ final class CycleCount extends Page
         }
 
         return $options;
+    }
+
+    /**
+     * SKU al que apunta un código de barras escaneado, o null si no está mapeado. Tolerante a fallos.
+     */
+    private static function resolveSku(string $barcode): ?string
+    {
+        try {
+            $resolved = app(QueryBus::class)->ask(new ResolveBarcode($barcode));
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_string($resolved) && $resolved !== '' ? $resolved : null;
     }
 
     private static function asString(mixed $value): string
