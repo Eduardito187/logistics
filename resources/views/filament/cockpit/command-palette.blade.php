@@ -16,7 +16,7 @@
                     id="dtk-cmd-input" aria-label="Buscar en DisTrack"
                     x-ref="input" type="text" autocomplete="off" spellcheck="false"
                     x-model="q"
-                    placeholder="Buscar placa, nº de pedido, cliente, chofer, nodo…"
+                    placeholder="Buscar placa, nº de pedido, cliente, chofer, nodo, SKU, ubicación…"
                     @keydown.down.prevent="active = Math.min(active + 1, Math.max(flat.length - 1, 0))"
                     @keydown.up.prevent="active = Math.max(active - 1, 0)"
                     @keydown.enter.prevent="go()"
@@ -46,7 +46,7 @@
                                 class="dtk-cmd__item"
                                 :class="{ 'is-active': active === it._i }"
                                 @mouseenter="active = it._i"
-                                @click="open = false"
+                                @click.prevent="navigate(it.url)"
                             >
                                 <span class="ki" x-text="it.icon"></span>
                                 <span class="tx"><b x-text="it.title"></b><small x-text="it.subtitle"></small></span>
@@ -161,7 +161,22 @@
 
             go() {
                 const it = this.flat[this.active];
-                if (it && it.url) { window.location.href = it.url; }
+                if (it && it.url) { this.navigate(it.url); }
+            },
+
+            // Navegación SPA: usa el router de Livewire (wire:navigate) para saltar sin recargar toda la
+            // página, igual que el resto del panel. Cierra el palette antes de saltar. Si por alguna razón
+            // Livewire no está disponible, degrada a una navegación normal para no dejar el enlace muerto.
+            navigate(url) {
+                if (!url) {
+                    return;
+                }
+                this.open = false;
+                if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                    window.Livewire.navigate(url);
+                } else {
+                    window.location.href = url;
+                }
             },
         };
     };

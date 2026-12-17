@@ -19,6 +19,8 @@ use Logistics\Inventory\Application\Command\TransferStock\TransferStock;
 use Logistics\Inventory\Application\Command\TransferStock\TransferStockHandler;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromise;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromiseHandler;
+use Logistics\Inventory\Application\Query\GetInventorySummary\GetInventorySummary;
+use Logistics\Inventory\Application\Query\GetInventorySummary\GetInventorySummaryHandler;
 use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPicking;
 use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPickingHandler;
 use Logistics\Inventory\Application\Query\GetSkuVelocity\GetSkuVelocity;
@@ -63,6 +65,8 @@ final class InventoryServiceProvider extends ServiceProvider
         GetSkuVelocity::class => GetSkuVelocityHandler::class,
         // Ola II: on-hand lógico por almacén (suma de dueños) para la reconciliación físico↔lógico.
         ListLogicalOnHandByWarehouse::class => ListLogicalOnHandByWarehouseHandler::class,
+        // Resumen agregado para los tiles de cabecera del admin (SKUs, on-hand, valor).
+        GetInventorySummary::class => GetInventorySummaryHandler::class,
     ];
 
     public function register(): void

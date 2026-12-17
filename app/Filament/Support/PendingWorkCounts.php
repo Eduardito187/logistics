@@ -13,6 +13,7 @@ use Logistics\Execution\Domain\ValueObject\DeliveryStatus;
 use Logistics\Execution\Infrastructure\Persistence\Eloquent\DeliveryRecord;
 use Logistics\Inbound\Domain\ValueObject\AsnStatus;
 use Logistics\Inbound\Infrastructure\Persistence\Eloquent\Model\AsnRecord;
+use Logistics\Warehouse\Presentation\Support\WarehouseHealthReport;
 
 /**
  * Conteos de TRABAJO PENDIENTE por tarea núcleo para la señal viva de la home y los hubs (Ola 7). Cada
@@ -92,6 +93,22 @@ final class PendingWorkCounts
             }
 
             return $total;
+        });
+    }
+
+    /**
+     * Señales de almacén que piden acción: reservas colgadas + bins sobre capacidad + discrepancias de conteo
+     * (30d), agregadas sobre TODOS los nodos. Reutiliza el mismo read-side que el cockpit de almacén
+     * ({@see WarehouseHealthReport}); aquí solo sumado y contado. 0 si el WMS no responde.
+     */
+    public static function warehouseAttention(): int
+    {
+        return self::remember('admin.pending.warehouse_attention', static function (): int {
+            $metrics = (new WarehouseHealthReport)->metrics(null);
+
+            return (int) ($metrics['dangling_reservations'] ?? 0)
+                + (int) ($metrics['over_capacity_bins'] ?? 0)
+                + (int) ($metrics['count_discrepancies'] ?? 0);
         });
     }
 
