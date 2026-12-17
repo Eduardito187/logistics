@@ -73,11 +73,16 @@ x-php: &php
     # composer install de arranque) y la app está lista. Lo usan `assets`, `nginx` y los workers para
     # arrancar EN ORDEN, así `docker compose up` queda todo funcionando sin pasos manuales. Los workers
     # traen su propio healthcheck (pgrep), así que esta sonda aplica solo al contenedor web (app).
+    # interval corto: apenas php-fpm escucha, `app` pasa a healthy en pocos segundos y destraba a los
+    # dependientes (nginx/assets/workers/scheduler). El prep pesado ya NO bloquea esto (corre en segundo
+    # plano en el entrypoint), así que lo único que demora el primer healthy es composer-si-cambió + migrate.
+    # start_period generoso para el PRIMER boot (migrate crea el esquema); los fallos dentro de ese período
+    # no cuentan, pero el primer éxito marca healthy igual.
     healthcheck:
         test: ["CMD-SHELL", "nc -z 127.0.0.1 9000 || exit 1"]
-        interval: 15s
-        timeout: 5s
-        retries: 6
+        interval: 5s
+        timeout: 3s
+        retries: 10
         start_period: 240s
 
 services:
