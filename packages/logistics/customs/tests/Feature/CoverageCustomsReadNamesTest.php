@@ -52,6 +52,12 @@ it('resuelve proveedores (mapa, etiqueta y búsqueda) degradando si la tabla no 
             'id' => Uuid::generate()->value,
             'legal_name' => 'Proveedor Exterior SA',
             'tax_id' => '123456789',
+            'country' => 'BO',
+            'currency' => 'BOB',
+            'default_incoterm' => 'FOB',
+            'status' => 'active',
+            'contact_name' => 'Contacto Exterior',
+            'contact_email' => 'contacto@exterior.test',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
