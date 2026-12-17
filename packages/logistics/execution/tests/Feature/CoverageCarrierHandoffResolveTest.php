@@ -60,6 +60,10 @@ it('registra la entrega a la transportadora (handoff) de un envio en curso', fun
         'carrier_id' => Uuid::generate()->value,
         'lat' => -16.5,
         'lng' => -68.15,
+        // El actor (dispositivo + usuario) sale del token; sin middleware de puerta se toma del cuerpo como
+        // respaldo (ver ExecutionController::deviceId/userId). Sin él, DeviceContext::of() lanza 422.
+        'device_id' => 'device-01',
+        'user_id' => 'user-07',
         'occurred_at' => '2026-10-13T11:00:00+00:00',
         'idempotency_key' => Uuid::generate()->value,
     ])->assertOk();
