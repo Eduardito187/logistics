@@ -73,9 +73,25 @@ fi
 # sin red para una dependencia no cacheada) solo avisa, no tumba el arranque.
 # PROD NO activa esta var (su imagen hornea el autoloader autoritativo en build); queda false.
 if [ "$1" = "php-fpm" ] && [ "${COMPOSER_INSTALL_ON_BOOT:-false}" = "true" ]; then
-    echo "[entrypoint] COMPOSER_INSTALL_ON_BOOT=true → sincronizando dependencias/autoloader (dev)..."
-    composer install --no-interaction --no-scripts --no-progress \
-        || echo "[entrypoint] AVISO: no se pudo sincronizar composer (¿sin red o lock desfasado?)."
+    # Solo correr composer si composer.lock CAMBIÓ desde el último install exitoso. El autoloader del
+    # monolito solo necesita regenerarse cuando entran/salen paquetes o dependencias; en los arranques
+    # donde el lock no cambió, `composer install` es un no-op CARO (resuelve y verifica todo el árbol) que
+    # retrasa que php-fpm escuche y que el contenedor pase a healthy → frena TODO el stack (nginx, assets,
+    # workers y scheduler esperan a `app: service_healthy`). Se compara el sha256 del lock contra un marcador
+    # guardado en el volumen `vendor` (persistente): si coincide, se omite. Un lock nuevo (paquete agregado)
+    # cambia el hash → corre composer y actualiza el marcador, conservando el turnkey del monolito modular.
+    lock_hash="$(sha256sum /var/www/html/composer.lock 2>/dev/null | cut -d' ' -f1)"
+    lock_marker="/var/www/html/vendor/.composer-lock-hash"
+    if [ -n "$lock_hash" ] && [ "$(cat "$lock_marker" 2>/dev/null)" = "$lock_hash" ]; then
+        echo "[entrypoint] composer.lock sin cambios → omito composer install (autoloader al día)."
+    else
+        echo "[entrypoint] COMPOSER_INSTALL_ON_BOOT=true → sincronizando dependencias/autoloader (dev)..."
+        if composer install --no-interaction --no-scripts --no-progress; then
+            [ -n "$lock_hash" ] && printf '%s' "$lock_hash" > "$lock_marker" 2>/dev/null || true
+        else
+            echo "[entrypoint] AVISO: no se pudo sincronizar composer (¿sin red o lock desfasado?)."
+        fi
+    fi
 fi
 
 # ------------------------------------------------------------
@@ -133,103 +149,95 @@ if [ "${OPTIMIZE_ON_BOOT:-false}" = "true" ]; then
 fi
 
 # ------------------------------------------------------------
-# 3b. Páginas de error del servidor web — SIEMPRE (contenedor web de la app)
-# ------------------------------------------------------------
-# Regenera los archivos estáticos que nginx sirve cuando la aplicación no llega a responder (400 / 413 /
-# 502…), a partir de las vistas `errors.*`: así nunca quedan viejos respecto del código. No toca la base.
-# En dev escribe en `.docker/nginx/errors` (montado en nginx); en las imágenes inmutables ya van horneados
-# en el build (stage `prod` → `web`) y esta pasada solo los deja al día dentro del contenedor.
-# Tolerante: si falla, quedan los archivos anteriores y el arranque sigue.
-if [[ "$1" == "php-fpm" && "${APP_SERVICE_ROLE:-}" != "telemetry" ]]; then
-    php artisan logistics:error-pages:build \
-        || echo "[entrypoint] AVISO: no se pudieron regenerar las páginas de error; quedan las anteriores." >&2
-fi
-
-# ------------------------------------------------------------
-# 4. Migraciones — OPT-IN explícito (AUTO_MIGRATE=true)
+# 4. Migraciones — OPT-IN explícito (AUTO_MIGRATE=true) — SÍ BLOQUEA
 # ------------------------------------------------------------
 # Apagado por defecto: con varias réplicas web todas correrían `migrate` a la vez.
 # En cloud la migración va en un job de deploy único.
+# Es lo ÚNICO (además de composer si cambió el lock) que corre SÍNCRONO antes de php-fpm: el esquema debe
+# estar listo antes de servir el primer request. En arranques calientes `migrate` solo revisa la tabla de
+# migraciones (no hay pendientes) y es rápido; el primer boot sí tarda (crea el esquema), y eso es correcto.
 if [ -n "$DB_HOST" ] && [ "$1" = "php-fpm" ] && [ "${AUTO_MIGRATE:-false}" = "true" ]; then
     echo "[entrypoint] AUTO_MIGRATE=true → corriendo migraciones..."
     php artisan migrate --force
 fi
 
 # ------------------------------------------------------------
-# 4b. Reconciliar "Pedidos" desde los envíos — OPT-IN (AUTO_BACKFILL_ORDERS=true)
+# 4b/5/5b. PREP IDEMPOTENTE — EN SEGUNDO PLANO (no bloquea que php-fpm escuche)
 # ------------------------------------------------------------
-# "Pedidos" (commerce Orders) debe reflejar los envíos que entraron por ingesta/seeders sin pasar por el
-# checkout. Idempotente (salta las que ya existen), tolerante: no tumba el arranque si falla. En DEV se activa
-# para que `docker compose up` deje Pedidos poblado sin correr nada a mano; en cloud lo hace el job de deploy
-# (scripts/staging/deploy.sh), así que ahí queda apagado para no correrlo desde cada réplica web.
-if [ -n "$DB_HOST" ] && [ "$1" = "php-fpm" ] && [ "${AUTO_BACKFILL_ORDERS:-false}" = "true" ]; then
-    echo "[entrypoint] AUTO_BACKFILL_ORDERS=true → reconciliando Pedidos desde envíos..."
-    php artisan commerce:orders:backfill-from-shipments --force --no-interaction \
-        || echo "[entrypoint] AVISO: el backfill de Pedidos falló; el arranque sigue."
-    # Recupera el tracking de entregas ya hechas en execution que quedaron atascadas en el estado visible
-    # (p. ej. «Cargada»/«Procesando») por un evento perdido. Idempotente. Misma puerta turnkey.
-    echo "[entrypoint] → reproyectando tracking desde las entregas de execution..."
-    php artisan logistics:tracking:reconcile-from-execution --force \
-        || echo "[entrypoint] AVISO: el reconcile de tracking falló; el arranque sigue."
-    # Completa la ciudad de los envíos que no la tienen (filtro y reprogramación por ciudad). Idempotente.
-    php artisan logistics:shipments:backfill-city --force \
-        || echo "[entrypoint] AVISO: el relleno de ciudad de envíos falló; el arranque sigue."
-    # Alcance por ciudad: origen y departamentos de los envíos, y ciudad del personal que se puede deducir
-    # de su tienda o de su camión. Idempotentes; solo completan lo que está vacío.
-    php artisan logistics:shipments:backfill-scope --force \
-        || echo "[entrypoint] AVISO: el relleno de origen y departamento de envíos falló; el arranque sigue."
-    php artisan logistics:staff:backfill-city --force \
-        || echo "[entrypoint] AVISO: el relleno de ciudad del personal falló; el arranque sigue."
-    # Seguimiento: marca la llegada a la tienda de los pedidos que ya estaban ahí y corrige las fechas de
-    # entrega guardadas con el corrimiento del desplazamiento horario. Idempotente; no emite eventos.
-    php artisan logistics:tracking:reconcile-dates --force \
-        || echo "[entrypoint] AVISO: la puesta al día de fechas del seguimiento falló; el arranque sigue."
-    # Tripulaciones: deja una sola vigente por chofer y día (manda los duplicados viejos al historial).
-    php artisan logistics:fleet:reconcile-crews --force \
-        || echo "[entrypoint] AVISO: el saneo de tripulaciones falló; el arranque sigue."
-    # Rutas: quita de las rutas abiertas las paradas que no son del plan del día ni se sumaron ese día.
-    php artisan logistics:execution:reconcile-route-stops --force \
-        || echo "[entrypoint] AVISO: el saneo de paradas de ruta falló; el arranque sigue."
-fi
-
-# ------------------------------------------------------------
-# 5. Recarga de workers — SIEMPRE
-# ------------------------------------------------------------
-# `queue:work` mantiene el framework en memoria: sin esta señal un worker sigue ejecutando
-# el código anterior al deploy (incidente real en dis-commerce, 2026-07-19).
-# Solo la unidad principal (APP_SERVICE_ROLE=monolith, el default): una réplica de un rol acotado (p. ej.
-# `telemetry`) que arranca o escala NO debe reiniciar los workers ni limpiar los mutex del scheduler de
-# toda la plataforma.
+# Antes, todo esto (páginas de error, 9 backfills/reconciliaciones, recarga de workers y limpieza de locks)
+# corría EN SERIE y SÍNCRONO antes de `exec php-fpm`. Como el healthcheck de `app` solo pasa cuando php-fpm
+# escucha en :9000, el contenedor tardaba minutos en ponerse healthy y TODO el stack esperaba en cascada
+# (nginx/assets/workers/scheduler/telemetry dependen de `app: service_healthy`) → el síntoma de "no termina
+# de levantar". Ninguna de estas tareas necesita bloquear el arranque: son idempotentes y eventualmente
+# consistentes. Se lanzan en un subshell EN SEGUNDO PLANO; el entrypoint sigue derecho a `exec php-fpm`, que
+# escucha en segundos y pone `app` healthy ya, destrabando el resto del stack. El subshell sobrevive al
+# `exec` (sus procesos siguen como hijos de php-fpm, PID 1, que los reapea). Tolerante: cada paso traga su
+# error con `|| echo AVISO` y nunca tumba nada.
 SERVICE_ROLE="${APP_SERVICE_ROLE:-monolith}"
-if [ "$1" = "php-fpm" ] && [ "$SERVICE_ROLE" = "monolith" ]; then
-    echo "[entrypoint] Señalizando recarga de workers..."
-    for attempt in 1 2 3; do
-        if php artisan queue:restart > /dev/null 2>&1; then
-            echo "[entrypoint] Workers señalizados."
-            break
-        fi
-        if [ "$attempt" = "3" ]; then
-            echo "[entrypoint] AVISO: no se pudo señalizar la recarga (¿Valkey no disponible?)."
-        else
-            sleep 2
-        fi
-    done
-fi
+if [ "$1" = "php-fpm" ]; then
+    (
+        # Dentro del subshell no queremos que un fallo aborte los pasos siguientes (cada uno es tolerante).
+        set +e
 
-# ------------------------------------------------------------
-# 5b. Limpieza de locks colgados del scheduler — SIEMPRE
-# ------------------------------------------------------------
-# `withoutOverlapping()` deja un mutex en la caché (Valkey). Si una tarea se mató a mitad (deploy, OOM,
-# suspensión), el mutex NO se libera y el scheduler SALTA esa tarea hasta que el lock expira → incidente real:
-# el pump del outbox quedó congelado horas y los eventos no se despachaban. Un deploy NO limpia ese lock por sí
-# solo (vive en Valkey, no en el proceso). Esta limpieza al arrancar lo borra, así el outbox se recupera en el
-# deploy. Tolerante: Valkey puede no estar listo; no debe tumbar el arranque.
-if [ "$1" = "php-fpm" ] && [ "$SERVICE_ROLE" = "monolith" ]; then
-    # OJO: el comando es `schedule:clear-cache` (ScheduleClearCacheCommand), NO `schedule:clear-mutex` (ese NO
-    # existe en Laravel). Borra los mutex de withoutOverlapping/onOneServer cacheados (Valkey) por el scheduler.
-    echo "[entrypoint] Limpiando locks colgados del scheduler (schedule:clear-cache)..."
-    php artisan schedule:clear-cache > /dev/null 2>&1 \
-        || echo "[entrypoint] AVISO: no se pudo limpiar los mutex del scheduler (¿Valkey no disponible?)."
+        # Páginas de error del servidor web (vistas `errors.*` → estáticos que sirve nginx). No toca la base.
+        # SIEMPRE salvo en el rol telemetry. Si falla, quedan los archivos anteriores.
+        if [ "$SERVICE_ROLE" != "telemetry" ]; then
+            php artisan logistics:error-pages:build \
+                || echo "[entrypoint:bg] AVISO: no se pudieron regenerar las páginas de error; quedan las anteriores." >&2
+        fi
+
+        # Reconciliaciones de datos (OPT-IN AUTO_BACKFILL_ORDERS). "Pedidos" (commerce Orders) debe reflejar
+        # los envíos que entraron por ingesta/seeders sin checkout; el resto pone al día tracking, ciudad,
+        # alcance, fechas, tripulaciones y paradas de ruta. Todas idempotentes (saltan lo ya hecho).
+        if [ -n "$DB_HOST" ] && [ "${AUTO_BACKFILL_ORDERS:-false}" = "true" ]; then
+            echo "[entrypoint:bg] AUTO_BACKFILL_ORDERS=true → reconciliando Pedidos desde envíos (segundo plano)..."
+            php artisan commerce:orders:backfill-from-shipments --force --no-interaction \
+                || echo "[entrypoint:bg] AVISO: el backfill de Pedidos falló; se reintenta en el próximo arranque."
+            echo "[entrypoint:bg] → reproyectando tracking desde las entregas de execution..."
+            php artisan logistics:tracking:reconcile-from-execution --force \
+                || echo "[entrypoint:bg] AVISO: el reconcile de tracking falló."
+            php artisan logistics:shipments:backfill-city --force \
+                || echo "[entrypoint:bg] AVISO: el relleno de ciudad de envíos falló."
+            php artisan logistics:shipments:backfill-scope --force \
+                || echo "[entrypoint:bg] AVISO: el relleno de origen y departamento de envíos falló."
+            php artisan logistics:staff:backfill-city --force \
+                || echo "[entrypoint:bg] AVISO: el relleno de ciudad del personal falló."
+            php artisan logistics:tracking:reconcile-dates --force \
+                || echo "[entrypoint:bg] AVISO: la puesta al día de fechas del seguimiento falló."
+            php artisan logistics:fleet:reconcile-crews --force \
+                || echo "[entrypoint:bg] AVISO: el saneo de tripulaciones falló."
+            php artisan logistics:execution:reconcile-route-stops --force \
+                || echo "[entrypoint:bg] AVISO: el saneo de paradas de ruta falló."
+        fi
+
+        # Recarga de workers + limpieza de locks del scheduler — SOLO la unidad principal (monolith). Una
+        # réplica de un rol acotado (telemetry) que arranca/escala NO debe reiniciar los workers ni limpiar
+        # los mutex del scheduler de toda la plataforma.
+        if [ "$SERVICE_ROLE" = "monolith" ]; then
+            # `queue:work` mantiene el framework en memoria: sin esta señal un worker sigue ejecutando el
+            # código anterior al deploy (incidente real en dis-commerce, 2026-07-19).
+            for attempt in 1 2 3; do
+                if php artisan queue:restart > /dev/null 2>&1; then
+                    echo "[entrypoint:bg] Workers señalizados."
+                    break
+                fi
+                if [ "$attempt" = "3" ]; then
+                    echo "[entrypoint:bg] AVISO: no se pudo señalizar la recarga (¿Valkey no disponible?)."
+                else
+                    sleep 2
+                fi
+            done
+            # `withoutOverlapping()` deja un mutex en Valkey; si una tarea se mató a mitad (deploy/OOM), el
+            # mutex no se libera y el scheduler SALTA esa tarea hasta que expire (el pump del outbox quedó
+            # congelado horas en un incidente real). `schedule:clear-cache` (NO `clear-mutex`, que no existe)
+            # borra esos mutex al arrancar.
+            php artisan schedule:clear-cache > /dev/null 2>&1 \
+                || echo "[entrypoint:bg] AVISO: no se pudo limpiar los mutex del scheduler (¿Valkey no disponible?)."
+        fi
+
+        echo "[entrypoint:bg] Prep idempotente en segundo plano completado."
+    ) &
+    echo "[entrypoint] Prep idempotente (páginas de error, backfills, recarga de workers, locks) corriendo en SEGUNDO PLANO; php-fpm arranca ya."
 fi
 
 # ------------------------------------------------------------
