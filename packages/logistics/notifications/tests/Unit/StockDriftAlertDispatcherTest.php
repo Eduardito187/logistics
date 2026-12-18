@@ -20,8 +20,8 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  * nodo+día) y es fail-open ante error de lectura. Sin base de datos: repos y bus falsos.
  */
 const SDA_NODE = 'node-sda-01';
-const SDA_SUPERVISOR = SDA_SUPERVISOR;
-const SDA_AT = SDA_AT;
+const SDA_SUPERVISOR = 'supervisor@dismac.test';
+const SDA_AT = '2026-12-18T10:00:00+00:00';
 
 /** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
 final class SdaRepositoryFailure extends RuntimeException {}

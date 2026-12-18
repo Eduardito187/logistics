@@ -156,7 +156,7 @@ final class WarehouseBinMetrics
                 $skus[] = $row['sku'];
             }
         }
-        $labels = WarehouseProductNames::labels(array_values($skus));
+        $labels = WarehouseProductNames::labels($skus);
 
         /** @var list<array{location: string, detail: string}> $out */
         $out = [];

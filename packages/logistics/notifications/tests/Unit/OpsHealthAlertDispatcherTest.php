@@ -21,7 +21,7 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  */
 const OHA_CHECK = 'outbox';
 const OHA_DAY = '2026-12-18';
-const OHA_SUPERVISOR = OHA_SUPERVISOR;
+const OHA_SUPERVISOR = 'supervisor@dismac.test';
 
 /** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
 final class OhaRepositoryFailure extends RuntimeException {}

@@ -21,7 +21,7 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  */
 const RRA_NODE = 'node-rra-01';
 const RRA_DATE = '2026-12-18';
-const RRA_BUYER = RRA_BUYER;
+const RRA_BUYER = 'buyer@dismac.test';
 
 /** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
 final class RraRepositoryFailure extends RuntimeException {}
