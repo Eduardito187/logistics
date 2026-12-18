@@ -46,7 +46,7 @@ final class WarehouseProductNames
      *
      * Devuelve sku→etiqueta solo para los SKUs no vacíos pedidos; degrada al SKU solo si no hay nombre.
      *
-     * @param  list<string>  $skus
+     * @param  list<string>          $skus
      * @return array<string, string>
      */
     public static function labels(array $skus): array
@@ -102,7 +102,7 @@ final class WarehouseProductNames
      * Resuelve en lote (WHERE IN del set pedido) el nombre crudo de cada SKU desde las líneas de envío.
      * Lectura read-only tolerante: devuelve mapa vacío si la tabla no existe.
      *
-     * @param  list<string>  $skus
+     * @param  list<string>          $skus
      * @return array<string, string>
      */
     private static function resolveNames(array $skus): array

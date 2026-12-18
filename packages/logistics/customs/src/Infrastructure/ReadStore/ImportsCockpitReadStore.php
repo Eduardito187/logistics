@@ -39,8 +39,8 @@ final class ImportsCockpitReadStore
         /** @var object{in_bond: int|string, overdue: int|string, due_soon: int|string, nationalized: int|string}|null $counts */
         $counts = DB::table('customs_bonded_entries')
             ->selectRaw(
-                "count(*) filter (where status = ?) as in_bond, "
-                ."count(*) filter (where status = ? and deadline < ?::date) as overdue, "
+                'count(*) filter (where status = ?) as in_bond, '
+                .'count(*) filter (where status = ? and deadline < ?::date) as overdue, '
                 ."count(*) filter (where status = ? and deadline >= ?::date and deadline <= (?::date + interval '7 days')) as due_soon, "
                 .'count(*) filter (where status = ?) as nationalized',
                 [$inBond, $inBond, $today, $inBond, $today, $today, $nationalized],
@@ -76,7 +76,8 @@ final class ImportsCockpitReadStore
     }
 
     /**
-     * Una página del detalle de entradas EN DEPÓSITO, con LIMIT/OFFSET + COUNT en SQL (sin materializar todo).
+     * Una página del detalle de entradas EN DEPÓSITO, con LIMIT/OFFSET + COUNT en SQL (sin materializarla
+     * entera en memoria).
      *
      * La búsqueda por nombre de depósito/proveedor se resuelve en Presentation contra los mapas cacheados y se
      * pasa aquí como listas de ids candidatos; la referencia se busca con ILIKE en la propia columna. El orden

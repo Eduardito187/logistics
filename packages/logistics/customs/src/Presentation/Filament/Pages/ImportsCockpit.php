@@ -158,7 +158,7 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
 
     /**
      * Resuelve la página pedida por la tabla (P0-5): el recorte baja a SQL (LIMIT/OFFSET + COUNT) en el read
-     * store; solo se arman las filas legibles de la página devuelta, no de todo el universo. La búsqueda por
+     * store; solo se arman las filas legibles de la página devuelta, no del universo entero. La búsqueda por
      * nombre de depósito/proveedor se traduce a ids candidatos contra los mapas cacheados y la referencia se
      * busca por ILIKE en SQL. Clave estable por referencia.
      *
@@ -172,11 +172,15 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
         $nodeIds = $term !== '' ? $this->matchingIds(CustomsReadNames::nodeMap(), $term) : [];
         $supplierIds = $term !== '' ? $this->matchingIds(CustomsReadNames::supplierMap(), $term) : [];
 
+        // Solo `reference` ordena por referencia; cualquier otra columna (incluida days_to_deadline, que es
+        // derivada) cae a `deadline`, que es monótona con los días al plazo. El read store igual clampa.
+        $resolvedSortColumn = $sortColumn === 'reference' ? 'reference' : 'deadline';
+
         $result = ImportsCockpitReadStore::inBondPage(
             search: $term !== '' ? $term : null,
             nodeIds: $nodeIds,
             supplierIds: $supplierIds,
-            sortColumn: in_array($sortColumn, ['reference', 'deadline', 'days_to_deadline'], true) ? ($sortColumn === 'reference' ? 'reference' : 'deadline') : 'deadline',
+            sortColumn: $resolvedSortColumn,
             sortDirection: $sortDirection === 'desc' ? 'desc' : 'asc',
             page: $page,
             perPage: $recordsPerPage,

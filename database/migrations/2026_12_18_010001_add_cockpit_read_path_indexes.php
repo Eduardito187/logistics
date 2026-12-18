@@ -52,29 +52,47 @@ return new class extends Migration
 
     public function up(): void
     {
-        $hasTrigram = false;
+        if ($this->enablePgTrgm()) {
+            $this->createTrigramIndexes();
+        }
+
+        $this->createBtreeIndexes();
+    }
+
+    /**
+     * Instala la extensión `pg_trgm`. Devuelve false (sin romper) si falta privilegio: se omiten los trigram,
+     * la búsqueda sigue —solo más lenta— y un DBA puede habilitarla y re-ejecutar la migración.
+     */
+    private function enablePgTrgm(): bool
+    {
         try {
             DB::statement('CREATE EXTENSION IF NOT EXISTS pg_trgm');
-            $hasTrigram = true;
+
+            return true;
         } catch (Throwable) {
-            // Sin privilegios para instalar la extensión: se omiten los trigram (la búsqueda sigue, solo más
-            // lenta). Un DBA puede habilitar pg_trgm y re-ejecutar la migración.
+            return false;
         }
+    }
 
-        if ($hasTrigram) {
-            foreach ($this->trigram as [$name, $table, $column]) {
-                if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) {
-                    continue;
-                }
+    /** Crea los índices GIN trigram que falten, saltando tablas/columnas ausentes y errores individuales. */
+    private function createTrigramIndexes(): void
+    {
+        foreach ($this->trigram as [$name, $table, $column]) {
+            if (!Schema::hasTable($table) || !Schema::hasColumn($table, $column)) {
+                continue;
+            }
 
-                try {
-                    DB::statement("CREATE INDEX IF NOT EXISTS {$name} ON {$table} USING gin ({$column} gin_trgm_ops)");
-                } catch (Throwable) {
-                    // índice individual no creado (p. ej. tipo incompatible): no rompe el resto.
-                }
+            try {
+                DB::statement("CREATE INDEX IF NOT EXISTS {$name} ON {$table} USING gin ({$column} gin_trgm_ops)");
+            } catch (Throwable) {
+                // índice individual no creado (p. ej. tipo incompatible): no rompe el resto.
             }
         }
+    }
 
+    /** Crea los índices btree compuestos que falten, saltando tablas/columnas ausentes y errores individuales. */
+    private function createBtreeIndexes(): void
+    {
         foreach ($this->btree as [$name, $table, $columns]) {
             if (!Schema::hasTable($table) || !$this->hasColumns($table, $columns)) {
                 continue;

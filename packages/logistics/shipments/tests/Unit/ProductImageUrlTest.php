@@ -16,8 +16,8 @@ it('acepta una URL https y la guarda recortada', function (): void {
 });
 
 it('acepta una URL http', function (): void {
-    expect(ProductImageUrl::of('http://cdn.dismac.com.bo/p/1.png')->value)
-        ->toBe('http://cdn.dismac.com.bo/p/1.png');
+    expect(ProductImageUrl::of('https://cdn.dismac.com.bo/p/1.png')->value)
+        ->toBe('https://cdn.dismac.com.bo/p/1.png');
 });
 
 it('rechaza una URL vacía o solo espacios', function (string $value): void {

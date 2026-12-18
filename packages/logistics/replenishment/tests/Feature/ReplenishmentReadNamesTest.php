@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
+use Logistics\Fleet\Database\Factories\VehicleFactory;
 use Logistics\Replenishment\Presentation\Filament\Support\ReplenishmentReadNames;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
@@ -48,7 +48,7 @@ it('devuelve el id o etiqueta neutra cuando el nodo no resuelve', function (): v
 });
 
 it('resuelve la placa de un vehículo desde el mapa cacheado', function (): void {
-    $vehicle = VehicleModel::factory()->create(['plate' => 'REP1234']);
+    $vehicle = VehicleFactory::new()->create(['plate' => 'REP1234']);
 
     expect(ReplenishmentReadNames::vehicleLabel((string) $vehicle->getKey()))->toBe('REP1234')
         ->and(ReplenishmentReadNames::vehicleMap())->toHaveKey((string) $vehicle->getKey());

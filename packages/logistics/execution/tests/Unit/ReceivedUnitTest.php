@@ -13,13 +13,15 @@ use Logistics\Execution\Domain\ValueObject\ReceivedUnit;
 | precisión e instante de captura (no se persiste metadata de una posición inexistente).
 */
 
+const RECEIVED_UNIT_AT = '2026-12-17T08:00:00+00:00';
+
 function recDevice(): DeviceContext
 {
     return DeviceContext::of('device-1', 'user-1');
 }
 
 it('registra un bulto recibido con GPS, precisión e instante de captura', function (): void {
-    $occurredAt = new DateTimeImmutable('2026-12-17T08:00:00+00:00');
+    $occurredAt = new DateTimeImmutable(RECEIVED_UNIT_AT);
     $capturedAt = new DateTimeImmutable('2026-12-17T07:59:50+00:00');
     $geo = GeoPoint::of(-16.5, -68.15);
 
@@ -35,7 +37,7 @@ it('registra un bulto recibido con GPS, precisión e instante de captura', funct
 });
 
 it('sin GPS descarta la precisión y el instante de captura', function (): void {
-    $occurredAt = new DateTimeImmutable('2026-12-17T08:00:00+00:00');
+    $occurredAt = new DateTimeImmutable(RECEIVED_UNIT_AT);
 
     $unit = ReceivedUnit::record('unit-9', null, recDevice(), $occurredAt, 'key-abc', 9.0, new DateTimeImmutable('2026-12-17T07:00:00+00:00'));
 
@@ -45,13 +47,13 @@ it('sin GPS descarta la precisión y el instante de captura', function (): void 
 });
 
 it('rechaza un unitId vacío', function (): void {
-    ReceivedUnit::record('   ', null, recDevice(), new DateTimeImmutable('2026-12-17T08:00:00+00:00'), 'key-abc');
+    ReceivedUnit::record('   ', null, recDevice(), new DateTimeImmutable(RECEIVED_UNIT_AT), 'key-abc');
 })->throws(ExecutionException::class);
 
 it('rechaza una clave de idempotencia vacía', function (): void {
-    ReceivedUnit::record('unit-9', null, recDevice(), new DateTimeImmutable('2026-12-17T08:00:00+00:00'), '   ');
+    ReceivedUnit::record('unit-9', null, recDevice(), new DateTimeImmutable(RECEIVED_UNIT_AT), '   ');
 })->throws(ExecutionException::class);
 
 it('rechaza una precisión de GPS negativa', function (): void {
-    ReceivedUnit::record('unit-9', GeoPoint::of(-16.5, -68.15), recDevice(), new DateTimeImmutable('2026-12-17T08:00:00+00:00'), 'key-abc', -1.0);
+    ReceivedUnit::record('unit-9', GeoPoint::of(-16.5, -68.15), recDevice(), new DateTimeImmutable(RECEIVED_UNIT_AT), 'key-abc', -1.0);
 })->throws(ExecutionException::class);

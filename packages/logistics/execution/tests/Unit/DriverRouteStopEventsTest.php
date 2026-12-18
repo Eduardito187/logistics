@@ -15,20 +15,22 @@ use Logistics\Shared\Domain\Event\BaseDomainEvent;
 | occurredAt: lo resuelve la base.
 */
 
+const DRIVER_ROUTE_STOP_DATE = '2026-12-17';
+
 it('DriverRouteAssembled expone el nombre, el agregado y el payload', function (): void {
-    $event = new DriverRouteAssembled('route-1', 'vehicle-1', '2026-12-17', 5);
+    $event = new DriverRouteAssembled('route-1', 'vehicle-1', DRIVER_ROUTE_STOP_DATE, 5);
 
     expect($event)->toBeInstanceOf(BaseDomainEvent::class)
         ->and($event->eventName())->toBe('execution.driver_route_assembled')
         ->and($event->aggregateId())->toBe('route-1')
         ->and($event->vehicleId)->toBe('vehicle-1')
-        ->and($event->routeDate)->toBe('2026-12-17')
+        ->and($event->routeDate)->toBe(DRIVER_ROUTE_STOP_DATE)
         ->and($event->stopCount)->toBe(5)
         ->and($event->occurredAt())->toBeInstanceOf(DateTimeImmutable::class)
         ->and($event->payload())->toBe([
             'route_id' => 'route-1',
             'vehicle_id' => 'vehicle-1',
-            'route_date' => '2026-12-17',
+            'route_date' => DRIVER_ROUTE_STOP_DATE,
             'stop_count' => 5,
         ]);
 });

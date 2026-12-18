@@ -8,7 +8,7 @@ use Logistics\Customs\Infrastructure\ReadStore\ImportsCockpitReadStore;
 /**
  * Cobertura del read store del cockpit de importaciones (P0-5): KPIs por agregación SQL (COUNT ... FILTER y
  * SUM ... GROUP BY con el FOB sumado desde las líneas JSONB en la base) y el detalle paginado por SQL
- * (LIMIT/OFFSET + COUNT, sin materializar todo). Contra PostgreSQL (logistics_test); skip sin PostgreSQL
+ * (LIMIT/OFFSET + COUNT, sin materializar el conjunto completo). Contra PostgreSQL (logistics_test); skip sin PostgreSQL
  * porque usa operadores JSONB y COUNT ... FILTER propios de Postgres.
  */
 beforeEach(function (): void {

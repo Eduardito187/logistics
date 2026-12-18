@@ -55,8 +55,38 @@ final class DispatchTimeline
         [$start, $end] = $this->axisWindow($day);
 
         // Batch anti N+1: en vez de una consulta de placa, una de chofer y una de paradas POR carril
-        // (~72 queries con 24 carriles), se juntan los ids y se resuelve todo con tres consultas whereIn
-        // (placa, chofer, paradas) que devuelven mapas id→label / route_id→paradas.
+        // (~72 queries con 24 carriles), se juntan los ids y se resuelven en bloque con tres consultas
+        // whereIn (placa, chofer, paradas) que devuelven mapas id→label / route_id→paradas.
+        [$routeIds, $vehicleIds, $driverIds] = $this->collectRouteRefs($routes);
+
+        $vehicleLabels = $this->vehicleLabels($vehicleIds);
+        $driverLabels = $this->driverLabels($driverIds);
+        $stopsByRoute = $this->stopsByRoute($routeIds, $start, $end);
+
+        $lanes = [];
+        foreach ($routes as $route) {
+            $lanes[] = $this->buildLane($route, $vehicleLabels, $driverLabels, $stopsByRoute);
+        }
+
+        return [
+            'date' => $day,
+            'window' => [
+                'start' => $start->format('H:i'),
+                'end' => $end->format('H:i'),
+                'ticks' => $this->ticks($start, $end),
+            ],
+            'lanes' => $lanes,
+        ];
+    }
+
+    /**
+     * Junta los ids de ruta, vehículo y conductor de las rutas del día para resolverlos en lote (anti N+1).
+     *
+     * @param  list<\stdClass>  $routes
+     * @return array{0: list<string>, 1: list<string>, 2: list<string>}  [routeIds, vehicleIds, driverIds]
+     */
+    private function collectRouteRefs(array $routes): array
+    {
         $routeIds = [];
         $vehicleIds = [];
         $driverIds = [];
@@ -70,32 +100,30 @@ final class DispatchTimeline
             }
         }
 
-        $vehicleLabels = $this->vehicleLabels($vehicleIds);
-        $driverLabels = $this->driverLabels($driverIds);
-        $stopsByRoute = $this->stopsByRoute($routeIds, $start, $end);
+        return [$routeIds, $vehicleIds, $driverIds];
+    }
 
-        $lanes = [];
-        foreach ($routes as $route) {
-            $vehicleId = is_string($route->vehicle_id) && $route->vehicle_id !== '' ? $route->vehicle_id : null;
-            $driverId = is_string($route->driver_id) && $route->driver_id !== '' ? $route->driver_id : null;
-            $stops = $stopsByRoute[(string) $route->id] ?? [];
-            $lanes[] = [
-                'vehicle_id' => $vehicleId,
-                'vehicle' => $vehicleId !== null && isset($vehicleLabels[$vehicleId]) ? $vehicleLabels[$vehicleId] : __('Unassigned vehicle'),
-                'driver' => $driverId !== null && isset($driverLabels[$driverId]) ? $driverLabels[$driverId] : __('No driver'),
-                'stop_count' => count($stops),
-                'stops' => $stops,
-            ];
-        }
+    /**
+     * Arma un carril (vehículo, conductor, paradas) con los mapas ya resueltos en lote. Nunca expone UUIDs:
+     * usa placa y nombre, con textos por defecto si falta la asignación.
+     *
+     * @param  array<string, string>                                                                                               $vehicleLabels
+     * @param  array<string, string>                                                                                               $driverLabels
+     * @param  array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>  $stopsByRoute
+     * @return array{vehicle_id: ?string, vehicle: string, driver: string, stop_count: int, stops: list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>}
+     */
+    private function buildLane(\stdClass $route, array $vehicleLabels, array $driverLabels, array $stopsByRoute): array
+    {
+        $vehicleId = is_string($route->vehicle_id) && $route->vehicle_id !== '' ? $route->vehicle_id : null;
+        $driverId = is_string($route->driver_id) && $route->driver_id !== '' ? $route->driver_id : null;
+        $stops = $stopsByRoute[(string) $route->id] ?? [];
 
         return [
-            'date' => $day,
-            'window' => [
-                'start' => $start->format('H:i'),
-                'end' => $end->format('H:i'),
-                'ticks' => $this->ticks($start, $end),
-            ],
-            'lanes' => $lanes,
+            'vehicle_id' => $vehicleId,
+            'vehicle' => $vehicleId !== null && isset($vehicleLabels[$vehicleId]) ? $vehicleLabels[$vehicleId] : __('Unassigned vehicle'),
+            'driver' => $driverId !== null && isset($driverLabels[$driverId]) ? $driverLabels[$driverId] : __('No driver'),
+            'stop_count' => count($stops),
+            'stops' => $stops,
         ];
     }
 

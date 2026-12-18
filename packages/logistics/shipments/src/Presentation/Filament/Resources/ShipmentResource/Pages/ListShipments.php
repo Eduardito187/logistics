@@ -292,7 +292,7 @@ final class ListShipments extends ListRecords
     }
 
     /**
-     * @param  array<string, int>  $counts  Mapa estado→conteo precalculado en un solo GROUP BY.
+     * @param array<string, int> $counts Mapa estado→conteo precalculado en un solo GROUP BY.
      */
     private function statusTab(string $labelKey, string $status, array $counts): Tab
     {

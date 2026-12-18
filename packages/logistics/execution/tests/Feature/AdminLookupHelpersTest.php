@@ -10,6 +10,9 @@ use Logistics\Execution\Presentation\Filament\Support\NodeNames;
 use Logistics\Execution\Presentation\Filament\Support\UnitNames;
 use Logistics\Execution\Presentation\Filament\Support\UserNames;
 
+// Etiqueta legible de producto reutilizada en las aserciones (nombre + SKU).
+const ADMIN_LOOKUP_TV_LABEL = 'Televisor LED 55" · SKU-TV-55';
+
 /**
  * Cobertura de los helpers de presentación del admin que resuelven FK→valor legible (regla: ningún UUID
  * visible). El foco es la preparación para Octane: ahora cachean en Valkey con TTL corto en vez de una
@@ -91,7 +94,7 @@ it('UnitNames resuelve la etiqueta de producto por unit_id y nunca expone el UUI
         'updated_at' => now(),
     ]);
 
-    expect(UnitNames::label($unitId))->toBe('Televisor LED 55" · SKU-TV-55')
+    expect(UnitNames::label($unitId))->toBe(ADMIN_LOOKUP_TV_LABEL)
         // UUID que no resuelve a un producto conocido → texto genérico, nunca el id crudo.
         ->and(UnitNames::label((string) Str::uuid7()))->toBe('Producto')
         // Código de etiqueta legible (no UUID) → se muestra tal cual.
@@ -132,7 +135,7 @@ it('UnitNames::labelsFor resuelve un set en lote, calienta el caché y nunca exp
     // Mezcla: UUID resoluble, código legible, UUID inexistente, y ruido (null / vacío / duplicado).
     $labels = UnitNames::labelsFor([$unitId, 'U-10001', $unknownUuid, null, '', $unitId]);
 
-    expect($labels[$unitId])->toBe('Televisor LED 55" · SKU-TV-55')
+    expect($labels[$unitId])->toBe(ADMIN_LOOKUP_TV_LABEL)
         ->and($labels['U-10001'])->toBe('U-10001')
         // UUID inexistente → etiqueta genérica, nunca el id crudo.
         ->and($labels[$unknownUuid])->toBe('Producto')
@@ -142,5 +145,5 @@ it('UnitNames::labelsFor resuelve un set en lote, calienta el caché y nunca exp
         ->and(Cache::has('admin:unit-name:'.$unitId))->toBeTrue()
         ->and(Cache::has('admin:unit-name:'.$unknownUuid))->toBeTrue()
         // label() lee la misma clave caliente y da la misma etiqueta.
-        ->and(UnitNames::label($unitId))->toBe('Televisor LED 55" · SKU-TV-55');
+        ->and(UnitNames::label($unitId))->toBe(ADMIN_LOOKUP_TV_LABEL);
 });

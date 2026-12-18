@@ -280,7 +280,7 @@ final class StockOnHandResource extends Resource
      * único WHERE IN de los que falten en caché — nunca un full-scan de la tabla `sellers`. Cada nombre se
      * cachea por id con TTL corto; degrada a "Unknown seller" por fila si la tabla no existe o el id no está.
      *
-     * @param  list<string>  $ids
+     * @param  list<string>          $ids
      * @return array<string, string>
      */
     private static function sellerNames(array $ids): array
@@ -353,7 +353,7 @@ final class StockOnHandResource extends Resource
      * resolvedor de sellers por página: nunca trae la tabla entera. Degrada a mapa vacío si la tabla no
      * existe o la comparación de ids falla (p. ej. forma no-UUID contra columna uuid).
      *
-     * @param  list<string>  $ids
+     * @param  list<string>          $ids
      * @return array<string, string>
      */
     private static function loadNamesIn(string $table, string $labelColumn, array $ids): array

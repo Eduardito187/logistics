@@ -51,7 +51,7 @@ final class InventoryProductNames
      * nombre conocido. El nombre crudo de cada SKU se cachea con TTL corto (forma primitiva string, nunca el
      * objeto): bajo Octane el worker vive entre requests, así que no se memoiza en estática (fuga/staleness).
      *
-     * @param  list<string>  $skus
+     * @param  list<string>          $skus
      * @return array<string, string>
      */
     public static function labels(array $skus): array
@@ -108,7 +108,7 @@ final class InventoryProductNames
      * que llegó en las líneas de envío) y luego el catálogo de commerce, que pisa al respaldo por ser la
      * fuente autoritativa. Lectura cross-context read-only (sin dep composer), tolerante a tabla ausente.
      *
-     * @param  list<string>  $skus
+     * @param  list<string>          $skus
      * @return array<string, string>
      */
     private static function resolveNames(array $skus): array

@@ -7,7 +7,7 @@ use Logistics\Execution\Domain\ValueObject\RouteLifecycleSnapshot;
 /*
 | VO de solo-datos: la foto del ciclo de vida de una ruta tal como viene de la persistencia. No valida
 | (eso ya pasó al grabar el agregado); solo agrupa inicio/cierre y odómetros. Se prueba que por defecto
-| todo es null y que conserva los valores que recibe.
+| cada campo es null y que conserva los valores que recibe.
 */
 
 it('por defecto deja todos los campos en null', function (): void {

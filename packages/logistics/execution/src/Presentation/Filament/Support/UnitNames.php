@@ -60,41 +60,20 @@ final class UnitNames
      * una). Devuelve el mapa id→etiqueta de TODOS los ids pedidos; un código legible se devuelve tal cual
      * y un UUID no resuelto cae a "Producto": NUNCA se expone el UUID crudo ni vacío.
      *
-     * @param  array<int, string|null>  $ids
+     * @param  array<int, string|null> $ids
      * @return array<string, string>
      */
     public static function labelsFor(array $ids): array
     {
         $labels = [];
-        $uuids = [];
+        $toQuery = self::splitReadableFromUuids($ids, $labels);
 
-        foreach ($ids as $id) {
-            if (!is_string($id) || $id === '' || isset($labels[$id]) || isset($uuids[$id])) {
-                continue;
-            }
-
-            if (self::looksLikeUuid($id)) {
-                // Solo los UUID consultan la base; el resto es un código legible que se muestra tal cual.
-                $uuids[$id] = true;
-            } else {
-                $labels[$id] = $id;
-            }
-        }
-
-        if ($uuids === []) {
+        if ($toQuery === []) {
             return $labels;
         }
 
         // Lo ya cacheado por-id no vuelve a la base; solo los UUID faltantes van al WHERE IN.
-        $missing = [];
-        foreach (array_keys($uuids) as $uuid) {
-            $cached = Cache::get('admin:unit-name:'.$uuid);
-            if (is_string($cached)) {
-                $labels[$uuid] = $cached;
-            } else {
-                $missing[] = $uuid;
-            }
-        }
+        $missing = self::fillFromCache($toQuery, $labels);
 
         if ($missing === []) {
             return $labels;
@@ -135,6 +114,57 @@ final class UnitNames
     }
 
     /**
+     * Parte los ids pedidos: los códigos legibles (no UUID) se muestran tal cual y quedan en $labels; los
+     * UUID únicos se devuelven como lista para consultarlos. Deduplica por id.
+     *
+     * @param  array<int, string|null>  $ids
+     * @param  array<string, string>    $labels  mapa a enriquecer con los códigos legibles (por referencia)
+     * @return list<string>  UUID únicos a resolver
+     */
+    private static function splitReadableFromUuids(array $ids, array &$labels): array
+    {
+        $uuids = [];
+
+        foreach ($ids as $id) {
+            if (!is_string($id) || $id === '' || isset($labels[$id]) || isset($uuids[$id])) {
+                continue;
+            }
+
+            if (self::looksLikeUuid($id)) {
+                // Solo los UUID consultan la base; el resto es un código legible que se muestra tal cual.
+                $uuids[$id] = true;
+            } else {
+                $labels[$id] = $id;
+            }
+        }
+
+        return array_keys($uuids);
+    }
+
+    /**
+     * Llena desde el caché por-id las etiquetas ya conocidas (en $labels, por referencia) y devuelve los
+     * UUID que faltan consultar en la base.
+     *
+     * @param  list<string>            $uuids
+     * @param  array<string, string>   $labels  mapa a enriquecer con lo cacheado (por referencia)
+     * @return list<string>  UUID sin caché en el momento
+     */
+    private static function fillFromCache(array $uuids, array &$labels): array
+    {
+        $missing = [];
+        foreach ($uuids as $uuid) {
+            $cached = Cache::get('admin:unit-name:'.$uuid);
+            if (is_string($cached)) {
+                $labels[$uuid] = $cached;
+            } else {
+                $missing[] = $uuid;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
      * Resuelve un `unit_id` (UUID) a su etiqueta legible leyendo `shipment_units` + `shipment_lines`.
      */
     private static function resolve(string $unitId): string
@@ -165,7 +195,7 @@ final class UnitNames
      * Da forma a la etiqueta legible de una fila `shipment_units` + `shipment_lines`: "{nombre} · {SKU}"
      * (+ "(N de M)" si hay pieza física). Si falta el nombre usa el SKU y, si faltan ambos, "Producto".
      *
-     * @param  object{product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null}  $row
+     * @param object{product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null} $row
      */
     private static function format(object $row): string
     {
