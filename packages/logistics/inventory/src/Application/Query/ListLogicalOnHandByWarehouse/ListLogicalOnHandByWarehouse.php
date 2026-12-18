@@ -16,5 +16,7 @@ final readonly class ListLogicalOnHandByWarehouse implements Query
     public function __construct(
         public string $warehouseId,
         public int $limit = 1000,
+        // Cursor keyset: último SKU de la página previa; null = primera página. Sin OFFSET ni truncado fijo.
+        public ?string $afterSku = null,
     ) {}
 }

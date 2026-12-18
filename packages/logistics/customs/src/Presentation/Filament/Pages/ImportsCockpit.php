@@ -17,9 +17,8 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
-use Logistics\Customs\Domain\ValueObject\BondedEntryStatus;
 use Logistics\Customs\Infrastructure\Persistence\Eloquent\Model\BondedEntryRecord;
+use Logistics\Customs\Infrastructure\ReadStore\ImportsCockpitReadStore;
 use Logistics\Customs\Presentation\Filament\Support\CustomsReadNames;
 use Logistics\Customs\Presentation\Filament\Support\ImportCostEstimate;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
@@ -78,14 +77,29 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
     }
 
     /**
-     * Datos de los KPIs de cabecera (el detalle por entrada lo sirve la tabla Filament).
+     * Datos de los KPIs de cabecera (el detalle por entrada lo sirve la tabla Filament). Las cuentas y el
+     * landed cost estimado los calcula el read store por agregación SQL (P0-5); aquí solo se formatea el
+     * importe por moneda a texto legible.
      *
      * @return array<string, mixed>
      */
     protected function getViewData(): array
     {
+        $kpis = ImportsCockpitReadStore::kpis(Carbon::today()->format('Y-m-d'));
+
+        $estimatedFormatted = [];
+        foreach ($kpis['estimated_by_currency'] as $currency => $cents) {
+            $estimatedFormatted[$currency] = ImportCostEstimate::money($cents, $currency);
+        }
+
         return [
-            'kpis' => $this->kpis($this->inBondEntries(), Carbon::today()),
+            'kpis' => [
+                'in_bond' => $kpis['in_bond'],
+                'overdue' => $kpis['overdue'],
+                'due_soon' => $kpis['due_soon'],
+                'nationalized' => $kpis['nationalized'],
+                'estimated_by_currency' => $estimatedFormatted,
+            ],
             'generatedAt' => now(),
         ];
     }
@@ -143,99 +157,64 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
     }
 
     /**
-     * Resuelve la página pedida por la tabla: arma las filas de las entradas en depósito, aplica búsqueda,
-     * orden y paginación en memoria. Clave estable por referencia.
+     * Resuelve la página pedida por la tabla (P0-5): el recorte baja a SQL (LIMIT/OFFSET + COUNT) en el read
+     * store; solo se arman las filas legibles de la página devuelta, no del universo entero. La búsqueda por
+     * nombre de depósito/proveedor se traduce a ids candidatos contra los mapas cacheados y la referencia se
+     * busca por ILIKE en SQL. Clave estable por referencia.
      *
      * @return LengthAwarePaginator<string, array<string, mixed>>
      */
     private function bondedRecords(int $page, int $recordsPerPage, ?string $search, ?string $sortColumn, ?string $sortDirection): LengthAwarePaginator
     {
         $today = Carbon::today();
-        $all = Collection::make(array_map(fn (BondedEntryRecord $entry): array => $this->row($entry, $this->daysToDeadline($entry, $today)), $this->inBondEntries()));
 
         $term = trim((string) $search);
-        if ($term !== '') {
-            $needle = mb_strtolower($term);
-            $all = $all->filter(static function (array $row) use ($needle): bool {
-                foreach (['reference', 'supplier', 'bonded_node'] as $field) {
-                    if (str_contains(mb_strtolower((string) ($row[$field] ?? '')), $needle)) {
-                        return true;
-                    }
-                }
+        $nodeIds = $term !== '' ? $this->matchingIds(CustomsReadNames::nodeMap(), $term) : [];
+        $supplierIds = $term !== '' ? $this->matchingIds(CustomsReadNames::supplierMap(), $term) : [];
 
-                return false;
-            })->values();
-        }
+        // Solo `reference` ordena por referencia; cualquier otra columna (incluida days_to_deadline, que es
+        // derivada) cae a `deadline`, que es monótona con los días al plazo. El read store igual clampa.
+        $resolvedSortColumn = $sortColumn === 'reference' ? 'reference' : 'deadline';
 
-        $column = in_array($sortColumn, ['reference', 'deadline', 'days_to_deadline'], true) ? $sortColumn : 'days_to_deadline';
-        $all = $all->sortBy($column, SORT_REGULAR, $sortDirection === 'desc')->values();
+        $result = ImportsCockpitReadStore::inBondPage(
+            search: $term !== '' ? $term : null,
+            nodeIds: $nodeIds,
+            supplierIds: $supplierIds,
+            sortColumn: $resolvedSortColumn,
+            sortDirection: $sortDirection === 'desc' ? 'desc' : 'asc',
+            page: $page,
+            perPage: $recordsPerPage,
+        );
 
-        $total = $all->count();
-
+        /** @var array<string, array<string, mixed>> $records */
         $records = [];
-        foreach ($all->forPage($page, $recordsPerPage) as $row) {
+        foreach ($result['items'] as $entry) {
+            $row = $this->row($entry, $this->daysToDeadline($entry, $today));
             $records['entry:'.hash('sha256', (string) ($row['reference'] ?? '').'|'.(string) ($row['deadline'] ?? ''))] = $row;
         }
 
-        return new LengthAwarePaginator($records, $total, $recordsPerPage, $page);
+        return new LengthAwarePaginator($records, $result['total'], $recordsPerPage, $page);
     }
 
     /**
-     * Entradas EN DEPÓSITO (proyección de lectura), ordenadas por plazo.
+     * ids de un mapa id→etiqueta cuyo nombre contiene el término (para traducir la búsqueda por nombre a un
+     * WHERE IN sobre la columna de id). Búsqueda en memoria sobre el mapa cacheado (maestros acotados).
      *
-     * @return list<BondedEntryRecord>
+     * @param  array<string, string> $map
+     * @return list<string>
      */
-    private function inBondEntries(): array
+    private function matchingIds(array $map, string $term): array
     {
-        /** @var list<BondedEntryRecord> $entries */
-        $entries = BondedEntryRecord::query()
-            ->where('status', BondedEntryStatus::InBond->value)
-            ->orderBy('deadline')
-            ->get()
-            ->all();
+        $needle = mb_strtolower($term);
 
-        return $entries;
-    }
-
-    /**
-     * Indicadores de cabecera. El landed cost estimado se agrega POR MONEDA (una importación puede estar en
-     * BOB y otra en USD; no se suman monedas distintas).
-     *
-     * @param  list<BondedEntryRecord>                                                                                           $inBond
-     * @return array{in_bond: int, overdue: int, due_soon: int, nationalized: int, estimated_by_currency: array<string, string>}
-     */
-    private function kpis(array $inBond, Carbon $today): array
-    {
-        $overdue = 0;
-        $dueSoon = 0;
-        /** @var array<string, int> $estimatedByCurrency */
-        $estimatedByCurrency = [];
-
-        foreach ($inBond as $entry) {
-            $days = $this->daysToDeadline($entry, $today);
-            if ($days < 0) {
-                $overdue++;
-            } elseif ($days <= 7) {
-                $dueSoon++;
+        $ids = [];
+        foreach ($map as $id => $label) {
+            if (str_contains(mb_strtolower($label), $needle)) {
+                $ids[] = (string) $id;
             }
-
-            $currency = (string) $entry->getAttribute('currency');
-            $currency = $currency !== '' ? $currency : 'BOB';
-            $estimatedByCurrency[$currency] = ($estimatedByCurrency[$currency] ?? 0) + $this->landedCents($entry);
         }
 
-        $estimatedFormatted = [];
-        foreach ($estimatedByCurrency as $currency => $cents) {
-            $estimatedFormatted[$currency] = ImportCostEstimate::money($cents, $currency);
-        }
-
-        return [
-            'in_bond' => count($inBond),
-            'overdue' => $overdue,
-            'due_soon' => $dueSoon,
-            'nationalized' => BondedEntryRecord::query()->where('status', BondedEntryStatus::Nationalized->value)->count(),
-            'estimated_by_currency' => $estimatedFormatted,
-        ];
+        return $ids;
     }
 
     /**

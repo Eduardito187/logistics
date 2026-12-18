@@ -61,7 +61,7 @@
             <template x-for="(n, i) in items" :key="n.id + ':' + i">
                 <li class="dtk-notif__item">
                     <span class="dtk-notif__dot" :class="'dtk-notif__dot--' + n.tone"></span>
-                    <a :href="n.url" class="dtk-notif__body">
+                    <a :href="n.url" wire:navigate class="dtk-notif__body">
                         <span class="dtk-notif__title" x-text="n.title"></span>
                         <span class="dtk-notif__sub" x-text="n.subtitle"></span>
                     </a>

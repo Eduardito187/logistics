@@ -20,7 +20,10 @@ interface PendingDeliveryProvider
      * Pedidos pendientes candidatos a planificar para la fecha dada. La implementación lee en lotes
      * (chunks) para escalar; el dominio recibe la lista ya materializada.
      *
+     * El parámetro $department acota OPCIONALMENTE el resultado a un solo departamento (código ya
+     * normalizado, p. ej. `la_paz`); null = todos los departamentos (histórico, retrocompatible).
+     *
      * @return list<DeliveryCandidate>
      */
-    public function pendingFor(PlanDate $date): array;
+    public function pendingFor(PlanDate $date, ?string $department = null): array;
 }

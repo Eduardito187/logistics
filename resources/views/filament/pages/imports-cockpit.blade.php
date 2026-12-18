@@ -2,6 +2,8 @@
      nativa de Filament (urgencia como badge, orden/búsqueda reales). Antes eran 4 tablas HTML por bucket.
      Solo lectura; texto visible en inglés (regla 5); CERO UUID a la vista. --}}
 <x-filament-panels::page>
+    {{-- Señal viva: refresca KPIs y la tabla de entradas cada 60 s sin recargar la página. --}}
+    <div wire:poll.60s class="hidden" aria-hidden="true"></div>
     <div class="space-y-6">
         {{-- KPIs de cabecera --}}
         <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">

@@ -36,9 +36,12 @@ use Logistics\Replenishment\Application\Query\ListCollectionOrders\ListCollectio
 use Logistics\Replenishment\Application\Query\ListSupplyOrders\ListSupplyOrders;
 use Logistics\Replenishment\Application\Query\ListSupplyOrders\ListSupplyOrdersHandler;
 use Logistics\Replenishment\Domain\Contract\CollectionOrderRepository;
+use Logistics\Replenishment\Domain\Contract\ReorderRuleRepository;
 use Logistics\Replenishment\Domain\Contract\SupplyOrderRepository;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentCollectionOrderRepository;
+use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentReorderRuleRepository;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentSupplyOrderRepository;
+use Logistics\Replenishment\Presentation\Console\AutoReorderCommand;
 use Logistics\Shared\Application\HandlerRegistry;
 
 /**
@@ -77,8 +80,11 @@ final class ReplenishmentServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        $this->mergeConfigFrom(__DIR__.'/../../../config/replenishment.php', 'replenishment');
+
         $this->app->bind(SupplyOrderRepository::class, EloquentSupplyOrderRepository::class);
         $this->app->bind(CollectionOrderRepository::class, EloquentCollectionOrderRepository::class);
+        $this->app->bind(ReorderRuleRepository::class, EloquentReorderRuleRepository::class);
     }
 
     public function boot(): void
@@ -88,6 +94,10 @@ final class ReplenishmentServiceProvider extends ServiceProvider
         $registry = $this->app->make(HandlerRegistry::class);
         foreach (self::HANDLERS as $message => $handler) {
             $registry->register($message, $handler);
+        }
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([AutoReorderCommand::class]);
         }
     }
 }

@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Livewire\Livewire;
+use Logistics\Replenishment\Database\Factories\ReorderRuleFactory;
 use Logistics\Replenishment\Domain\Model\CollectionOrder;
 use Logistics\Replenishment\Domain\Model\SupplyOrder;
 use Logistics\Replenishment\Domain\ValueObject\PickupPoint;
@@ -17,6 +18,9 @@ use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\Eloqu
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\CreateCollectionOrder;
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\ListCollectionOrders;
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\ViewCollectionOrder;
+use Logistics\Replenishment\Presentation\Filament\Resources\ReorderRuleResource\Pages\CreateReorderRule;
+use Logistics\Replenishment\Presentation\Filament\Resources\ReorderRuleResource\Pages\EditReorderRule;
+use Logistics\Replenishment\Presentation\Filament\Resources\ReorderRuleResource\Pages\ListReorderRules;
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\CreateSupplyOrder;
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\ListSupplyOrders;
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\ViewSupplyOrder;
@@ -98,4 +102,18 @@ it('renderiza el alta y el detalle de una orden de abastecimiento', function ():
 
     Livewire::test(CreateSupplyOrder::class)->assertOk();
     Livewire::test(ViewSupplyOrder::class, ['record' => $record->getKey()])->assertOk();
+});
+
+it('renderiza el listado y el alta de reglas de punto de reorden', function (): void {
+    Livewire::test(ListReorderRules::class)->assertOk();
+
+    ReorderRuleFactory::new()->create(['node_id' => RES_NODE_DEST, 'origin_node_id' => RES_NODE_HUB]);
+    Livewire::test(ListReorderRules::class)->assertOk();
+    Livewire::test(CreateReorderRule::class)->assertOk();
+});
+
+it('renderiza la edición de una regla de punto de reorden', function (): void {
+    $rule = ReorderRuleFactory::new()->create(['node_id' => RES_NODE_DEST, 'origin_node_id' => RES_NODE_HUB]);
+
+    Livewire::test(EditReorderRule::class, ['record' => $rule->getKey()])->assertOk();
 });

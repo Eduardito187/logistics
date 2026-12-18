@@ -90,6 +90,26 @@ final readonly class EloquentSupplyOrderRepository implements SupplyOrderReposit
         return $this->filtered($status, $originNodeId)->count();
     }
 
+    public function openDraftSkusForDestinationOn(string $destinationNodeId, string $date): array
+    {
+        $rows = SupplyOrderRecord::query()
+            ->where('destination_node_id', $destinationNodeId)
+            ->where('status', 'draft')
+            ->whereDate('created_at', $date)
+            ->pluck('lines');
+
+        $skus = [];
+        foreach ($rows as $lines) {
+            foreach (is_array($lines) ? $lines : [] as $line) {
+                if (is_array($line) && isset($line['sku']) && is_string($line['sku'])) {
+                    $skus[strtoupper(trim($line['sku']))] = true;
+                }
+            }
+        }
+
+        return array_keys($skus);
+    }
+
     /**
      * Query builder con los filtros comunes de `filter`/`countFilter` (sin orden ni recorte).
      *

@@ -65,6 +65,7 @@
                             <div class="cfg-items" x-show="open" @unless ($isOpen) style="display: none" @endunless>
                                 @foreach ($group['items'] as $item)
                                     <a href="{{ \Logistics\Settings\Presentation\Filament\Pages\Configuration::sectionUrl($item['slug']) }}"
+                                       wire:navigate
                                        class="cfg-item"
                                        @if ($item['slug'] === $current::slug()) aria-current="page" @endif>
                                         {{ __($item['label']) }}

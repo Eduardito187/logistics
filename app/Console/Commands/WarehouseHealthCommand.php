@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\Events\OpsHealthAlert;
+use DateTimeZone;
 use Illuminate\Console\Command;
+use Logistics\Outbox\Application\RecordDomainEvents;
+use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Warehouse\Presentation\Support\WarehouseHealthReport;
+use Throwable;
 
 /**
  * Salud del almacén (WMS): imprime las métricas clave de ocupación e inventario y devuelve un código de
@@ -35,7 +40,7 @@ final class WarehouseHealthCommand extends Command
 
     protected $description = 'Muestra métricas de salud del almacén y sale con código !=0 ante señales de alarma';
 
-    public function handle(): int
+    public function handle(RecordDomainEvents $record, Clock $clock): int
     {
         $node = $this->option('node');
         $nodeId = is_string($node) && trim($node) !== '' ? trim($node) : null;
@@ -45,7 +50,35 @@ final class WarehouseHealthCommand extends Command
 
         $alarms = $this->evaluateAlarms($metrics);
 
+        // Aviso proactivo: ante un estado no sano, emite al outbox para que notificaciones avise al
+        // supervisor. No altera el código de salida ni la salida (tolerante; de-dup por check+día aguas abajo).
+        $this->emitAlert($record, $clock, $nodeId, $alarms);
+
         return $this->report($metrics, $alarms);
+    }
+
+    /**
+     * Emite `ops.health_alert` al outbox cuando hay alarmas. El check incluye el nodo acotado (si lo hay)
+     * para de-duplicar por nodo. Tolerante: un fallo al persistir el evento no rompe el latido de salud.
+     *
+     * @param list<string> $alarms
+     */
+    private function emitAlert(RecordDomainEvents $record, Clock $clock, ?string $nodeId, array $alarms): void
+    {
+        if ($alarms === []) {
+            return;
+        }
+
+        try {
+            $check = $nodeId !== null ? 'warehouse:'.$nodeId : 'warehouse';
+            $detectedAt = $clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:sP');
+            $record->record(
+                [new OpsHealthAlert($check, 'unhealthy', implode('; ', $alarms), $detectedAt)],
+                'ops.health',
+            );
+        } catch (Throwable) {
+            // Silencioso a propósito: el aviso es best-effort; la salud sigue reportándose igual.
+        }
     }
 
     /**

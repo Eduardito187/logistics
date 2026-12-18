@@ -272,27 +272,65 @@ final class StockOnHandResource extends Resource
             return __('Dismac (owned)');
         }
 
-        return self::sellerNames()[$ownerPartyId] ?? __('Unknown seller');
+        return self::sellerNames([$ownerPartyId])[$ownerPartyId] ?? __('Unknown seller');
     }
 
     /**
-     * Mapa id→razón social de los sellers, resuelto en lote y cacheado con TTL corto. Comparte la clave
-     * 'admin:seller-names' con los demás resources que resuelven la misma tabla, para reutilizar caché.
+     * Razón social de un LOTE de sellers por id (el set de dueños visible en la página), resuelta con un
+     * único WHERE IN de los que falten en caché — nunca un full-scan de la tabla `sellers`. Cada nombre se
+     * cachea por id con TTL corto; degrada a "Unknown seller" por fila si la tabla no existe o el id no está.
      *
+     * @param  list<string>          $ids
      * @return array<string, string>
      */
-    private static function sellerNames(): array
+    private static function sellerNames(array $ids): array
     {
-        return Cache::remember(
-            'admin:seller-names',
-            self::NAMES_TTL,
-            static fn (): array => self::loadNames('sellers', 'legal_name'),
-        );
+        $wanted = [];
+        foreach ($ids as $id) {
+            $id = trim($id);
+            if ($id !== '') {
+                $wanted[$id] = true;
+            }
+        }
+        if ($wanted === []) {
+            return [];
+        }
+
+        $names = [];
+        $missing = [];
+        foreach (array_keys($wanted) as $id) {
+            $cached = Cache::get('admin:seller-name:'.$id);
+            if (is_string($cached)) {
+                $names[$id] = $cached;
+            } else {
+                $missing[] = $id;
+            }
+        }
+
+        if ($missing !== []) {
+            $resolved = self::loadNamesIn('sellers', 'legal_name', $missing);
+            foreach ($missing as $id) {
+                // Cachea también el "no encontrado" (cadena vacía) para no reconsultar en cada render.
+                $name = $resolved[$id] ?? '';
+                Cache::put('admin:seller-name:'.$id, $name, self::NAMES_TTL);
+                $names[$id] = $name;
+            }
+        }
+
+        $out = [];
+        foreach (array_keys($wanted) as $id) {
+            if (($names[$id] ?? '') !== '') {
+                $out[$id] = $names[$id];
+            }
+        }
+
+        return $out;
     }
 
     /**
-     * Carga read-only un mapa id → etiqueta de otra tabla (cross-context, sin acople composer). Degrada a
-     * mapa vacío si la tabla no existe (el contexto se mantiene autónomo).
+     * Carga read-only un mapa COMPLETO id → etiqueta de otra tabla (cross-context, sin acople composer). Se
+     * usa solo para catálogos acotados que la UI necesita enteros (p. ej. las opciones del filtro de
+     * almacén). Degrada a mapa vacío si la tabla no existe (el contexto se mantiene autónomo).
      *
      * @return array<string, string>
      */
@@ -301,6 +339,28 @@ final class StockOnHandResource extends Resource
         $map = [];
         try {
             foreach (DB::table($table)->get(['id', $labelColumn]) as $row) {
+                $map[(string) $row->id] = (string) $row->{$labelColumn};
+            }
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Carga read-only, EN LOTE (WHERE IN del set pedido), el mapa id → etiqueta de otra tabla. Base del
+     * resolvedor de sellers por página: nunca trae la tabla entera. Degrada a mapa vacío si la tabla no
+     * existe o la comparación de ids falla (p. ej. forma no-UUID contra columna uuid).
+     *
+     * @param  list<string>          $ids
+     * @return array<string, string>
+     */
+    private static function loadNamesIn(string $table, string $labelColumn, array $ids): array
+    {
+        $map = [];
+        try {
+            foreach (DB::table($table)->whereIn('id', $ids)->get(['id', $labelColumn]) as $row) {
                 $map[(string) $row->id] = (string) $row->{$labelColumn};
             }
         } catch (\Throwable) {

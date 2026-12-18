@@ -10,6 +10,7 @@
 /public/storage
 /storage/*.key
 /storage/pail
+/storage/coverage
 /storage/logs/*
 !/storage/logs/.gitkeep
 /storage/framework/cache/data/*

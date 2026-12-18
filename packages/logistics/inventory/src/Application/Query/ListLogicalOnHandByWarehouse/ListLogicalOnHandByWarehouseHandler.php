@@ -30,7 +30,7 @@ final readonly class ListLogicalOnHandByWarehouseHandler implements QueryHandler
     {
         assert($query instanceof ListLogicalOnHandByWarehouse);
 
-        $rows = $this->store->logicalOnHandByWarehouse($query->warehouseId, $query->limit);
+        $rows = $this->store->logicalOnHandByWarehouse($query->warehouseId, $query->limit, $query->afterSku);
 
         return array_map(static fn (array $row): LogicalOnHandView => LogicalOnHandView::fromRow($row), $rows);
     }
