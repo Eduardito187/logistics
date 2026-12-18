@@ -379,11 +379,17 @@ final class CycleCount extends Page implements HasActions, HasForms, HasTable
             return [];
         }
 
+        // Nombres resueltos EN LOTE para los SKUs de la página (un solo WHERE IN), nunca un WHERE por fila.
+        $labels = WarehouseProductNames::labels(array_values(array_map(
+            static fn (CycleCountView $view): string => $view->sku,
+            $views,
+        )));
+
         $rows = [];
         foreach ($views as $view) {
             $rows[] = [
                 'id' => $view->id,
-                'product' => WarehouseProductNames::label($view->sku),
+                'product' => $labels[$view->sku] ?? $view->sku,
                 'location' => $view->locationCode !== '' ? $view->locationCode : __('Unknown location'),
                 'system' => $view->systemQuantity,
                 'counted' => $view->countedQuantity,
@@ -513,8 +519,11 @@ final class CycleCount extends Page implements HasActions, HasForms, HasTable
             return [];
         }
 
-        foreach ($skus as $sku) {
-            $options[(string) $sku] = WarehouseProductNames::label((string) $sku);
+        // Nombres resueltos EN LOTE para el set de resultados (un solo WHERE IN), nunca un WHERE por SKU.
+        $skuList = array_values(array_map('strval', $skus->all()));
+        $labels = WarehouseProductNames::labels($skuList);
+        foreach ($skuList as $sku) {
+            $options[$sku] = $labels[$sku] ?? $sku;
         }
 
         return $options;

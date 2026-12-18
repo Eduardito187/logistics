@@ -151,6 +151,8 @@ final class StockVelocityDashboard extends Page implements HasActions, HasForms,
             ->columns([
                 TextColumn::make('sku')
                     ->label(__('Product'))
+                    // Los nombres de la página ya se resolvieron EN LOTE en velocityRecords() (un solo WHERE IN
+                    // que calienta el caché por SKU); aquí `label()` solo lee ese caché, sin consultar por fila.
                     ->formatStateUsing(static fn (mixed $state): string => InventoryProductNames::label((string) $state))
                     ->searchable()
                     ->sortable()
@@ -279,9 +281,18 @@ final class StockVelocityDashboard extends Page implements HasActions, HasForms,
 
         $total = $all->count();
 
+        $pageRows = $all->forPage($page, $recordsPerPage)->values()->all();
+
+        // Resuelve EN LOTE los nombres de los SKUs de ESTA página (un solo WHERE IN) para calentar el caché
+        // por SKU; así la columna no consulta por fila. No se vuelca al row: la columna lee `label()`.
+        InventoryProductNames::labels(array_values(array_map(
+            static fn (array $row): string => (string) ($row['sku'] ?? ''),
+            $pageRows,
+        )));
+
         /** @var array<string, array<string, mixed>> $records */
         $records = [];
-        foreach ($all->forPage($page, $recordsPerPage) as $row) {
+        foreach ($pageRows as $row) {
             $records['sku:'.hash('sha256', (string) ($row['sku'] ?? ''))] = $row;
         }
 

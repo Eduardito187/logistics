@@ -87,9 +87,13 @@ interface StockQueryStore
      * `available = SUM(available_quantity)`; agrupado por sku y ordenado por sku. Agrega en SQL (no carga
      * lotes en memoria) para escalar a millones de lotes.
      *
+     * Paginación por KEYSET sobre el sku (igual que `physicalOnHandByNode` en warehouse): `$limit` es el
+     * TAMAÑO de página y `$afterSku` el cursor (último sku de la página previa; null = primera página). Así
+     * el coordinador recorre TODOS los SKUs sin que un límite fijo trunque en silencio la reconciliación.
+     *
      * @return list<array{sku: string, on_hand: int, reserved: int, available: int}>
      */
-    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array;
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array;
 
     /**
      * Velocidad de salida por SKU en un rango: suma de cantidades de movimientos `picked` y número de

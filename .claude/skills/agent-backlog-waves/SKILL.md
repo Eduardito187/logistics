@@ -149,6 +149,46 @@ Cuando el dueño pide "subir cobertura / llenar de tests los archivos a 0%":
 - **Hooks `saving()` de Eloquent autollenan campos** (ej. `User::city` desde `node_id`): un test que quiere el campo
   null para probar un backfill debe adjuntar la FK por `DB::table()->update()` (sin eventos), no por factory.
 
+## Olas de REDISEÑO de UX del admin Filament (aprendido 2026-12-17, [[stock-warehouse-redesign-dic17]])
+
+Cuando el dueño pide "mejorá/hacé más fluido/intuitivo todo X" (una superficie del admin, p.ej. stock/almacén):
+- **MAPEAR con Explore ANTES de planear y lanzar** (2-3 en paralelo, uno por territorio): pantallas + fricciones,
+  catálogo de lecturas (Query→ReadModel→shape) y comandos reutilizables, y los puntos de integración del host. El
+  hallazgo típico: **el backend YA EXISTE** (buses, resolución de barcode, sugerencias, planes) y hasta está expuesto
+  por HTTP para la app → el rediseño es **puro re-cableado de presentación, sin tocar dominio** (bajo riesgo). No
+  construir lecturas nuevas a ciegas antes de confirmar que no existen.
+- **Pasá el PLAN al dueño antes de lanzar** aunque ya haya aprobado "por olas": territorios, qué se reusa, qué falta
+  crear, secuencia. Es barato y evita construir lo que no quería.
+- **Partir UN package por ARCHIVO para paralelizar**: si un package tiene varias superficies (p.ej. warehouse:
+  scanners vs cockpit), dos agentes corren en paralelo con territorios de archivo DISJUNTOS (agente A: PutAwayScan/
+  CycleCount/PickingWorklist; agente B: WarehouseCockpit + sus read-services). Decíselo explícito: "NO toques el
+  archivo X del otro agente". Un read-service que solo toca un agente, puede extenderlo.
+- **Las Pages de los bounded contexts se registran A MANO** en `app/Providers/Filament/AdminPanelProvider.php`
+  dentro de `->pages([...])` (los Resources SÍ se auto-descubren por `discoverResources`, las Pages NO). Una Page
+  NUEVA de un package la registra el **coordinador** ahí (import + entrada), la cablea como tarjeta del hub de su
+  sección (`cards()` con `BuildsTaskCards`) y le pone `shouldRegisterNavigation()=false` (patrón "tucado"). El agente
+  solo crea la Page y devuelve el FQCN.
+- **Señal viva de un hub**: `App\Filament\Support\PendingWorkCounts` (enteros cacheados TTL corto, tolerante a 0) +
+  `getNavigationBadge()/getNavigationBadgeColor()` en el hub (molde `InboundSupplyHub`). Reusa un read-side existente;
+  OJO si es método de INSTANCIA (`(new WarehouseHealthReport)->metrics()`), no estático.
+- **Buscador global ⌘K**: fuentes nuevas en `App\Support\Cockpit\GlobalSearch` (cada una en su try/catch, tolerante) +
+  resolución de URL por `type` en `SearchController::url()`. Para una entidad SIN ficha propia (p.ej. un SKU, cuyo
+  stock es por lote), llevar al listado con búsqueda: `Resource::getUrl('index').'?tableSearch='.rawurlencode($id)`.
+- **Recargas "no es app web"**: con `->spa()` activo, el culpable suele ser un `<a href>`/`window.location` SIN
+  `wire:navigate` en una vista a mano (el peor: el command palette, que navega en JS → usar
+  `window.Livewire.navigate(url)` con fallback). Barrer `window.location`, `location.href`, `<a href` sin
+  `wire:navigate` en las vistas de la superficie.
+- **Tabla a mano → nativa Filament**: molde `app/Filament/Pages/StockReconciliation.php` (`->records()` custom-data +
+  `LengthAwarePaginator` en memoria). Gotcha PHPStan 8 que pega SIEMPRE: anotar
+  `/** @var array<string, array<string, mixed>> $records */` (covarianza del paginador, ver
+  [[filament-v4-component-gotchas]] #16).
+- **Scanner scan-first** (reemplaza modal-first): cuerpo con input de código SIEMPRE enfocado (Alpine `x-ref` +
+  re-foco por evento Livewire), Enter del lector confirma, recuerda el nodo entre escaneos, feed vivo de "últimos N".
+  No driveable por tests (pedir verificación en navegador); los tests cubren el método de submit + el efecto.
+- **Cierre**: el coordinador hace el host compartido en UNA pasada (registro de Pages, tarjetas de hub, GlobalSearch,
+  PendingWorkCounts, MobileNavItems, batch es.json), y avisa que hay que **`npm run build`** para que el tema tome las
+  clases Tailwind de las vistas nuevas antes de revisar ([[ci-docker-vite-gotchas]]).
+
 ## Olas grandes multi-package (aprendido en la tanda de sockets 2026-11-16)
 
 - **Fundación compartida PRIMERO, y la hace el coordinador**, no un agente: si varios temas/eventos usan un

@@ -16,61 +16,115 @@ use Throwable;
  * Regla dura de etiquetado: SIEMPRE «Nombre (SKU)»; si no hay nombre legible, el SKU solo. NUNCA "bulto",
  * ni vacío, ni un UUID.
  *
- * Lectura cross-context read-only (sin dep composer), tolerante a tabla ausente (degrada a SKU solo). El
- * mapa id→nombre se cachea con TTL corto en vez de memoizarse en estática: bajo Octane el worker vive entre
- * requests y una estática serviría nombres viejos y crecería en memoria; el caché se refresca solo.
+ * Lectura cross-context read-only (sin dep composer), tolerante a tabla ausente (degrada a SKU solo).
+ * Resuelve EN LOTE por página (`labels()` con WHERE IN del set visible), nunca con un full-scan de las
+ * tablas. El nombre de cada SKU se cachea con TTL corto en vez de memoizarse en estática: bajo Octane el
+ * worker vive entre requests y una estática serviría nombres viejos y crecería en memoria; el caché se
+ * refresca solo.
  */
 final class InventoryProductNames
 {
-    /** Vida del caché del mapa de nombres (segundos). Staleness ≤60s, aceptable para nombres. */
+    /** Vida del caché del nombre por SKU (segundos). Staleness ≤60s, aceptable para nombres. */
     private const TTL = 60;
 
-    /** Clave de caché del mapa sku→nombre. */
-    private const CACHE_KEY = 'admin:inventory-product-names';
+    /** Prefijo de la clave de caché del nombre crudo de UN sku. */
+    private const CACHE_PREFIX = 'admin:inventory-product-name:';
 
     /**
      * Etiqueta legible de un SKU: «Nombre (SKU)» si hay nombre, o el SKU solo si no. Nunca vacío.
      */
     public static function label(string $sku): string
     {
-        $name = self::map()[$sku] ?? null;
-
-        if ($name === null || $name === '') {
+        $sku = trim($sku);
+        if ($sku === '') {
             return $sku;
         }
 
-        return $name.' ('.$sku.')';
+        return self::labels([$sku])[$sku] ?? $sku;
     }
 
     /**
-     * Mapa sku→nombre, resuelto en lote y cacheado con TTL corto.
+     * Etiquetas «Nombre (SKU)» para un LOTE de SKUs (el set visible de la página), resueltas con un único
+     * WHERE IN de los que falten en caché — nunca un full-scan del catálogo ni de las líneas de envío.
      *
+     * Devuelve sku→etiqueta solo para los SKUs no vacíos pedidos; la etiqueta degrada al SKU solo si no hay
+     * nombre conocido. El nombre crudo de cada SKU se cachea con TTL corto (forma primitiva string, nunca el
+     * objeto): bajo Octane el worker vive entre requests, así que no se memoiza en estática (fuga/staleness).
+     *
+     * @param  list<string>  $skus
      * @return array<string, string>
      */
-    public static function map(): array
+    public static function labels(array $skus): array
     {
-        /** @var array<string, string> $map */
-        $map = Cache::remember(self::CACHE_KEY, self::TTL, static fn (): array => self::load());
+        // Normaliza: SKUs no vacíos y únicos (una etiqueta por SKU, sin repetir trabajo).
+        $wanted = [];
+        foreach ($skus as $sku) {
+            $sku = trim($sku);
+            if ($sku !== '') {
+                $wanted[$sku] = true;
+            }
+        }
+        if ($wanted === []) {
+            return [];
+        }
 
-        return $map;
+        // Nombre crudo por SKU desde caché; los que falten se resuelven en UN solo WHERE IN del set faltante.
+        // Las claves de un array con SKU numérico se castean a int en PHP: se normaliza a string para que el
+        // WHERE IN compare contra la columna de texto y las etiquetas tengan clave string.
+        $skuList = array_map(strval(...), array_keys($wanted));
+
+        $names = [];
+        $missing = [];
+        foreach ($skuList as $sku) {
+            $cached = Cache::get(self::CACHE_PREFIX.$sku);
+            if (is_string($cached)) {
+                $names[$sku] = $cached;
+            } else {
+                $missing[] = $sku;
+            }
+        }
+
+        if ($missing !== []) {
+            $resolved = self::resolveNames($missing);
+            foreach ($missing as $sku) {
+                // Cachea también el "no encontrado" (cadena vacía) para no reconsultar en cada render.
+                $name = $resolved[$sku] ?? '';
+                Cache::put(self::CACHE_PREFIX.$sku, $name, self::TTL);
+                $names[$sku] = $name;
+            }
+        }
+
+        $labels = [];
+        foreach ($skuList as $sku) {
+            $name = $names[$sku] ?? '';
+            $labels[$sku] = $name !== '' ? $name.' ('.$sku.')' : $sku;
+        }
+
+        return $labels;
     }
 
     /**
-     * Carga el mapa sku→nombre. Primero el respaldo (líneas de envío) y luego el catálogo de commerce, que
-     * pisa al respaldo por ser la fuente autoritativa del nombre del producto.
+     * Resuelve en lote (WHERE IN del set pedido) el nombre crudo de cada SKU. Primero el respaldo (nombre con
+     * que llegó en las líneas de envío) y luego el catálogo de commerce, que pisa al respaldo por ser la
+     * fuente autoritativa. Lectura cross-context read-only (sin dep composer), tolerante a tabla ausente.
      *
+     * @param  list<string>  $skus
      * @return array<string, string>
      */
-    private static function load(): array
+    private static function resolveNames(array $skus): array
     {
         $map = [];
 
         // Respaldo: el nombre con que llegó el producto en las líneas de envío. DISTINCT para no traer una
         // fila por línea repetida del mismo SKU.
         try {
-            foreach (DB::table('shipment_lines')->distinct()->get(['sku', 'product_name']) as $row) {
+            foreach (DB::table('shipment_lines')
+                ->whereIn('sku', $skus)
+                ->whereNotNull('product_name')
+                ->distinct()
+                ->get(['sku', 'product_name']) as $row) {
                 $sku = (string) $row->sku;
-                $name = (string) $row->product_name;
+                $name = trim((string) $row->product_name);
                 if ($sku !== '' && $name !== '') {
                     $map[$sku] = $name;
                 }
@@ -81,9 +135,11 @@ final class InventoryProductNames
 
         // Catálogo de commerce (autoritativo): pisa el respaldo.
         try {
-            foreach (DB::table('commerce_products')->get(['canonical_sku', 'name']) as $row) {
+            foreach (DB::table('commerce_products')
+                ->whereIn('canonical_sku', $skus)
+                ->get(['canonical_sku', 'name']) as $row) {
                 $sku = (string) $row->canonical_sku;
-                $name = (string) $row->name;
+                $name = trim((string) $row->name);
                 if ($sku !== '' && $name !== '') {
                     $map[$sku] = $name;
                 }

@@ -590,7 +590,9 @@ final class ShipmentResource extends Resource
                     TableCsvExport::bulkAction(),
                 ]),
             ])
-            ->defaultSort('external_id')
+            // Orden por defecto por la PK (UUID v7): es cronológico igual que external_id pero se sirve del
+            // índice primario, así el listado principal no cae en un filesort sobre external_id a escala.
+            ->defaultSort('id')
             ->emptyStateHeading(__('No orders yet'))
             ->emptyStateDescription(__('Orders to deliver appear here as they come in from stores and other sources. Each one can then be planned and shipped.'))
             ->emptyStateIcon('heroicon-o-truck');

@@ -54,15 +54,97 @@ final class UnitNames
     }
 
     /**
+     * Resuelve en LOTE las etiquetas legibles de un conjunto de `unit_id` con UN solo WHERE IN sobre
+     * `shipment_units` + `shipment_lines`, y calienta el caché por-id que usa label(): así una tabla o
+     * infolist Filament resuelve el set visible de una sola vez (de N consultas —una por fila/badge— a
+     * una). Devuelve el mapa id→etiqueta de TODOS los ids pedidos; un código legible se devuelve tal cual
+     * y un UUID no resuelto cae a "Producto": NUNCA se expone el UUID crudo ni vacío.
+     *
+     * @param  array<int, string|null>  $ids
+     * @return array<string, string>
+     */
+    public static function labelsFor(array $ids): array
+    {
+        $labels = [];
+        $uuids = [];
+
+        foreach ($ids as $id) {
+            if (!is_string($id) || $id === '' || isset($labels[$id]) || isset($uuids[$id])) {
+                continue;
+            }
+
+            if (self::looksLikeUuid($id)) {
+                // Solo los UUID consultan la base; el resto es un código legible que se muestra tal cual.
+                $uuids[$id] = true;
+            } else {
+                $labels[$id] = $id;
+            }
+        }
+
+        if ($uuids === []) {
+            return $labels;
+        }
+
+        // Lo ya cacheado por-id no vuelve a la base; solo los UUID faltantes van al WHERE IN.
+        $missing = [];
+        foreach (array_keys($uuids) as $uuid) {
+            $cached = Cache::get('admin:unit-name:'.$uuid);
+            if (is_string($cached)) {
+                $labels[$uuid] = $cached;
+            } else {
+                $missing[] = $uuid;
+            }
+        }
+
+        if ($missing === []) {
+            return $labels;
+        }
+
+        $rows = DB::table('shipment_units')
+            ->leftJoin('shipment_lines', 'shipment_lines.id', '=', 'shipment_units.line_id')
+            ->whereIn('shipment_units.id', $missing)
+            ->get([
+                'shipment_units.id',
+                'shipment_lines.product_name',
+                'shipment_lines.sku',
+                'shipment_units.unit_index',
+                'shipment_units.unit_total',
+                'shipment_units.piece_index',
+                'shipment_units.piece_total',
+            ]);
+
+        $resolved = [];
+        foreach ($rows as $row) {
+            /** @var object{id: int|string, product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null} $row */
+            $id = (string) $row->id;
+            $label = self::format($row);
+            $resolved[$id] = true;
+            $labels[$id] = $label;
+            Cache::put('admin:unit-name:'.$id, $label, self::CACHE_TTL_SECONDS);
+        }
+
+        // Un UUID pedido que no existe en shipment_units: etiqueta genérica, cacheada para no re-consultarlo.
+        foreach ($missing as $uuid) {
+            if (!isset($resolved[$uuid])) {
+                $labels[$uuid] = 'Producto';
+                Cache::put('admin:unit-name:'.$uuid, 'Producto', self::CACHE_TTL_SECONDS);
+            }
+        }
+
+        return $labels;
+    }
+
+    /**
      * Resuelve un `unit_id` (UUID) a su etiqueta legible leyendo `shipment_units` + `shipment_lines`.
      */
     private static function resolve(string $unitId): string
     {
-        /** @var object{product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null}|null $row */
+        /** @var object{id: int|string, product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null}|null $row */
         $row = DB::table('shipment_units')
             ->leftJoin('shipment_lines', 'shipment_lines.id', '=', 'shipment_units.line_id')
             ->where('shipment_units.id', $unitId)
             ->first([
+                'shipment_units.id',
                 'shipment_lines.product_name',
                 'shipment_lines.sku',
                 'shipment_units.unit_index',
@@ -76,6 +158,17 @@ final class UnitNames
             return 'Producto';
         }
 
+        return self::format($row);
+    }
+
+    /**
+     * Da forma a la etiqueta legible de una fila `shipment_units` + `shipment_lines`: "{nombre} · {SKU}"
+     * (+ "(N de M)" si hay pieza física). Si falta el nombre usa el SKU y, si faltan ambos, "Producto".
+     *
+     * @param  object{product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null}  $row
+     */
+    private static function format(object $row): string
+    {
         $name = is_string($row->product_name) ? trim($row->product_name) : '';
         $sku = is_string($row->sku) ? trim($row->sku) : '';
 

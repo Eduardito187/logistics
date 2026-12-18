@@ -149,12 +149,21 @@ final class WarehouseBinMetrics
      */
     private function resolveRows(array $rows, array $codes): array
     {
+        // Nombres resueltos EN LOTE para los SKUs presentes (un solo WHERE IN), nunca un WHERE por fila.
+        $skus = [];
+        foreach ($rows as $row) {
+            if ($row['sku'] !== null && $row['sku'] !== '') {
+                $skus[] = $row['sku'];
+            }
+        }
+        $labels = WarehouseProductNames::labels(array_values($skus));
+
         /** @var list<array{location: string, detail: string}> $out */
         $out = [];
         foreach ($rows as $row) {
             $out[] = [
                 'location' => $codes[$row['location_id']] ?? __('Unknown location'),
-                'detail' => $row['sku'] !== null ? WarehouseProductNames::label($row['sku']) : '',
+                'detail' => $row['sku'] !== null && $row['sku'] !== '' ? ($labels[$row['sku']] ?? $row['sku']) : '',
             ];
         }
 
