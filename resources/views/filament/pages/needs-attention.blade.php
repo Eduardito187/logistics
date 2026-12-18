@@ -5,6 +5,8 @@
     Capa `.distrack-cockpit`; español directo; NUNCA UUID visible. Cada fila enlaza al hub que resuelve.
 --}}
 <x-filament-panels::page>
+    {{-- Señal viva: refresca el triage cada 30 s sin recargar la página (re-evalúa las colas #[Computed]). --}}
+    <div wire:poll.30s class="hidden" aria-hidden="true"></div>
     @php
         // FQN completos inline (sin `use` en Blade, que compila dentro del método de la vista).
         $shipmentUrl = static fn (string $id): string => \Logistics\Shipments\Presentation\Filament\Resources\ShipmentResource::getUrl('view', ['record' => $id]);

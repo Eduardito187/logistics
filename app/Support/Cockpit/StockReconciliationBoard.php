@@ -50,7 +50,7 @@ final readonly class StockReconciliationBoard
         $cached = Cache::remember(
             'cockpit:stock-reconciliation:'.$nodeId,
             self::CACHE_TTL_SECONDS,
-            fn (): array => $this->compute($nodeId),
+            fn (): array => $this->reconcile($nodeId),
         );
 
         return $cached;
@@ -75,11 +75,15 @@ final readonly class StockReconciliationBoard
     }
 
     /**
-     * Cómputo real de la reconciliación de un nodo (lo que se cachea). Cruza físico↔lógico por SKU.
+     * Cómputo real de la reconciliación de un nodo, SIN caché. Cruza físico↔lógico por SKU vía QueryBus.
+     *
+     * Es el método que reutiliza el barrido de drift programado (logistics:inventory:reconcile-stock-drift):
+     * necesita datos frescos (no la foto cacheada de la página) para decidir si avisar. `overview()` lo
+     * envuelve con el caché corto para el admin.
      *
      * @return array{rows: list<array{sku: string, logical: int, physical: int, delta: int, status: string, tone: string}>, summary: array<string, int>, has_node: bool}
      */
-    private function compute(string $nodeId): array
+    public function reconcile(string $nodeId): array
     {
         $summary = $this->emptySummary();
 

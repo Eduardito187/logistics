@@ -15,6 +15,8 @@ use Logistics\Shared\Application\Command\Command;
  * - strategy: 'optimization' (cercanía + capacidad) | 'slots' (respeta la franja del cliente).
  * - params: overrides puntuales de los parámetros configurables (hora de salida, holgura, etc.); lo
  *   que no venga se toma de la configuración versionada (settings).
+ * - department: alcance OPCIONAL de la corrida a un solo departamento/ciudad (código o nombre; se
+ *   normaliza al resolver los parámetros). null = planifica todos los departamentos (histórico).
  */
 final readonly class GenerateDailyPlan implements Command
 {
@@ -25,5 +27,6 @@ final readonly class GenerateDailyPlan implements Command
         public string $planDate,
         public string $strategy,
         public array $params = [],
+        public ?string $department = null,
     ) {}
 }

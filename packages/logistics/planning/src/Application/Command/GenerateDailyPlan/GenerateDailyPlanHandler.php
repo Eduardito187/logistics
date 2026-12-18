@@ -61,7 +61,14 @@ final class GenerateDailyPlanHandler implements CommandHandler
             return;
         }
 
-        $params = $this->settings->parametersFor($date, $strategy, $command->params);
+        // El alcance por departamento viaja como override: el settings provider lo normaliza y lo deja en
+        // AutoPlanParameters, que acompaña a la corrida hasta el worker (pendientes + flota acotados).
+        $overrides = $command->params;
+        if ($command->department !== null && trim($command->department) !== '') {
+            $overrides['department'] = $command->department;
+        }
+
+        $params = $this->settings->parametersFor($date, $strategy, $overrides);
 
         $run = AutoPlanRun::queue($this->runs->nextIdentity(), $date, $strategy, $this->clock->now());
         $this->runs->save($run);

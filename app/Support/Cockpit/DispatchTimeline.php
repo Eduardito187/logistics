@@ -82,8 +82,8 @@ final class DispatchTimeline
     /**
      * Junta los ids de ruta, vehículo y conductor de las rutas del día para resolverlos en lote (anti N+1).
      *
-     * @param  list<\stdClass>  $routes
-     * @return array{0: list<string>, 1: list<string>, 2: list<string>}  [routeIds, vehicleIds, driverIds]
+     * @param  list<\stdClass>                                          $routes
+     * @return array{0: list<string>, 1: list<string>, 2: list<string>}
      */
     private function collectRouteRefs(array $routes): array
     {
@@ -107,9 +107,9 @@ final class DispatchTimeline
      * Arma un carril (vehículo, conductor, paradas) con los mapas ya resueltos en lote. Nunca expone UUIDs:
      * usa placa y nombre, con textos por defecto si falta la asignación.
      *
-     * @param  array<string, string>                                                                                               $vehicleLabels
-     * @param  array<string, string>                                                                                               $driverLabels
-     * @param  array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>  $stopsByRoute
+     * @param  array<string, string>                                                                                                                                                                       $vehicleLabels
+     * @param  array<string, string>                                                                                                                                                                       $driverLabels
+     * @param  array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>                                                                       $stopsByRoute
      * @return array{vehicle_id: ?string, vehicle: string, driver: string, stop_count: int, stops: list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>}
      */
     private function buildLane(\stdClass $route, array $vehicleLabels, array $driverLabels, array $stopsByRoute): array
@@ -181,7 +181,7 @@ final class DispatchTimeline
      * en lugar de una por carril. Devuelve un mapa route_id → paradas; las rutas sin paradas quedan ausentes
      * (el carril resuelve con `?? []`).
      *
-     * @param  list<string>                                                                                                        $routeIds
+     * @param  list<string>                                                                                                          $routeIds
      * @return array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>
      */
     private function stopsByRoute(array $routeIds, Carbon $start, Carbon $end): array
@@ -315,7 +315,7 @@ final class DispatchTimeline
      * Placas por id de vehículo (una consulta whereIn). Nunca expone el UUID.
      *
      * @param  list<string>          $vehicleIds
-     * @return array<string, string> vehicle_id → placa (solo los que tienen placa)
+     * @return array<string, string>
      */
     private function vehicleLabels(array $vehicleIds): array
     {
@@ -342,7 +342,7 @@ final class DispatchTimeline
      * Nombres por id de conductor (una consulta whereIn). Nunca expone el UUID.
      *
      * @param  list<string>          $driverIds
-     * @return array<string, string> driver_id → nombre (solo los que tienen nombre)
+     * @return array<string, string>
      */
     private function driverLabels(array $driverIds): array
     {

@@ -104,7 +104,7 @@ function appFleet(array $availableVehicleIds): FleetAvailabilityProvider
         /** @param list<string> $available */
         public function __construct(private array $available) {}
 
-        public function availableFor(PlanDate $date): array
+        public function availableFor(PlanDate $date, ?string $department = null): array
         {
             return array_map(
                 static fn (string $id): VehicleCapacitySpec => VehicleCapacitySpec::of($id, 1000.0, 10.0, 'node-1', true),

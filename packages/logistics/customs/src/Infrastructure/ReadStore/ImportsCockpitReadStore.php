@@ -83,8 +83,8 @@ final class ImportsCockpitReadStore
      * pasa aquí como listas de ids candidatos; la referencia se busca con ILIKE en la propia columna. El orden
      * admite `reference` o `deadline` (equivalente a los días al plazo, monótono con la fecha).
      *
-     * @param  list<string>                                             $nodeIds     ids de depósito cuyo nombre coincide con la búsqueda
-     * @param  list<string>                                             $supplierIds ids de proveedor cuyo nombre coincide con la búsqueda
+     * @param  list<string>                                      $nodeIds     ids de depósito cuyo nombre coincide con la búsqueda
+     * @param  list<string>                                      $supplierIds ids de proveedor cuyo nombre coincide con la búsqueda
      * @return array{items: list<BondedEntryRecord>, total: int}
      */
     public static function inBondPage(

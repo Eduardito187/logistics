@@ -126,4 +126,57 @@ final class ReplenishmentReadNames
             return $sku;
         });
     }
+
+    /**
+     * Busca productos del catálogo para un Select buscable (B3): devuelve mapa `sku → "Nombre (SKU)"`,
+     * acotado, filtrando por nombre o SKU. Consulta on-demand (no carga el catálogo entero en memoria) para
+     * escalar a millones de SKU. El VALOR del select es el SKU (nunca un UUID).
+     *
+     * @return array<string, string>
+     */
+    public static function searchProducts(string $term): array
+    {
+        $term = trim($term);
+        if (!DbSchema::hasTable('commerce_products')) {
+            return [];
+        }
+
+        $query = DB::table('commerce_products');
+        if ($term !== '') {
+            $query->where(static function ($q) use ($term): void {
+                $q->where('name', 'ilike', '%'.$term.'%')
+                    ->orWhere('canonical_sku', 'ilike', '%'.$term.'%');
+            });
+        }
+
+        $options = [];
+        foreach ($query->orderBy('name')->limit(50)->get(['name', 'canonical_sku']) as $row) {
+            $sku = (string) $row->canonical_sku;
+            $options[$sku] = (string) $row->name.' ('.$sku.')';
+        }
+
+        return $options;
+    }
+
+    /**
+     * Etiqueta "Nombre (SKU)" de un producto por su SKU, para el valor ya elegido de un Select (B3). Cae al
+     * propio SKU si el catálogo no resuelve. NUNCA muestra "bulto" ni vacío.
+     */
+    public static function productOptionLabel(string $sku): string
+    {
+        $sku = trim($sku);
+        if ($sku === '') {
+            return __('Product');
+        }
+
+        return Cache::remember('admin:replenishment:product-option:'.$sku, self::CACHE_TTL_SECONDS, static function () use ($sku): string {
+            if (!DbSchema::hasTable('commerce_products')) {
+                return $sku;
+            }
+
+            $name = DB::table('commerce_products')->where('canonical_sku', $sku)->value('name');
+
+            return is_string($name) && $name !== '' ? $name.' ('.$sku.')' : $sku;
+        });
+    }
 }

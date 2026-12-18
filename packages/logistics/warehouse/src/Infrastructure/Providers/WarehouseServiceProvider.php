@@ -15,6 +15,8 @@ use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocation;
 use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocationHandler;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventory;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventoryHandler;
+use Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMove;
+use Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMoveHandler;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBinsHandler;
 use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprint;
@@ -180,6 +182,9 @@ final class WarehouseServiceProvider extends ServiceProvider
         // Módulo AI del gemelo 3D (roadmap 3D, código AI): slotting/anomalías/congestión/narración por REGLA
         // (determinista, sin ML). Lee el mismo camino de layout cacheado (W-068).
         GetAutoSlottingPlan::class => GetAutoSlottingPlanHandler::class,
+        // Cierre del lazo del auto-slotting (AI-001): aplica un movimiento sugerido (reslot) moviendo stock
+        // del bin origen al destino con motivo `reslotting`. Stateless, sobre el mismo inventario del put-away.
+        ApplySlottingMove::class => ApplySlottingMoveHandler::class,
         GetWarehouseAnomalies::class => GetWarehouseAnomaliesHandler::class,
         SimulateAisleCongestion::class => SimulateAisleCongestionHandler::class,
         GetWarehouseNarration::class => GetWarehouseNarrationHandler::class,

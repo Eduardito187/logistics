@@ -72,6 +72,9 @@ use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotific
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\NotificationChannelDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\OpsHealthAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\ReorderRunCompletedAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\StockDriftAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\VehicleIncidentNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Fcm\FcmAccessToken;
 use Logistics\Notifications\Infrastructure\Image\FilesystemCollageImageStore;
@@ -317,6 +320,42 @@ final class NotificationsServiceProvider extends ServiceProvider
                 $email,
                 $phone,
                 $app->make(QueryBus::class),
+            );
+        });
+
+        // Alertas internas de operaciones (B4/B6): divergencia de stock, cierre de corrida de reposición y
+        // latido de salud no-sano. Mismo molde que AlertSupervisorOnDispatchWithoutLabels (QueueNotification
+        // + de-dup por el repo de notificaciones + fail-open), con los contactos de supervisor de la config.
+        $this->app->bind(StockDriftAlertDispatcher::class, function ($app): StockDriftAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new StockDriftAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        $this->app->bind(ReorderRunCompletedAlertDispatcher::class, function ($app): ReorderRunCompletedAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new ReorderRunCompletedAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        $this->app->bind(OpsHealthAlertDispatcher::class, function ($app): OpsHealthAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new OpsHealthAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
             );
         });
 

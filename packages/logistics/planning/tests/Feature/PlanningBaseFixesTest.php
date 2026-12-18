@@ -139,7 +139,7 @@ function planningFixRunner(PendingDeliveryProvider $pending, RoutingBackend $bac
         $pending,
         new class implements FleetAvailabilityProvider
         {
-            public function availableFor(PlanDate $date): array
+            public function availableFor(PlanDate $date, ?string $department = null): array
             {
                 return [];
             }

@@ -319,3 +319,23 @@ Schedule::command('logistics:warehouse:release-expired-picks')
     ->everyMinute()
     ->withoutOverlapping(10)
     ->runInBackground();
+
+// Reconciliación físico↔lógico de stock (B4): barrido DETECTIVE (no ajusta stock). Si encuentra drift,
+// emite al outbox para avisar al supervisor; exit !=0 ante drift. Diario 06:50, antes de las alertas.
+Schedule::command('logistics:inventory:reconcile-stock-drift')
+    ->dailyAt('06:50')
+    ->timezone('America/La_Paz')
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Auto-reposición por umbral (B3): la corrida real crea órdenes de suministro en BORRADOR para los SKU
+// bajo su punto de reorden (un humano las aprueba). APAGADA por defecto (REPLENISHMENT_AUTO_REORDER=false);
+// idempotente por SKU→destino y día, y sin CD de origen no crea nada.
+Schedule::command('logistics:replenishment:auto-reorder --force')
+    ->dailyAt((string) config('replenishment.auto_reorder.at', '06:00'))
+    ->timezone('America/La_Paz')
+    ->when(static fn (): bool => (bool) config('replenishment.auto_reorder.enabled', false))
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();

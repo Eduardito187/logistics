@@ -30,7 +30,10 @@ use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDis
 use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\OpsHealthAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\ReadyForPickupNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\ReorderRunCompletedAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\StockDriftAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\VehicleIncidentNotificationDispatcher;
 use Logistics\Outbox\Infrastructure\Dispatch\FanOutMessageDispatcher;
 use Logistics\Outbox\Infrastructure\Dispatch\NullMessageDispatcher;
@@ -292,6 +295,14 @@ return [
         // → abanico (ver 'fanout'). El prefijo 'carriers.' no tenía ruta: estos nombres exactos la definen.
         'carriers.carrier_shipment_delivered' => FanOutMessageDispatcher::class,
         'carriers.carrier_trip_arrived' => FanOutMessageDispatcher::class,
+        // AUTOMATIZACIÓN (B4/B6): cada evento tiene HOY un solo reactor → ruta directa. Si otro contexto
+        // agrega un segundo reactor a cualquiera, mover esa línea a 'fanout' con FanOutMessageDispatcher.
+        // B4: el barrido de reconciliación detectó drift físico↔lógico → aviso interno al supervisor.
+        'inventory.stock_drift_detected' => StockDriftAlertDispatcher::class,
+        // B6: cerró una corrida de auto-reposición (B3) con sugerencias → aviso a compras/supervisor.
+        'replenishment.reorder_run_completed' => ReorderRunCompletedAlertDispatcher::class,
+        // B6: latido de salud no-sano (outbox/almacén) → aviso al supervisor.
+        'ops.health_alert' => OpsHealthAlertDispatcher::class,
     ],
 
     // Abanico por evento: eventos que disparan reacciones en varios contextos a la vez. El

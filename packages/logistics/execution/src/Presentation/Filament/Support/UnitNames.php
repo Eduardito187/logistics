@@ -117,9 +117,9 @@ final class UnitNames
      * Parte los ids pedidos: los códigos legibles (no UUID) se muestran tal cual y quedan en $labels; los
      * UUID únicos se devuelven como lista para consultarlos. Deduplica por id.
      *
-     * @param  array<int, string|null>  $ids
-     * @param  array<string, string>    $labels  mapa a enriquecer con los códigos legibles (por referencia)
-     * @return list<string>  UUID únicos a resolver
+     * @param  array<int, string|null> $ids
+     * @param  array<string, string>   $labels mapa a enriquecer con los códigos legibles (por referencia)
+     * @return list<string>
      */
     private static function splitReadableFromUuids(array $ids, array &$labels): array
     {
@@ -145,9 +145,9 @@ final class UnitNames
      * Llena desde el caché por-id las etiquetas ya conocidas (en $labels, por referencia) y devuelve los
      * UUID que faltan consultar en la base.
      *
-     * @param  list<string>            $uuids
-     * @param  array<string, string>   $labels  mapa a enriquecer con lo cacheado (por referencia)
-     * @return list<string>  UUID sin caché en el momento
+     * @param  list<string>          $uuids
+     * @param  array<string, string> $labels mapa a enriquecer con lo cacheado (por referencia)
+     * @return list<string>
      */
     private static function fillFromCache(array $uuids, array &$labels): array
     {
