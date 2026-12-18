@@ -217,6 +217,23 @@ final class AutoSlottingPlanner extends Page implements HasActions, HasForms
     }
 
     /**
+     * Lee el plan de auto-slotting del nodo y devuelve sus movimientos crudos (vacío si no hay plan o si
+     * falla la lectura). Aislado de planMoves para separar la obtención de la presentación enriquecida.
+     *
+     * @return list<array{sku: string, product: string, rotation_class: string, from: array{location_id: string, code: string, path: string, distance_m: ?float}, to: array{location_id: string, code: string, path: string, distance_m: ?float}, gain_m: float, reason: string}>
+     */
+    private function fetchMoves(string $nodeId): array
+    {
+        try {
+            $plan = app(QueryBus::class)->ask(new GetAutoSlottingPlan($nodeId, self::PLAN_LIMIT));
+        } catch (Throwable) {
+            return [];
+        }
+
+        return $plan instanceof AutoSlottingPlanView ? $plan->toArray()['moves'] : [];
+    }
+
+    /**
      * Movimientos del plan de auto-slotting del nodo elegido, enriquecidos para la vista: etiqueta de producto
      * «Nombre (SKU)», codes legibles de origen/destino, distancias a la salida, ganancia en metros y la cantidad
      * a mover (saldo vigente del SKU en el bin de origen). Cada uno con una clave estable para la selección. Los
@@ -233,18 +250,7 @@ final class AutoSlottingPlanner extends Page implements HasActions, HasForms
             return [];
         }
 
-        try {
-            $plan = app(QueryBus::class)->ask(new GetAutoSlottingPlan($nodeId, self::PLAN_LIMIT));
-        } catch (Throwable) {
-            return [];
-        }
-
-        if (!$plan instanceof AutoSlottingPlanView) {
-            return [];
-        }
-
-        $data = $plan->toArray();
-        $moves = $data['moves'];
+        $moves = $this->fetchMoves($nodeId);
         if ($moves === []) {
             return [];
         }

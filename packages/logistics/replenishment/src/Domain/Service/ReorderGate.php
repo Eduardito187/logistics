@@ -20,16 +20,10 @@ final readonly class ReorderGate
 {
     public function evaluate(ReorderRule $rule, int $available): ReorderDecision
     {
-        if (!$rule->active) {
-            return ReorderDecision::skip();
-        }
-
-        if ($available > $rule->reorderPoint) {
-            return ReorderDecision::skip();
-        }
-
         $quantity = $rule->reorderUpTo - $available;
-        if ($quantity <= 0) {
+
+        // Única regla: regla activa, disponible ≤ punto de reorden y cantidad a reponer positiva.
+        if (!$rule->active || $available > $rule->reorderPoint || $quantity <= 0) {
             return ReorderDecision::skip();
         }
 

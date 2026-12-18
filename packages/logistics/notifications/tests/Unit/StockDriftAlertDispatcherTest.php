@@ -20,6 +20,11 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  * nodo+día) y es fail-open ante error de lectura. Sin base de datos: repos y bus falsos.
  */
 const SDA_NODE = 'node-sda-01';
+const SDA_SUPERVISOR = SDA_SUPERVISOR;
+const SDA_AT = SDA_AT;
+
+/** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
+final class SdaRepositoryFailure extends RuntimeException {}
 
 /**
  * Bus de comandos falso que solo acumula lo despachado.
@@ -49,10 +54,13 @@ function sdaFakeRepo(bool $exists, bool $throws = false): NotificationRepository
 
         public function nextIdentity(): NotificationId
         {
-            throw new RuntimeException('no usado en el reactor');
+            throw new SdaRepositoryFailure('no usado en el reactor');
         }
 
-        public function save(Notification $notification): void {}
+        public function save(Notification $notification): void
+        {
+            // No-op: este doble de test no persiste nada.
+        }
 
         public function findById(NotificationId $id): ?Notification
         {
@@ -62,7 +70,7 @@ function sdaFakeRepo(bool $exists, bool $throws = false): NotificationRepository
         public function existsForShipmentAndType(string $shipmentId, MessageType $messageType): bool
         {
             if ($this->throws) {
-                throw new RuntimeException('fallo de lectura simulado');
+                throw new SdaRepositoryFailure('fallo de lectura simulado');
             }
 
             return $this->exists;
@@ -108,12 +116,12 @@ function sdaMessage(string $event, array $payload): OutboxMessage
 
 it('avisa al supervisor ante drift de stock (una vez)', function (): void {
     $bus = sdaFakeBus();
-    (new StockDriftAlertDispatcher(sdaFakeRepo(false), $bus, 'supervisor@dismac.test', null))
+    (new StockDriftAlertDispatcher(sdaFakeRepo(false), $bus, SDA_SUPERVISOR, null))
         ->dispatch(sdaMessage('inventory.stock_drift_detected', [
             'node_id' => SDA_NODE,
             'discrepancies' => 3,
             'checked_skus' => 42,
-            'detected_at' => '2026-12-18T10:00:00+00:00',
+            'detected_at' => SDA_AT,
         ]));
 
     expect($bus->dispatched)->toHaveCount(1)
@@ -124,12 +132,12 @@ it('avisa al supervisor ante drift de stock (una vez)', function (): void {
 
 it('no avisa si ya existe el aviso del día (de-dup)', function (): void {
     $bus = sdaFakeBus();
-    (new StockDriftAlertDispatcher(sdaFakeRepo(true), $bus, 'supervisor@dismac.test', null))
+    (new StockDriftAlertDispatcher(sdaFakeRepo(true), $bus, SDA_SUPERVISOR, null))
         ->dispatch(sdaMessage('inventory.stock_drift_detected', [
             'node_id' => SDA_NODE,
             'discrepancies' => 3,
             'checked_skus' => 42,
-            'detected_at' => '2026-12-18T10:00:00+00:00',
+            'detected_at' => SDA_AT,
         ]));
 
     expect($bus->dispatched)->toBeEmpty();
@@ -137,12 +145,12 @@ it('no avisa si ya existe el aviso del día (de-dup)', function (): void {
 
 it('es fail-open ante error de lectura', function (): void {
     $bus = sdaFakeBus();
-    (new StockDriftAlertDispatcher(sdaFakeRepo(false, true), $bus, 'supervisor@dismac.test', null))
+    (new StockDriftAlertDispatcher(sdaFakeRepo(false, true), $bus, SDA_SUPERVISOR, null))
         ->dispatch(sdaMessage('inventory.stock_drift_detected', [
             'node_id' => SDA_NODE,
             'discrepancies' => 3,
             'checked_skus' => 42,
-            'detected_at' => '2026-12-18T10:00:00+00:00',
+            'detected_at' => SDA_AT,
         ]));
 
     expect($bus->dispatched)->toBeEmpty();
@@ -150,13 +158,13 @@ it('es fail-open ante error de lectura', function (): void {
 
 it('no avisa sin discrepancias ni ante otro evento', function (): void {
     $bus = sdaFakeBus();
-    $reactor = new StockDriftAlertDispatcher(sdaFakeRepo(false), $bus, 'supervisor@dismac.test', null);
+    $reactor = new StockDriftAlertDispatcher(sdaFakeRepo(false), $bus, SDA_SUPERVISOR, null);
 
     $reactor->dispatch(sdaMessage('inventory.stock_drift_detected', [
         'node_id' => SDA_NODE,
         'discrepancies' => 0,
         'checked_skus' => 42,
-        'detected_at' => '2026-12-18T10:00:00+00:00',
+        'detected_at' => SDA_AT,
     ]));
     $reactor->dispatch(sdaMessage('warehouse.something_else', ['node_id' => SDA_NODE]));
 

@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schedule;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Warehouse\Application\Command\ReleaseExpiredPickReservations\ReleaseExpiredPickReservations;
 
+/** Zona horaria operativa del negocio para las tareas programadas (fecha operativa en America/La_Paz). */
+const SCHEDULE_TIMEZONE = 'America/La_Paz';
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
@@ -114,7 +117,7 @@ Schedule::command('cockpit:metrics:snapshot')
 // Idempotente por día+modo y nunca pisa planes publicados. Se apaga con PLANNING_AUTO_PLAN_ENABLED=false.
 Schedule::command('logistics:planning:auto-plan')
     ->dailyAt((string) config('logistics-planning.auto_planner.nightly.at', '21:00'))
-    ->timezone('America/La_Paz')
+    ->timezone(SCHEDULE_TIMEZONE)
     ->when(static fn (): bool => (bool) config('logistics-planning.auto_planner.nightly.enabled', true))
     ->onOneServer()
     ->withoutOverlapping()
@@ -205,7 +208,7 @@ Schedule::command('logistics:labels:emit-sweep --force')
 // el auto-plan de las 21:00. APAGADA por defecto (PLANNING_AUTO_PUBLISH_ENABLED=false); idempotente.
 Schedule::command('logistics:planning:auto-publish')
     ->dailyAt((string) config('logistics-planning.auto_publish.at', '21:45'))
-    ->timezone('America/La_Paz')
+    ->timezone(SCHEDULE_TIMEZONE)
     ->when(static fn (): bool => (bool) config('logistics-planning.auto_publish.enabled', false))
     ->onOneServer()
     ->withoutOverlapping()
@@ -324,7 +327,7 @@ Schedule::command('logistics:warehouse:release-expired-picks')
 // emite al outbox para avisar al supervisor; exit !=0 ante drift. Diario 06:50, antes de las alertas.
 Schedule::command('logistics:inventory:reconcile-stock-drift')
     ->dailyAt('06:50')
-    ->timezone('America/La_Paz')
+    ->timezone(SCHEDULE_TIMEZONE)
     ->onOneServer()
     ->withoutOverlapping()
     ->runInBackground();
@@ -334,7 +337,7 @@ Schedule::command('logistics:inventory:reconcile-stock-drift')
 // idempotente por SKU→destino y día, y sin CD de origen no crea nada.
 Schedule::command('logistics:replenishment:auto-reorder --force')
     ->dailyAt((string) config('replenishment.auto_reorder.at', '06:00'))
-    ->timezone('America/La_Paz')
+    ->timezone(SCHEDULE_TIMEZONE)
     ->when(static fn (): bool => (bool) config('replenishment.auto_reorder.enabled', false))
     ->onOneServer()
     ->withoutOverlapping()

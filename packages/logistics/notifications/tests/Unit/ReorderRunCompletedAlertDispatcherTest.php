@@ -21,6 +21,10 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  */
 const RRA_NODE = 'node-rra-01';
 const RRA_DATE = '2026-12-18';
+const RRA_BUYER = RRA_BUYER;
+
+/** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
+final class RraRepositoryFailure extends RuntimeException {}
 
 function rraFakeBus(): CommandBus
 {
@@ -44,10 +48,13 @@ function rraFakeRepo(bool $exists, bool $throws = false): NotificationRepository
 
         public function nextIdentity(): NotificationId
         {
-            throw new RuntimeException('no usado en el reactor');
+            throw new RraRepositoryFailure('no usado en el reactor');
         }
 
-        public function save(Notification $notification): void {}
+        public function save(Notification $notification): void
+        {
+            // No-op: este doble de test no persiste nada.
+        }
 
         public function findById(NotificationId $id): ?Notification
         {
@@ -57,7 +64,7 @@ function rraFakeRepo(bool $exists, bool $throws = false): NotificationRepository
         public function existsForShipmentAndType(string $shipmentId, MessageType $messageType): bool
         {
             if ($this->throws) {
-                throw new RuntimeException('fallo de lectura simulado');
+                throw new RraRepositoryFailure('fallo de lectura simulado');
             }
 
             return $this->exists;
@@ -103,7 +110,7 @@ function rraMessage(string $event, array $payload): OutboxMessage
 
 it('avisa a compras cuando la corrida sugirió reponer', function (): void {
     $bus = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.reorder_run_completed', [
             'run_date' => RRA_DATE,
             'node_id' => RRA_NODE,
@@ -119,7 +126,7 @@ it('avisa a compras cuando la corrida sugirió reponer', function (): void {
 
 it('usa all cuando la corrida no trae nodo', function (): void {
     $bus = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.reorder_run_completed', [
             'run_date' => RRA_DATE,
             'node_id' => '',
@@ -133,7 +140,7 @@ it('usa all cuando la corrida no trae nodo', function (): void {
 
 it('no avisa sin sugerencias', function (): void {
     $bus = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.reorder_run_completed', [
             'run_date' => RRA_DATE,
             'node_id' => RRA_NODE,
@@ -146,13 +153,13 @@ it('no avisa sin sugerencias', function (): void {
 
 it('de-dup por nodo+fecha y fail-open ante error', function (): void {
     $dedup = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(true), $dedup, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(true), $dedup, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.reorder_run_completed', [
             'run_date' => RRA_DATE, 'node_id' => RRA_NODE, 'suggested_count' => 7, 'below_threshold_skus' => 7,
         ]));
 
     $failOpen = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false, true), $failOpen, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false, true), $failOpen, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.reorder_run_completed', [
             'run_date' => RRA_DATE, 'node_id' => RRA_NODE, 'suggested_count' => 7, 'below_threshold_skus' => 7,
         ]));
@@ -163,7 +170,7 @@ it('de-dup por nodo+fecha y fail-open ante error', function (): void {
 
 it('ignora otro evento', function (): void {
     $bus = rraFakeBus();
-    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, 'buyer@dismac.test', null))
+    (new ReorderRunCompletedAlertDispatcher(rraFakeRepo(false), $bus, RRA_BUYER, null))
         ->dispatch(rraMessage('replenishment.supply_order_approved', ['node_id' => RRA_NODE]));
 
     expect($bus->dispatched)->toBeEmpty();

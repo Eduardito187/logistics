@@ -78,27 +78,12 @@ final class AutoReorderCommand extends Command
             }
             $belowThreshold++;
 
-            $origin = $rule->originNodeId ?? $defaultOrigin;
+            $origin = $this->resolveOrigin($rule, $defaultOrigin);
             if ($origin === null) {
-                $this->warn("  - {$rule->sku} @ {$rule->nodeId}: bajo umbral pero sin nodo de origen (regla ni default); se omite.");
-
-                continue;
-            }
-            if ($origin === $rule->nodeId) {
-                $this->warn("  - {$rule->sku} @ {$rule->nodeId}: el origen coincide con el destino; se omite.");
-
                 continue;
             }
 
-            if (!isset($draftedToday[$rule->nodeId])) {
-                $draftedToday[$rule->nodeId] = array_fill_keys(
-                    $orders->openDraftSkusForDestinationOn($rule->nodeId, $runDate),
-                    true,
-                );
-            }
-            if (isset($draftedToday[$rule->nodeId][$rule->sku])) {
-                $this->line("  - {$rule->sku} @ {$rule->nodeId}: ya tiene borrador hoy; se omite (idempotente).");
-
+            if ($this->alreadyDraftedToday($draftedToday, $rule, $runDate, $orders)) {
                 continue;
             }
 
@@ -129,6 +114,51 @@ final class AutoReorderCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Resuelve el nodo de origen de la reposición (origen de la regla → CD por defecto). Devuelve null,
+     * avisando el motivo, si no hay origen o si coincide con el destino: la regla se cuenta como bajo umbral
+     * pero no genera borrador.
+     */
+    private function resolveOrigin(ReorderRule $rule, ?string $defaultOrigin): ?string
+    {
+        $origin = $rule->originNodeId ?? $defaultOrigin;
+        if ($origin === null) {
+            $this->warn("  - {$rule->sku} @ {$rule->nodeId}: bajo umbral pero sin nodo de origen (regla ni default); se omite.");
+
+            return null;
+        }
+        if ($origin === $rule->nodeId) {
+            $this->warn("  - {$rule->sku} @ {$rule->nodeId}: el origen coincide con el destino; se omite.");
+
+            return null;
+        }
+
+        return $origin;
+    }
+
+    /**
+     * Idempotencia: true (y lo informa) si el SKU ya tiene un borrador abierto hacia su nodo destino hoy. La
+     * lista de SKU ya borrados se cachea por destino (una sola consulta por destino y corrida).
+     *
+     * @param array<string, array<string, bool>> $draftedToday
+     */
+    private function alreadyDraftedToday(array &$draftedToday, ReorderRule $rule, string $runDate, SupplyOrderRepository $orders): bool
+    {
+        if (!isset($draftedToday[$rule->nodeId])) {
+            $draftedToday[$rule->nodeId] = array_fill_keys(
+                $orders->openDraftSkusForDestinationOn($rule->nodeId, $runDate),
+                true,
+            );
+        }
+        if (isset($draftedToday[$rule->nodeId][$rule->sku])) {
+            $this->line("  - {$rule->sku} @ {$rule->nodeId}: ya tiene borrador hoy; se omite (idempotente).");
+
+            return true;
+        }
+
+        return false;
     }
 
     /**

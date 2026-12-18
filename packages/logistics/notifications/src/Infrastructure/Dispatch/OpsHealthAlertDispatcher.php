@@ -48,20 +48,26 @@ final readonly class OpsHealthAlertDispatcher implements MessageDispatcher
         $detectedAt = is_string($payload['detected_at'] ?? null) ? $payload['detected_at'] : '';
         $anchor = 'ops-health:'.$check.':'.substr($detectedAt, 0, 10);
 
-        // Fail-open: si no se puede leer el estado de de-duplicación, no se avisa.
-        try {
-            if ($this->notifications->existsForShipmentAndType($anchor, MessageType::SupervisorIncident)) {
-                return;
-            }
-        } catch (Throwable) {
-            return;
+        if ($this->shouldNotify($anchor)) {
+            $this->commandBus->dispatch(new QueueNotification(
+                $anchor,
+                MessageType::SupervisorIncident->value,
+                $this->supervisorEmail,
+                $this->supervisorPhone,
+            ));
         }
+    }
 
-        $this->commandBus->dispatch(new QueueNotification(
-            $anchor,
-            MessageType::SupervisorIncident->value,
-            $this->supervisorEmail,
-            $this->supervisorPhone,
-        ));
+    /**
+     * Fail-open: true si corresponde avisar (no existe ya el aviso del día). Ante un error leyendo el estado
+     * de de-duplicación devuelve false —un problema de infraestructura NO se asume como incidente—.
+     */
+    private function shouldNotify(string $anchor): bool
+    {
+        try {
+            return !$this->notifications->existsForShipmentAndType($anchor, MessageType::SupervisorIncident);
+        } catch (Throwable) {
+            return false;
+        }
     }
 }

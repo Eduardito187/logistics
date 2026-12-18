@@ -21,6 +21,10 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  */
 const OHA_CHECK = 'outbox';
 const OHA_DAY = '2026-12-18';
+const OHA_SUPERVISOR = OHA_SUPERVISOR;
+
+/** Excepción dedicada del doble de test (en vez de una genérica) para simular un fallo del repositorio. */
+final class OhaRepositoryFailure extends RuntimeException {}
 
 function ohaFakeBus(): CommandBus
 {
@@ -44,10 +48,13 @@ function ohaFakeRepo(bool $exists, bool $throws = false): NotificationRepository
 
         public function nextIdentity(): NotificationId
         {
-            throw new RuntimeException('no usado en el reactor');
+            throw new OhaRepositoryFailure('no usado en el reactor');
         }
 
-        public function save(Notification $notification): void {}
+        public function save(Notification $notification): void
+        {
+            // No-op: este doble de test no persiste nada.
+        }
 
         public function findById(NotificationId $id): ?Notification
         {
@@ -57,7 +64,7 @@ function ohaFakeRepo(bool $exists, bool $throws = false): NotificationRepository
         public function existsForShipmentAndType(string $shipmentId, MessageType $messageType): bool
         {
             if ($this->throws) {
-                throw new RuntimeException('fallo de lectura simulado');
+                throw new OhaRepositoryFailure('fallo de lectura simulado');
             }
 
             return $this->exists;
@@ -103,7 +110,7 @@ function ohaMessage(string $event, array $payload): OutboxMessage
 
 it('avisa al supervisor ante un check no sano', function (): void {
     $bus = ohaFakeBus();
-    (new OpsHealthAlertDispatcher(ohaFakeRepo(false), $bus, 'supervisor@dismac.test', null))
+    (new OpsHealthAlertDispatcher(ohaFakeRepo(false), $bus, OHA_SUPERVISOR, null))
         ->dispatch(ohaMessage('ops.health_alert', [
             'check' => OHA_CHECK,
             'status' => 'unhealthy',
@@ -119,7 +126,7 @@ it('avisa al supervisor ante un check no sano', function (): void {
 
 it('de-dup por check+día', function (): void {
     $bus = ohaFakeBus();
-    (new OpsHealthAlertDispatcher(ohaFakeRepo(true), $bus, 'supervisor@dismac.test', null))
+    (new OpsHealthAlertDispatcher(ohaFakeRepo(true), $bus, OHA_SUPERVISOR, null))
         ->dispatch(ohaMessage('ops.health_alert', [
             'check' => OHA_CHECK, 'status' => 'unhealthy', 'detail' => 'x', 'detected_at' => OHA_DAY.'T11:00:00+00:00',
         ]));
@@ -129,7 +136,7 @@ it('de-dup por check+día', function (): void {
 
 it('es fail-open ante error de lectura', function (): void {
     $bus = ohaFakeBus();
-    (new OpsHealthAlertDispatcher(ohaFakeRepo(false, true), $bus, 'supervisor@dismac.test', null))
+    (new OpsHealthAlertDispatcher(ohaFakeRepo(false, true), $bus, OHA_SUPERVISOR, null))
         ->dispatch(ohaMessage('ops.health_alert', [
             'check' => OHA_CHECK, 'status' => 'unhealthy', 'detail' => 'x', 'detected_at' => OHA_DAY.'T11:00:00+00:00',
         ]));
@@ -139,7 +146,7 @@ it('es fail-open ante error de lectura', function (): void {
 
 it('ignora otro evento o sin check', function (): void {
     $bus = ohaFakeBus();
-    $reactor = new OpsHealthAlertDispatcher(ohaFakeRepo(false), $bus, 'supervisor@dismac.test', null);
+    $reactor = new OpsHealthAlertDispatcher(ohaFakeRepo(false), $bus, OHA_SUPERVISOR, null);
 
     $reactor->dispatch(ohaMessage('ops.health_alert', ['check' => '', 'status' => 'unhealthy', 'detail' => 'x', 'detected_at' => OHA_DAY]));
     $reactor->dispatch(ohaMessage('outbox.something_else', ['check' => OHA_CHECK]));

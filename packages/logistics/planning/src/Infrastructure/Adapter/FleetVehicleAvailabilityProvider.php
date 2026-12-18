@@ -91,33 +91,45 @@ final readonly class FleetVehicleAvailabilityProvider implements FleetAvailabili
 
         $specs = [];
         foreach ($vehicles as $vehicle) {
-            $node = $vehicle->homeBaseNode;
-            $lat = $node !== null && is_numeric($node->lat) ? (float) $node->lat : null;
-            $lng = $node !== null && is_numeric($node->lng) ? (float) $node->lng : null;
-            $vehicleId = (string) $vehicle->id;
-
-            $specs[] = VehicleCapacitySpec::of(
-                vehicleId: $vehicleId,
-                capacityKg: (float) $vehicle->capacity_kg,
-                capacityM3: (float) $vehicle->capacity_m3,
-                homeBaseNodeId: (string) $vehicle->home_base_node_id,
-                hasCrew: isset($crewedVehicleIds[$vehicleId]),
-                departmentId: $this->departmentOf($vehicle),
-                homeBaseLatitude: $lat,
-                homeBaseLongitude: $lng,
-                profile: $restrictions[$vehicleId] ?? null,
-                dedicatedCustomerId: is_string($vehicle->dedicated_customer_id) && $vehicle->dedicated_customer_id !== ''
-                    ? $vehicle->dedicated_customer_id
-                    : null,
-                // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5). Si el
-                // vehículo no las tiene cargadas, quedan null y el empaque degrada a la heurística kg/m³.
-                cargoLengthCm: is_numeric($vehicle->cargo_length_cm) ? (float) $vehicle->cargo_length_cm : null,
-                cargoWidthCm: is_numeric($vehicle->cargo_width_cm) ? (float) $vehicle->cargo_width_cm : null,
-                cargoHeightCm: is_numeric($vehicle->cargo_height_cm) ? (float) $vehicle->cargo_height_cm : null,
-            );
+            $specs[] = $this->toSpec($vehicle, $crewedVehicleIds, $restrictions);
         }
 
         return $specs;
+    }
+
+    /**
+     * Traduce un vehículo Eloquent (disponible y en alcance) al contrato de dominio VehicleCapacitySpec:
+     * resuelve tripulación, departamento y coordenadas del nodo base, y el perfil de restricciones de ruteo.
+     *
+     * @param array<string, true>                $crewedVehicleIds
+     * @param array<string, VehicleRouteProfile> $restrictions
+     */
+    private function toSpec(VehicleModel $vehicle, array $crewedVehicleIds, array $restrictions): VehicleCapacitySpec
+    {
+        $node = $vehicle->homeBaseNode;
+        $lat = $node !== null && is_numeric($node->lat) ? (float) $node->lat : null;
+        $lng = $node !== null && is_numeric($node->lng) ? (float) $node->lng : null;
+        $vehicleId = (string) $vehicle->id;
+
+        return VehicleCapacitySpec::of(
+            vehicleId: $vehicleId,
+            capacityKg: (float) $vehicle->capacity_kg,
+            capacityM3: (float) $vehicle->capacity_m3,
+            homeBaseNodeId: (string) $vehicle->home_base_node_id,
+            hasCrew: isset($crewedVehicleIds[$vehicleId]),
+            departmentId: $this->departmentOf($vehicle),
+            homeBaseLatitude: $lat,
+            homeBaseLongitude: $lng,
+            profile: $restrictions[$vehicleId] ?? null,
+            dedicatedCustomerId: is_string($vehicle->dedicated_customer_id) && $vehicle->dedicated_customer_id !== ''
+                ? $vehicle->dedicated_customer_id
+                : null,
+            // Dimensiones interiores del cajón de carga (cm) para el empaque volumétrico (F11.5). Si el
+            // vehículo no las tiene cargadas, quedan null y el empaque degrada a la heurística kg/m³.
+            cargoLengthCm: is_numeric($vehicle->cargo_length_cm) ? (float) $vehicle->cargo_length_cm : null,
+            cargoWidthCm: is_numeric($vehicle->cargo_width_cm) ? (float) $vehicle->cargo_width_cm : null,
+            cargoHeightCm: is_numeric($vehicle->cargo_height_cm) ? (float) $vehicle->cargo_height_cm : null,
+        );
     }
 
     /**

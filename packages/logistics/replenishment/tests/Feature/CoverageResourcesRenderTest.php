@@ -12,7 +12,6 @@ use Logistics\Replenishment\Domain\Model\SupplyOrder;
 use Logistics\Replenishment\Domain\ValueObject\PickupPoint;
 use Logistics\Replenishment\Domain\ValueObject\SupplyLine;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\CollectionOrderRecord;
-use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\ReorderRuleRecord;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\SupplyOrderRecord;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentCollectionOrderRepository;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentSupplyOrderRepository;

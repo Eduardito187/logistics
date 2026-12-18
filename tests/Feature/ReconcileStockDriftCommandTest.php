@@ -45,11 +45,11 @@ function rsdFakeQueryBus(array $physical, array $logical): QueryBus
             $rows = [];
 
             if ($query instanceof ListPhysicalOnHandByNode) {
-                foreach ($this->physical as $sku => $qty) {
+                foreach ($this->physical as $sku => $qty) { // NOSONAR: $this->physical se inyecta por constructor; falso positivo de flujo de datos.
                     $rows[] = ['sku' => (string) $sku, 'physical_qty' => $qty];
                 }
             } elseif ($query instanceof ListLogicalOnHandByWarehouse) {
-                foreach ($this->logical as $sku => $qty) {
+                foreach ($this->logical as $sku => $qty) { // NOSONAR: $this->logical se inyecta por constructor; falso positivo de flujo de datos.
                     $rows[] = ['sku' => (string) $sku, 'on_hand' => $qty];
                 }
             }

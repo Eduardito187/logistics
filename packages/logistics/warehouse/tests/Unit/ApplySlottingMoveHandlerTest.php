@@ -24,7 +24,7 @@ const RESLOT_SKU = 'SKU-RESLOT';
  * Repo de inventario que resuelve el stock por ubicación y CAPTURA saves y asientos del ledger, para aseverar
  * deltas, motivo y ref de correlación del re-slotting.
  *
- * @param  array<string, LocationStock> $byLocation stock vigente indexado por id de ubicación
+ * @param  array<string, LocationStock>                                               $byLocation stock vigente indexado por id de ubicación
  * @return LocationStockRepository&object{saves: int, movements: list<StockMovement>}
  */
 function reslotStockRepo(array $byLocation): LocationStockRepository

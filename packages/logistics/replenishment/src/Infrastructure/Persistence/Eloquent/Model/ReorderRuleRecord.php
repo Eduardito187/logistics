@@ -7,11 +7,12 @@ namespace Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Logistics\Replenishment\Database\Factories\ReorderRuleFactory;
+use Logistics\Replenishment\Domain\ValueObject\ReorderRule;
 
 /**
  * Modelo Eloquent de la tabla `replenishment_reorder_rules` (reglas de punto de reorden, B3). Es
  * CONFIGURACIÓN: el admin Filament hace el CRUD directo sobre esta fila (no es un agregado con ciclo de
- * vida). La corrida automática la lee como {@see \Logistics\Replenishment\Domain\ValueObject\ReorderRule}.
+ * vida). La corrida automática la lee como {@see ReorderRule}.
  *
  * @property string      $id
  * @property string      $sku

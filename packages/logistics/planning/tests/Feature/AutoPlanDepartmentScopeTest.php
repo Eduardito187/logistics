@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use Logistics\Fleet\Database\Factories\VehicleFactory;
 use Logistics\Network\Database\Factories\NodeFactory;
 use Logistics\Network\Domain\ValueObject\Department;
+use Logistics\Planning\Domain\ValueObject\DeliveryCandidate;
 use Logistics\Planning\Domain\ValueObject\PlanDate;
 use Logistics\Planning\Domain\ValueObject\PlanStrategy;
 use Logistics\Planning\Infrastructure\Adapter\EloquentPendingDeliveryProvider;
@@ -41,7 +42,7 @@ function autoPlanScopeToday(): PlanDate
 /**
  * Ids de los candidatos devueltos, para comparar conjuntos sin depender del orden.
  *
- * @param  list<\Logistics\Planning\Domain\ValueObject\DeliveryCandidate> $candidates
+ * @param  list<DeliveryCandidate> $candidates
  * @return list<string>
  */
 function autoPlanScopeIds(array $candidates): array
