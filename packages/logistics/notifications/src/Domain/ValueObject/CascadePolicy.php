@@ -70,6 +70,36 @@ final readonly class CascadePolicy
     }
 
     /**
+     * Devuelve una política con los canales indicados RETIRADOS (respeta el opt-out del cliente, I4),
+     * conservando el orden de los que quedan. Si no se retira ninguno, devuelve la misma instancia (es
+     * inmutable). Si el retiro deja la cascada vacía, devuelve null: quien llama decide el respaldo (no
+     * se inventa una política sin canales, que el constructor prohíbe).
+     *
+     * @param list<Channel> $remove
+     */
+    public function withoutChannels(array $remove): ?self
+    {
+        if ($remove === []) {
+            return $this;
+        }
+
+        $kept = array_values(array_filter(
+            $this->channels,
+            static fn (Channel $channel): bool => !in_array($channel, $remove, true),
+        ));
+
+        if ($kept === []) {
+            return null;
+        }
+
+        if (count($kept) === count($this->channels)) {
+            return $this;
+        }
+
+        return new self($kept, $this->escalateWhen);
+    }
+
+    /**
      * Forma primitiva para persistir en jsonb (regla 7 de CLAUDE.md: se cachea/guarda el array).
      *
      * @return array{channels: list<string>, escalate_when: string}

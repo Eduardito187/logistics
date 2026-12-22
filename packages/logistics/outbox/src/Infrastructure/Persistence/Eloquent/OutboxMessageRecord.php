@@ -41,6 +41,16 @@ final class OutboxMessageRecord extends Model
 
     protected $keyType = 'string';
 
+    /**
+     * Formato de fecha CON offset (`P`) al escribir. Las columnas son `timestamptz`; el cast `datetime` por
+     * defecto formatea SIN offset (`Y-m-d H:i:s`), así que Postgres interpreta el valor en la zona de la
+     * SESIÓN. Si la sesión está en UTC (CI) pero la app en America/La_Paz, el instante se corre 4 h y un
+     * `available_at` futuro se guarda en el pasado → el watchdog lo toma como atascado por error. Con el
+     * offset explícito el instante es independiente de la zona de sesión (local y CI coinciden). Mismo
+     * criterio que `TrackingRecord`.
+     */
+    protected $dateFormat = 'Y-m-d H:i:sP';
+
     protected $guarded = [];
 
     /**

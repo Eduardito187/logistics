@@ -37,6 +37,22 @@ return [
         // 'builtin'. Debe apuntar al endpoint que acepta el problema por POST (p. ej. http://vroom:3000).
         'vroom_url' => env('VROOM_URL'),
 
+        // Restricciones avanzadas que se mandan al servidor VROOM. SOLO aplican cuando el backend ya es
+        // 'vroom' (que de por sí es opt-in y requiere VROOM_URL); con el backend por defecto ('builtin')
+        // NO cambian nada. Ambas vienen prendidas para que, al activar VROOM, se use todo lo que sabe el
+        // solver; se pueden apagar por env sin tocar el motor interno.
+        'vroom' => [
+            // Enviar la VENTANA horaria (franja comprometida) de cada parada como `time_windows` del job,
+            // para que VROOM no agende una entrega antes ni después de su franja. Una parada sin ventana
+            // no manda la restricción (se rutea solo por cercanía, como siempre).
+            'time_windows' => (bool) env('PLANNING_VROOM_TIME_WINDOWS', true),
+
+            // Enviar la CAPACIDAD del camión (`capacity`) y la demanda de cada parada (`delivery`) en
+            // kg/litros, para que VROOM respete la carga máxima. Apagarlo omite ambas (y VROOM reparte sin
+            // mirar capacidad). Un camión o parada sin dato de carga no rompe: se omite esa restricción.
+            'capacity' => (bool) env('PLANNING_VROOM_CAPACITY', true),
+        ],
+
         // Parámetros de la MATRIZ real (OSRM /table):
         'matrix' => [
             // Tope de coordenadas por llamada a /table. Conjuntos mayores se resuelven por bloques
@@ -152,5 +168,17 @@ return [
         'max_occupancy' => (float) env('PLANNING_PUBLISH_MAX_OCCUPANCY', 1.0),
         'min_occupancy' => (float) env('PLANNING_PUBLISH_MIN_OCCUPANCY', 0.0),
         'require_vehicle_available' => (bool) env('PLANNING_PUBLISH_REQUIRE_AVAILABLE', true),
+
+        // CONFIANZA del auto-publish (B1): la PublishGate calcula un score 0..1 de la calidad del plan
+        // (ocupación sana, vehículo apto, paradas asignadas) y solo auto-publica si alcanza este mínimo.
+        //  - min_confidence: umbral 0..1. DEFAULT > 1.0 (inalcanzable) → la confianza NUNCA habilita el
+        //    auto-publish hasta que el dueño lo baje a propósito (p. ej. 0.8). Conservador por defecto.
+        //  - ideal_occupancy: ocupación donde la confianza por carga vale 1.0; decae en rampa hacia los
+        //    bordes de la banda [min_occupancy, max_occupancy] (camión muy vacío o al borde de sobrecarga).
+        //  - unknown_occupancy_confidence: confianza de la dimensión ocupación cuando no se conoce la
+        //    capacidad del camión (no se puede medir el llenado); valor neutro, 0..1.
+        'min_confidence' => (float) env('PLANNING_AUTO_PUBLISH_MIN_CONFIDENCE', 1.01),
+        'ideal_occupancy' => (float) env('PLANNING_PUBLISH_IDEAL_OCCUPANCY', 0.85),
+        'unknown_occupancy_confidence' => (float) env('PLANNING_PUBLISH_UNKNOWN_OCCUPANCY_CONFIDENCE', 0.5),
     ],
 ];

@@ -119,6 +119,15 @@ function supplyHandlersRepo(): SupplyOrderRepository
         }
 
         /**
+         * @return list<string>
+         */
+        public function openDraftSkusForDestinationOn(string $destinationNodeId, string $date): array
+        {
+            // Estos tests no ejercitan la idempotencia de la auto-reposición: sin borradores previos.
+            return [];
+        }
+
+        /**
          * @return list<SupplyOrder>
          */
         private function matching(?string $status, ?string $originNodeId): array

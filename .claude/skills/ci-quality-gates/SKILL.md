@@ -21,6 +21,26 @@ fix casi seguro NO está commiteado/pusheado.** El CI buildea el commit del remo
 de no commitear sin pedido explícito no lo hago solo; ofrecer hacerlo si lo autoriza en el turno). Caso real
 2026-11-13: `composer.lock` arreglado pero sin commitear → el dueño pegó el error idéntico dos veces.
 
+**Contracara (2026-12-22): el dueño pega el MISMO error tras commitear+pushear el fix → es un RUN VIEJO.**
+Si ya pusheaste el arreglo y vuelve el error idéntico (misma línea, mismo mensaje), NO lo re-arregles: casi
+seguro el log es de un run anterior (los runs tardan y se encolan). Probarlo con hechos antes de tocar nada:
+`git fetch origin` + `git log --oneline -1 origin/<rama>` (¿el remoto tiene tu commit?) y re-parsear el
+artefacto del blob remoto (p. ej. el YAML con un loader estricto). Si el remoto está limpio, decirle que mire
+el run del ÚLTIMO commit, no uno viejo. Pista: la línea del error es IDÉNTICA entre pegados aunque cambie el
+nº de tests → es el mismo archivo/commit.
+
+**CI de un PR corre el MERGE con la base, no tu rama sola.** Un duplicado semántico (p. ej. clave YAML repetida)
+puede nacer del merge si tu rama y la base agregaron lo mismo en lugares distintos (git no marca conflicto
+textual). Comprobarlo sin commitear: `git merge-tree --write-tree <rama> origin/<base>` → da un tree; leer el
+archivo del merge con `git cat-file -p <tree>:<ruta>` y parsearlo. Si el merge está limpio, el duplicado no
+viene del merge.
+
+**openapi/v1.yaml con clave DUPLICADA → ApiContractTest/OpenApiRouteDriftTest dan 500** (spectator parsea el
+spec con symfony/yaml, estricto: `ParseException: Duplicate key "X"`). TODOS los contract tests caen a la vez.
+No es un bug de endpoint: es el spec. Detectar con un loader estricto de Python (SafeLoader que acumula claves
+repetidas) sobre el archivo; borrar la definición duplicada conservando la canónica. Suele venir de varios
+agentes/olas que agregan el mismo schema en dos lugares.
+
 ## Paso 0b — `composer install` FATAL: package nuevo ausente del lock
 
 `Error: Required package "logistics/<ctx>" is not present in the lock file.` (exit 4) = un package nuevo quedó
@@ -273,6 +293,19 @@ usado como proxy HTTP en CLI; transitiva vía `laravel/framework` y otros, locke
 `composer update guzzlehttp/guzzle --with-all-dependencies` → 8.8.1, `composer audit --locked` limpio, solo
 cambia `composer.lock`.
 
+**Otro caso de un solo paquete (2026-12-22):** advisory medium de `league/commonmark <2.11.1` (markdown que
+agota el memory_limit; transitiva, lockeada en 2.10.11). `composer update league/commonmark` → 2.11.1, audit
+limpio. Los advisories aparecen de un día para otro (el `Reported at` del aviso era ese mismo día): un
+`composer audit` que estaba verde ayer puede fallar hoy sin que nada cambie en el repo.
+
+**🔴 Un fix en el working tree NO es un fix de CI hasta que aterriza en el remoto.** El job `security` corre
+`composer audit --locked` sobre el `composer.lock` **pusheado**. Si el bump del lock quedó sin commitear (p. ej.
+el dueño commiteó otros archivos pero no el lock), CI repite EXACTAMENTE la misma falla aunque local esté verde.
+Cuando el dueño re-pega el mismo gate que ya "arreglaste", verificar el remoto real antes de retocar nada:
+`git fetch origin <rama>` + `git show FETCH_HEAD:composer.lock | grep -A1 '"<pkg>"' | grep version`. Si el
+remoto tiene la versión vieja, el fix está en el árbol pero falta commit+push (eso, no otro cambio, es lo que
+destraba CI).
+
 **Con el STACK ABAJO (lo normal cuando el dueño pega un gate): contenedor one-off, NO `exec`.** Si
 `docker compose ps` no lista nada, `docker compose exec app …` falla ("service not running"). Correr composer
 en un contenedor efímero aislado que ni bootea el entrypoint ni arranca deps:
@@ -365,6 +398,39 @@ Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
 
 ### Gotchas de Pest que rompen al escribir tests nuevos (arreglar a mano, sin adivinar)
 
+- **`->toThrow(Throwable::class)` SIN calificar falla aunque la excepción SÍ se lance (2026-12-22).** En el
+  contexto que Pest evalúa, un `Throwable::class` a secas NO resuelve a la interfaz global `\Throwable`, así que
+  `toThrow` degrada a comparar el MENSAJE de la excepción contra el string "Throwable" → falla con *"Expected:
+  <mensaje real> To contain: Throwable"* pese a que la excepción se lanzó. Fix: `->toThrow(\Throwable::class)`
+  (o importar `use Throwable;`, o usar la excepción concreta). OJO: `->not->toThrow(Throwable::class)` NO sufre
+  esto (la rama negada no resuelve la clase), así que ver otro test "pasar" con la forma negada no prueba nada.
+  Caso real: `BusinessAccountFlowTest` (el agregado sí lanzaba; el assert estaba mal).
+- **JOIN entre una columna `uuid` y una `varchar`/`text` → Postgres `operator does not exist: character varying
+  = uuid` (2026-12-22).** Dos tablas del mismo contexto tiparon el MISMO id distinto (p. ej.
+  `fleetops_refuels.vehicle_id` es `uuid` y `fleetops_vehicle_profiles.vehicle_id` es `string` PK). El fix
+  seguro (sin tocar migraciones ya existentes, sirve con datos vivos) es comparar como TEXTO casteando el lado
+  uuid: `->leftJoin('p', 'p.vehicle_id', '=', DB::raw('r.vehicle_id::text'))` y el filtro
+  `->whereRaw('r.vehicle_id::text = ?', [$id])`. Ver [[postgres-uuid-comparison-safety]].
+- **Un test de fecha/instante que pasa LOCAL (La_Paz) pero falla en CI (UTC) → el cast `datetime` escribe
+  timestamptz SIN offset (2026-12-22).** Un `*Record` Eloquent con cast `datetime` sobre columna `timestampTz`
+  formatea el valor SIN offset (`Y-m-d H:i:s`), así que Postgres lo interpreta en la zona de la SESIÓN. Con la
+  sesión en UTC (CI) y la app en America/La_Paz, el instante se corre 4 h → p. ej. un `available_at` futuro se
+  guarda en el pasado y el watchdog del outbox lo toma como "atascado" (OutboxWatchdogTest caso d). Fix:
+  `protected $dateFormat = 'Y-m-d H:i:sP';` en el modelo (offset explícito → instante independiente de la zona
+  de sesión). Para REPRODUCIR local el fallo de CI: correr pest con la sesión en UTC
+  (`docker compose run ... -e PGOPTIONS='-c timezone=UTC' --entrypoint ./vendor/bin/pest app <test>`). Ver
+  [[eloquent-timestamptz-offset]].
+- **Un helper de test aplicado al TIPO equivocado devuelve null → TypeError (2026-12-22).** Un helper que hace
+  `$x->shipmentId` pensado para un `DeliveryCandidate` aplicado a un `ShipmentRecord` (modelo, que tiene `id`, no
+  `shipmentId`) devuelve null por la magia de Eloquent → *"Return value must be of type string, null returned"*.
+  Bug del TEST: armar el esperado con la propiedad correcta del tipo real (`(string) $model->id`), no reusar el
+  helper del otro tipo. Caso: `AutoPlanDepartmentScopeTest`.
+- **Dos tests nuevos que se CONTRADICEN sobre la misma semántica: gana el que coincide con el código + docblock
+  (2026-12-22).** Un feature test esperaba que un feature flag SEMBRADO-pero-apagado cayera a su `$default`,
+  pero el test UNITARIO de `evaluate()` (nombre explícito "is off when the master switch is disabled, whatever
+  the rollout") + el docblock + el código decían lo contrario (apagado = kill-switch OFF; el default solo aplica
+  a un flag INEXISTENTE). Resolver por evidencia: 3 fuentes vs 1 → arreglar el outlier (el feature test), sin
+  tocar producción. No cambiar el código para contentar a UN test cuando el resto del diseño dice otra cosa.
 - **422 "el id del dispositivo no puede estar vacío" (o user_id) en un test con `withoutMiddleware()`
   (2026-12-17).** Los endpoints de escaneo de `execution` (POD, carga, preparación, handoff, failed…) sacan el
   ACTOR (device + user) del token Sanctum (`ExecutionController::deviceId/userId`, ver
@@ -435,6 +501,35 @@ Ver [[pg-pgbouncer-gotchas]], [[works-on-fresh-docker]].
   `:133` no se entra); la aserción del NOMBRE del componente se mantiene. Es lo correcto en un test de BACKEND:
   la existencia del .vue es cosa del build de frontend (mismo espíritu que `$this->withoutVite()`). NO crear un
   `config/inertia.php` solo para esto. Ver [[ci-docker-vite-gotchas]].
+
+### Fallas que SOLO salen con la suite COMPLETA (código de olas/agentes, 2026-12-22)
+
+Verificado cerrando las olas 3/4 (el dueño corrió la suite y fue pegando gate por gate). Los gates acotados NO
+las ven porque dependen de cargar todo el repo en un proceso o de booteos repetidos. Detalle y greps de
+detección en [[pest-full-suite-gotchas]]. Chequearlas ANTES de dar una ola por cerrada:
+- **`const` a nivel de archivo en `routes/console.php` → "Constant X already defined"** (la suite re-incluye las
+  rutas por test; tumbó ~3400 tests). Fix: `if (!defined('X')) { define('X', ...); }`. En archivos de rutas,
+  NUNCA `const` de nivel de archivo.
+- **Helper global duplicado entre dos tests → "Cannot redeclare function f()"** (Pest carga todo en un proceso).
+  Prefijo único por archivo. Detectar: `grep -rhoE "^function [a-z_]+\(" --include=*.php packages tests | sort | uniq -d`.
+- **`it(...)->toThrow(X)` NO existe** (es de `expect()`), la cadena de test usa `->throws(X)`. `grep -rn "})->toThrow("`.
+- **Método `private` que pisa uno `public` de `Illuminate\Console\Command`** (típico `fail()`) → fatal en
+  `package:discover`/`filament:assets`. Renombrar el propio (`failPrecondition()`).
+- **ApiContractTest da 500 en TODOS sus casos por CLAVE DUPLICADA en `openapi/v1.yaml`** (dos schemas con el
+  mismo nombre). pyyaml la dedup silenciosa y PASA; Symfony YAML (el de Spectator) la rechaza. Validar SIEMPRE
+  con Symfony YAML y, al integrar snippets, verificar que el schema no exista ya. Ver [[openapi-contract-conventions]].
+- **Tests de forma/firma "dejados para el final" que un cambio de feature rompe**: constructor con params nuevos
+  (`ArgumentCountError`), factory estática con firma nueva, ReadModel con claves nuevas que rompen `->toBe([...])`
+  exacto, y un DEFAULT conservador que cambia el veredicto (B1 `minConfidence=1.01` inalcanzable → en el helper
+  del test pasar `minConfidence: 0.0`, NO bajar el default de prod). Actualizar el test a la conducta nueva.
+
+### Correr los gates sin PHP en el host (contenedor efímero)
+
+Si el host no tiene PHP/composer pero SÍ docker (y el dueño pidió "fix all" de un gate de CI = excepción a
+[[no-docker-unless-asked]]): instalar vendor una vez con `composer:2` y correr los binarios con `php:8.4-cli`.
+**OJO: `composer:2` hoy trae PHP 8.5 → PHPStan da falsos positivos que CI (8.4) no ve** (`chr int<0,255>`,
+`offsetAccess`). El veredicto válido de PHPStan sale bajo `php:8.4-cli`. Pint es tolerante a versión. Receta
+completa en [[docker-php-version-for-gates]]. En Git Bash prefijar `MSYS_NO_PATHCONV=1` al `docker run -v`.
 
 ### Pint a mano (el dueño suele prohibir docker)
 

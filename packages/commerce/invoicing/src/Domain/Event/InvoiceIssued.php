@@ -24,6 +24,8 @@ final readonly class InvoiceIssued extends BaseDomainEvent
         public int $totalCents,
         public string $currency,
         public string $issuedAt,
+        public ?string $cuf = null,
+        public ?string $cufd = null,
     ) {
         parent::__construct($aggregateId);
     }
@@ -43,6 +45,8 @@ final readonly class InvoiceIssued extends BaseDomainEvent
             'total_cents' => $this->totalCents,
             'currency' => $this->currency,
             'issued_at' => $this->issuedAt,
+            'cuf' => $this->cuf,
+            'cufd' => $this->cufd,
         ];
     }
 }

@@ -6,6 +6,7 @@ namespace Logistics\Notifications\Application\Command\QueueNotification;
 
 use Logistics\Notifications\Application\Contract\NotificationFeedSignal;
 use Logistics\Notifications\Application\Contract\NotificationRulesProvider;
+use Logistics\Notifications\Application\Service\ChannelPreferences;
 use Logistics\Notifications\Domain\Contract\NotificationRepository;
 use Logistics\Notifications\Domain\Exception\NotificationsException;
 use Logistics\Notifications\Domain\Model\Notification;
@@ -33,6 +34,7 @@ final class QueueNotificationHandler implements CommandHandler
         private readonly NotificationRulesProvider $rules,
         private readonly RecordDomainEvents $recordEvents,
         private readonly NotificationFeedSignal $feedSignal,
+        private readonly ChannelPreferences $preferences,
     ) {}
 
     public function handle(Command $command): void
@@ -46,7 +48,12 @@ final class QueueNotificationHandler implements CommandHandler
         // Valida los contactos de respaldo al encolar (el canal primario va por topic FCM del envío).
         $recipient = Recipient::of($command->shipmentId, $command->email, $command->phone, $command->telegramChatId);
 
-        $policy = $this->rules->policyFor($messageType);
+        // Política del tipo de mensaje, podada por las preferencias de canal del cliente (I4). Sin
+        // customerKey o sin preferencias, queda igual que la resuelta por las reglas (transparente).
+        $policy = $this->preferences->apply(
+            $this->rules->policyFor($messageType),
+            $command->customerKey,
+        );
 
         $notification = Notification::queue(
             $this->notifications->nextIdentity(),

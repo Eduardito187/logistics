@@ -19,6 +19,14 @@ interface StreetStatsRepository
     public function save(StreetSegmentStats $stats): void;
 
     /**
+     * Vacía las franjas de velocidad (`speed_by_hour` Y `speed_by_dow_hour`) de TODOS los segmentos, dejándolas
+     * en null. NO toca las demás columnas (muestras, promedio, histograma, tiempo total). Es el paso previo,
+     * idempotente, del rebuild: deja el tablero limpio para que el replay del rango no doble-cuente ninguna
+     * de las dos franjas (el replay repuebla ambas en una sola pasada).
+     */
+    public function resetHourlySpeed(): void;
+
+    /**
      * Devuelve las estadísticas de calles, opcionalmente acotadas a un bounding box (el mapa solo pide la
      * zona visible). `null` = todas.
      *

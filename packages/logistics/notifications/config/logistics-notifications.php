@@ -13,11 +13,33 @@ return [
     // Locale por defecto de las plantillas cuando el envío no especifica uno.
     'default_locale' => env('NOTIFICATIONS_DEFAULT_LOCALE', 'es'),
 
+    // Plantillas y render del contenido (I4).
+    'templates' => [
+        // Si está activo, los textos POR DEFECTO de los hitos en ruta (en camino / por llegar / demorado)
+        // anexan la ETA predictiva (C3) cuando el envío la tiene, sin necesidad de crear una plantilla.
+        // Apagado por defecto: sin plantilla, el texto del aviso queda idéntico al de hoy (transparente).
+        // Para incluir la ETA en cualquier canal, lo recomendado sigue siendo una plantilla con `{{eta}}`.
+        'append_eta_to_defaults' => (bool) env('NOTIFICATIONS_APPEND_ETA_DEFAULTS', false),
+    ],
+
     // Contacto del SUPERVISOR de operaciones para los avisos internos (p. ej. incidente de camión en
     // ruta). El canal primario es el topic del envío anclado; estos son respaldos opcionales.
     'supervisor' => [
         'email' => env('NOTIFICATIONS_SUPERVISOR_EMAIL'),
         'phone' => env('NOTIFICATIONS_SUPERVISOR_PHONE'),
+    ],
+
+    // Clasificación de divergencias de stock (drift) en accionable vs informativa (B4). El reactor
+    // registra SIEMPRE el drift para el panel; solo ALERTA cuando supera AMBOS umbrales, para no generar
+    // ruido con divergencias despreciables. Defaults conservadores (min 1, ratio 0.0) = toda divergencia
+    // es accionable (comportamiento histórico): el operador sube los umbrales para bajar el ruido.
+    'drift' => [
+        // Mínimo de SKUs divergentes para considerar el drift accionable (por debajo, es ruido).
+        'actionable_min_discrepancies' => (int) env('NOTIFICATIONS_DRIFT_MIN_DISCREPANCIES', 1),
+
+        // Proporción mínima divergentes/revisados (0..1) para alertar: filtra drifts grandes en absoluto
+        // pero despreciables en proporción al barrido (p. ej. 2 de 50.000).
+        'actionable_min_ratio' => (float) env('NOTIFICATIONS_DRIFT_MIN_RATIO', 0.0),
     ],
 
     // Canal push de la app de clientes sobre Firebase Cloud Messaging (FCM), por topic del envío

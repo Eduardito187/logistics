@@ -15,8 +15,8 @@ use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
- * Crea la factura borrador de una orden, pide el número fiscal al sistema tributario, la marca Issued,
- * la persiste y publica sus eventos al outbox (aggregateType "invoicing.invoice").
+ * Crea la factura borrador de una orden, pide el documento fiscal (número + CUF/CUFD) al sistema
+ * tributario, la marca Issued, la persiste y publica sus eventos al outbox (aggregateType "invoicing.invoice").
  *
  * Idempotente por `orderId`: si ya existe una factura para la orden, no crea otra (el puente
  * orders.order_paid reentrega at-least-once). El save y el append al outbox corren en la misma
@@ -53,13 +53,13 @@ final readonly class IssueInvoiceForOrderHandler implements CommandHandler
             $this->lines($command),
         );
 
-        $number = $this->gateway->issue(
+        $document = $this->gateway->issue(
             $invoice->id(),
             $orderId,
             $invoice->totalCents(),
             $invoice->currency(),
         );
-        $invoice->issue($number, $this->clock);
+        $invoice->issue($document, $this->clock);
 
         $this->invoices->save($invoice);
 

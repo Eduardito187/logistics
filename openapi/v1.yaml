@@ -6743,6 +6743,114 @@ paths:
           $ref: '#/components/responses/NotificationsValidationError'
       security:
       - channelApiKey: []
+  /channels/notification-preferences:
+    get:
+      tags:
+      - notifications
+      operationId: getNotificationChannelPreferences
+      summary: List notification channels with the customer's opt-in state (I4)
+      description: >-
+        Returns the full channel catalogue with the opt-in state for the customer the channel represents.
+        The customer is taken from the channel context (X-Customer-Id header or customer_id query), never
+        from the body.
+      parameters:
+      - name: X-Customer-Id
+        in: header
+        required: false
+        description: Id of the customer the channel represents. May also be sent as the customer_id query.
+        schema:
+          type: string
+      - name: customer_id
+        in: query
+        required: false
+        description: Alternative to the X-Customer-Id header (same meaning).
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Full channel catalogue with the customer's opt-in state
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationChannelPreference'
+        '400':
+          description: The channel did not declare the customer it represents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      security:
+      - channelApiKey: []
+  /channels/notification-preferences/{channel}:
+    put:
+      tags:
+      - notifications
+      operationId: setNotificationChannelPreference
+      summary: Opt the customer in or out of a notification channel (I4)
+      parameters:
+      - name: channel
+        in: path
+        required: true
+        description: Notification channel (case-insensitive).
+        schema:
+          type: string
+          enum:
+          - FCM
+          - TELEGRAM
+          - EMAIL
+          - SMS
+          - WHATSAPP
+      - name: X-Customer-Id
+        in: header
+        required: false
+        description: Id of the customer the channel represents. May also be sent as the customer_id query.
+        schema:
+          type: string
+      - name: customer_id
+        in: query
+        required: false
+        description: Alternative to the X-Customer-Id header (same meaning).
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetNotificationChannelPreferenceRequest'
+      responses:
+        '200':
+          description: Resulting opt-in state for the channel (idempotent)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationChannelPreference'
+        '400':
+          description: The channel did not declare the customer it represents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Unknown channel or invalid body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+      security:
+      - channelApiKey: []
   /channels/tracking/by-order/{reference}:
     get:
       tags:
@@ -10674,15 +10782,28 @@ paths:
         La pasarela confirma el cobro de un pago (frente comercial, ADR 018 / EC-F0-07). Despacha la
         captura por el CommandBus; es idempotente por el pago/orden, así que un reintento del proveedor
         no duplica la captura. Identifica el pago por payment_id o por order_id.
+      parameters:
+      - in: header
+        name: X-Payments-Signature
+        required: true
+        schema:
+          type: string
+        description: |
+          HMAC-SHA256 en hex del cuerpo crudo con PAYMENTS_WEBHOOK_SECRET (acepta prefijo "sha256=").
+          Firma inválida o ausente → 403.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required:
-              - gateway_ref
               properties:
+                event:
+                  type: string
+                  enum:
+                  - captured
+                  - failed
+                  description: Desenlace del cobro. Por defecto captured.
                 payment_id:
                   type: string
                   format: uuid
@@ -10694,14 +10815,24 @@ paths:
                 gateway_ref:
                   type: string
                   maxLength: 255
-                  description: Referencia del cobro en el proveedor.
+                  description: Referencia del cobro en el proveedor (requerido si event=captured).
+                reason:
+                  type: string
+                  maxLength: 255
+                  description: Motivo del fallo (requerido si event=failed).
       responses:
         '202':
-          description: Capture accepted (dispatched to the command bus; idempotent)
+          description: Accepted (dispatched to the command bus; idempotent)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AcceptedEnvelope'
+        '403':
+          description: Invalid or missing webhook signature
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '422':
           $ref: '#/components/responses/DomainError'
       security:
@@ -11152,6 +11283,21 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: after_sku
+        in: query
+        required: false
+        description: Keyset cursor; last SKU of the previous page. Omit for the first page.
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: Page size (1..1000).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 1000
       responses:
         '200':
           description: Logical on-hand by SKU, summed across owners.
@@ -12401,6 +12547,44 @@ paths:
                 $ref: '#/components/schemas/CommerceCartResponse'
         '404':
           description: Cart not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+      security:
+      - channelApiKey: []
+
+  /channels/cart/{cart}/coupon:
+    post:
+      tags: [cart]
+      operationId: applyCartCoupon
+      summary: Apply or clear a coupon on the cart (M3)
+      description: >-
+        Sets (or clears, with null) the coupon code on the cart. Promotions are re-evaluated on read, so
+        the response is the updated cart with its net total, discount and applied promotions.
+      parameters:
+      - $ref: '#/components/parameters/CommerceCartId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommerceApplyCouponRequest'
+      responses:
+        '200':
+          description: The updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommerceCartResponse'
+        '404':
+          description: Cart not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Validation or domain-rule error
           content:
             application/json:
               schema:
@@ -25524,6 +25708,41 @@ components:
             True si el pedido ya está en la tienda y el cliente puede pasar a recogerlo (at_store_at no
             nulo y estado distinto de DELIVERED, CANCELLED y RETURNED). No es un estado nuevo: `status`
             conserva su valor.
+        status_label:
+          type: string
+          description: >
+            Human-readable status label (English source string; also the es.json EN->ES key).
+            Always present; derived from `status`. Clients localize via their own i18n.
+        eta_window:
+          oneOf:
+          - $ref: '#/components/schemas/PublicTrackingEtaWindow'
+          - type: 'null'
+          description: >
+            Readable arrival window derived from the predictive ETA (Track C / C3). Null when no ETA.
+        eta_source:
+          type:
+          - string
+          - 'null'
+          enum:
+          - predicted
+          - planned
+          - null
+          description: >
+            ETA provenance without leaking the internal method: "predicted" (traffic-aware, C3),
+            "planned" (geometric fallback) or null (no ETA). Fail-open.
+    PublicTrackingEtaWindow:
+      type: object
+      description: Estimated arrival window (ISO 8601), +/- uncertainty around the estimated time.
+      required:
+      - from
+      - to
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
     QueueNotificationRequest:
       type: object
       required:
@@ -26872,6 +27091,31 @@ components:
           nullable: true
         body:
           type: string
+    NotificationChannelPreference:
+      type: object
+      required:
+      - channel
+      - enabled
+      properties:
+        channel:
+          type: string
+          enum:
+          - FCM
+          - TELEGRAM
+          - EMAIL
+          - SMS
+          - WHATSAPP
+        enabled:
+          type: boolean
+          description: true = the customer receives notifications on this channel (no opt-out).
+    SetNotificationChannelPreferenceRequest:
+      type: object
+      required:
+      - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: true = opt-in, false = opt-out of this channel.
     ValidationError:
       type: object
       required:
@@ -27894,8 +28138,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CommerceCartLine'
+        subtotal_cents:
+          type: integer
+          description: Sum of the cart lines before promotions (gross).
+        discount_cents:
+          type: integer
+          description: Total promotional discount applied (M3). Dynamically re-evaluated on each read.
         total_cents:
           type: integer
+          description: Net total after promotions (subtotal_cents - discount_cents, floored at 0).
+        free_shipping:
+          type: boolean
+          description: True when an applied promotion grants free shipping.
+        coupon_code:
+          type: [string, 'null']
+          description: Coupon code applied to the cart, if any.
+        applied_promotions:
+          type: array
+          description: Promotions applied to the cart total (M3).
+          items:
+            $ref: '#/components/schemas/CommerceAppliedPromotion'
     CommerceCartLine:
       type: object
       required: [sku, product_name, unit_price_cents, qty, subtotal_cents]
@@ -27910,6 +28172,13 @@ components:
           type: integer
         subtotal_cents:
           type: integer
+    CommerceApplyCouponRequest:
+      type: object
+      description: Coupon to apply to the cart; null clears it.
+      properties:
+        coupon_code:
+          type: [string, 'null']
+          maxLength: 64
     CommerceOpenCartRequest:
       type: object
       required: [session_id]
@@ -28054,8 +28323,15 @@ components:
           description: Order status (e.g. pending, paid, fulfilling, cancelled).
         currency:
           type: string
+        subtotal_cents:
+          type: integer
+          description: Sum of the order lines before promotions (gross).
+        discount_cents:
+          type: integer
+          description: Promotional discount frozen at checkout (M3); never re-evaluated afterwards.
         total_cents:
           type: integer
+          description: Net total after the frozen discount (max(0, subtotal_cents - discount_cents)).
         shipment_requested:
           type: boolean
         ship_to:

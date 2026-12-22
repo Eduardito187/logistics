@@ -22,6 +22,8 @@ use Logistics\Telemetry\Application\Command\DefineGeofence\DefineGeofence;
 use Logistics\Telemetry\Application\Command\DefineGeofence\DefineGeofenceHandler;
 use Logistics\Telemetry\Application\Command\DeleteGeofence\DeleteGeofence;
 use Logistics\Telemetry\Application\Command\DeleteGeofence\DeleteGeofenceHandler;
+use Logistics\Telemetry\Application\Command\RebuildHourlySpeed\RebuildHourlySpeed;
+use Logistics\Telemetry\Application\Command\RebuildHourlySpeed\RebuildHourlySpeedHandler;
 use Logistics\Telemetry\Application\Command\RecordVehiclePings\RecordVehiclePings;
 use Logistics\Telemetry\Application\Command\RecordVehiclePings\RecordVehiclePingsHandler;
 use Logistics\Telemetry\Application\Command\RedrawGeofence\RedrawGeofence;
@@ -37,6 +39,7 @@ use Logistics\Telemetry\Application\Contract\PingFlushScheduler;
 use Logistics\Telemetry\Application\Contract\PingIngestBuffer;
 use Logistics\Telemetry\Application\Contract\RerouteGeometryCache;
 use Logistics\Telemetry\Application\Contract\ShipmentCustodyReader;
+use Logistics\Telemetry\Application\Contract\ShipmentEtaProjectionReader;
 use Logistics\Telemetry\Application\Query\ClassifyPingFixes\ClassifyPingFixes;
 use Logistics\Telemetry\Application\Query\ClassifyPingFixes\ClassifyPingFixesHandler;
 use Logistics\Telemetry\Application\Query\CountAlerts\CountAlerts;
@@ -72,11 +75,13 @@ use Logistics\Telemetry\Domain\Contract\RoadDurationEstimator;
 use Logistics\Telemetry\Domain\Contract\RoadGeometryEstimator;
 use Logistics\Telemetry\Domain\Contract\StopEtaRepository;
 use Logistics\Telemetry\Domain\Contract\StreetStatsRepository;
+use Logistics\Telemetry\Domain\Contract\TrafficSpeedFactors;
 use Logistics\Telemetry\Domain\Contract\TripRepository;
 use Logistics\Telemetry\Domain\Contract\VehiclePositionRepository;
 use Logistics\Telemetry\Infrastructure\Console\AggregateStreetTrafficCommand;
 use Logistics\Telemetry\Infrastructure\Console\FlushPingBufferCommand;
 use Logistics\Telemetry\Infrastructure\Console\PruneTelemetryPingsCommand;
+use Logistics\Telemetry\Infrastructure\Console\RebuildHourlyStreetSpeedCommand;
 use Logistics\Telemetry\Infrastructure\Console\RefreshStopEtasCommand;
 use Logistics\Telemetry\Infrastructure\CrossContext\DbActiveRouteReader;
 use Logistics\Telemetry\Infrastructure\CrossContext\DbFleetDirectory;
@@ -89,6 +94,7 @@ use Logistics\Telemetry\Infrastructure\LiveState\FleetPlateResolver;
 use Logistics\Telemetry\Infrastructure\LiveState\LiveVehicleState;
 use Logistics\Telemetry\Infrastructure\Outbox\BindTripToRouteOnRouteStarted;
 use Logistics\Telemetry\Infrastructure\Outbox\BroadcastFleetRemovedOnVehicleRetired;
+use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Reader\EloquentShipmentEtaProjectionReader;
 use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Repository\EloquentAlertRepository;
 use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Repository\EloquentGeofenceRepository;
 use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Repository\EloquentPingRepository;
@@ -99,6 +105,8 @@ use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Repository\EloquentV
 use Logistics\Telemetry\Infrastructure\Routing\OsrmMapMatcher;
 use Logistics\Telemetry\Infrastructure\Routing\OsrmRoadDurationEstimator;
 use Logistics\Telemetry\Infrastructure\Routing\OsrmRoadGeometryEstimator;
+use Logistics\Telemetry\Infrastructure\Routing\StreetStatsTrafficSpeedFactors;
+use Logistics\Telemetry\Infrastructure\Routing\TrafficAwareRoadDurationEstimator;
 
 /**
  * Registro del bounded context Telemetría: ingesta de GPS, posición en vivo, trips, geocercas, alertas
@@ -144,6 +152,8 @@ final class TelemetryServiceProvider extends ServiceProvider
         // Analítica de calles (worker + consulta).
         AggregateStreetTraffic::class => AggregateStreetTrafficHandler::class,
         GetStreetTraffic::class => GetStreetTrafficHandler::class,
+        // Rebuild idempotente de la velocidad-por-hora (ETA con tráfico, Track C).
+        RebuildHourlySpeed::class => RebuildHourlySpeedHandler::class,
     ];
 
     public function register(): void
@@ -158,8 +168,18 @@ final class TelemetryServiceProvider extends ServiceProvider
         $this->app->bind(StreetStatsRepository::class, EloquentStreetStatsRepository::class);
         $this->app->bind(MapMatcher::class, OsrmMapMatcher::class);
         $this->app->bind(StopEtaRepository::class, EloquentStopEtaRepository::class);
+        $this->app->bind(ShipmentEtaProjectionReader::class, EloquentShipmentEtaProjectionReader::class);
+        // Factores de tráfico (velocidad histórica por calle y hora) para la ETA con tráfico (Track C / C3).
+        $this->app->bind(TrafficSpeedFactors::class, StreetStatsTrafficSpeedFactors::class);
         // Duraciones viales para ETA (OSRM). Solo lo usa el comando programado; sin host configurado devuelve null.
-        $this->app->bind(RoadDurationEstimator::class, OsrmRoadDurationEstimator::class);
+        // Con `eta.traffic_aware` encendido se usa el estimador consciente de tráfico (ajusta OSRM con el
+        // histórico propio); apagado (default) → OSRM plano, comportamiento idéntico al actual.
+        $this->app->bind(
+            RoadDurationEstimator::class,
+            (bool) config('logistics-telemetry.eta.traffic_aware')
+                ? TrafficAwareRoadDurationEstimator::class
+                : OsrmRoadDurationEstimator::class,
+        );
         // Geometría vial del reruteo (OSRM, mismo host). Solo la usa el comando programado; sin host devuelve null.
         $this->app->bind(RoadGeometryEstimator::class, OsrmRoadGeometryEstimator::class);
         // Caché (forma primitiva) de la geometría del reruteo en Valkey, con TTL corto; degrada con gracia.
@@ -214,6 +234,7 @@ final class TelemetryServiceProvider extends ServiceProvider
                 AggregateStreetTrafficCommand::class,
                 FlushPingBufferCommand::class,
                 PruneTelemetryPingsCommand::class,
+                RebuildHourlyStreetSpeedCommand::class,
                 RefreshStopEtasCommand::class,
             ]);
 

@@ -5,10 +5,12 @@ declare(strict_types=1);
 use App\Enums\Role;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Logistics\Inventory\Infrastructure\Persistence\Eloquent\Model\InventoryLotRecord;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ListStockOnHand;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ViewStockLot;
+use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
  * Cobertura de la Resource Filament de stock on-hand (tablero de solo lectura). Montar la página de
@@ -64,4 +66,27 @@ it('renderiza la vista de detalle de un lote en consignación de un seller', fun
         ->create();
 
     Livewire::test(ViewStockLot::class, ['record' => $record->getKey()])->assertOk();
+});
+
+it('resuelve la razón social del seller por WHERE IN del dueño de la página (P0-4), nunca el UUID', function (): void {
+    // Seller real: el detalle debe mostrar su razón social, resuelta con WHERE IN del id del dueño (no un
+    // full-scan de la tabla `sellers`) y nunca el UUID crudo.
+    $sellerId = Uuid::generate()->value;
+    DB::table('sellers')->insert([
+        'id' => $sellerId,
+        'legal_name' => 'Keyset Seller SRL',
+        'tax_id' => 'TAX-'.strtoupper(substr(str_replace('-', '', $sellerId), -6)),
+        'status' => 'active',
+        'contact_name' => 'Contacto',
+        'contact_email' => 'seller@example.test',
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $record = InventoryLotRecord::factory()->consignment($sellerId, 'SELLER-REF-1')->create();
+
+    Livewire::test(ViewStockLot::class, ['record' => $record->getKey()])
+        ->assertOk()
+        ->assertSee('Keyset Seller SRL')
+        ->assertDontSee($sellerId);
 });

@@ -90,7 +90,9 @@ final readonly class AggregateStreetTrafficHandler implements CommandHandler
                     $segment->geometry,
                 );
 
-            $stats->addSample($segment->speedKph, $segment->seconds, $segment->hour, $sampledAt);
+            // Se pasa el día de la semana (C3-evo) para que la franja por (día, hora) se mantenga al día junto
+            // con la solo-hora. Es aditivo y transparente: poblar la columna no cambia ninguna lectura.
+            $stats->addSample($segment->speedKph, $segment->seconds, $segment->hour, $sampledAt, $segment->dayOfWeek);
 
             $this->streets->save($stats);
         }

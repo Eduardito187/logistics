@@ -38,6 +38,16 @@ interface WarehouseQueryStore
     ): array;
 
     /**
+     * Cuenta las ubicaciones que cumplen el MISMO filtro que `locationsForSku` (sin LIMIT/OFFSET), para el
+     * total de la paginación. Mismos criterios: SKU, nodo opcional y, si `withStockOnly`, solo con stock (> 0).
+     */
+    public function countLocationsForSku(
+        string $sku,
+        ?string $nodeId = null,
+        bool $withStockOnly = true,
+    ): int;
+
+    /**
      * Layout espacial completo de un nodo para el gemelo 3D del admin (OLA VI, F11.2): la envolvente del
      * nodo (o null si no fue definida) y TODOS sus bins con coordenadas, capacidad y ocupación agregada.
      * Para los heatmaps (frente A2) cada bin trae además `rotation_class` (clase de rotación A/B/C por

@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Infrastructure\Persistence\Eloquent\ReadStore;
+
+use Illuminate\Database\ConnectionInterface;
+use {{ rootNamespace }}\Application\ReadModel\{{ name }}View;
+
+/**
+ * TODO: lector SQL del read model {{ name }}View (lado LECTURA de CQRS).
+ *
+ * Consulta directa a la base (sin pasar por el dominio) y mapea las filas a {@see {{ name }}View} primitivo.
+ * Resolver nombres/valores legibles EN LOTE (whereIn + keyBy), nunca fila por fila (N+1).
+ */
+final readonly class {{ name }}Reader
+{
+    public function __construct(private ConnectionInterface $connection) {}
+
+    public function byId(string $id): ?{{ name }}View
+    {
+        $row = $this->connection->table('{{ table }}')->where('id', $id)->first(['id']);
+        if ($row === null) {
+            return null;
+        }
+
+        // TODO: mapear las columnas reales de la fila al read model.
+        /** @var object{id: string} $row */
+        return new {{ name }}View((string) $row->id);
+    }
+}

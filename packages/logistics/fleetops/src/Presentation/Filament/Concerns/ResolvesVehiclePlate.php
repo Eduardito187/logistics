@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Presentation\Filament\Concerns;
 
-use Illuminate\Support\Facades\Cache;
 use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve la PLACA legible de un vehículo a partir de su id (UUID de `fleet_vehicles`) para los
@@ -18,9 +18,6 @@ use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
  */
 trait ResolvesVehiclePlate
 {
-    /** Vida del caché del mapa id→placa (segundos); las placas casi no cambian. */
-    private const VEHICLE_PLATES_TTL = 60;
-
     /**
      * Placa legible del vehículo; '—' si el id es nulo o el vehículo ya no existe en fleet.
      */
@@ -45,9 +42,8 @@ trait ResolvesVehiclePlate
      */
     private static function vehiclePlates(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:vehicle-plates',
-            self::VEHICLE_PLATES_TTL,
             static function (): array {
                 /** @var array<string, string> */
                 return VehicleModel::query()

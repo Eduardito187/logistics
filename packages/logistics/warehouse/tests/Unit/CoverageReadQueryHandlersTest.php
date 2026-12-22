@@ -51,6 +51,11 @@ function covReadStore(array $forSku = [], ?string $barcodeSku = null, array $lay
             return $this->forSku;
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return count($this->forSku);
+        }
+
         public function inventoryByLocation(string $locationId): array
         {
             return [];

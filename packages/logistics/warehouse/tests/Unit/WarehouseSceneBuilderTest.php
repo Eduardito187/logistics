@@ -138,6 +138,11 @@ it('el handler construye la escena desde el query store (reusa warehouseLayout)'
             return [];
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return 0;
+        }
+
         public function warehouseLayout(string $nodeId): array
         {
             return sceneLayout();

@@ -210,12 +210,24 @@ final class EloquentStockQueryStore implements StockQueryStore
         return $result;
     }
 
-    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array
     {
         // On-hand lógico por sku en el almacén, sumando TODOS los dueños (propio + consignación). Agrega en
         // SQL apoyado en el índice por (warehouse_id, sku, ...); no carga lotes en memoria.
-        $rows = DB::table('inventory_lots')
-            ->where('warehouse_id', $warehouseId)
+        //
+        // Paginación por KEYSET (no por limit fijo que truncaba en silencio la reconciliación): el SKU es la
+        // clave de orden, así que la página siguiente filtra `sku > cursor` (usa el índice por warehouse+sku)
+        // en vez de topar en `limit`. El `limit` es el TAMAÑO de página; el coordinador sigue pidiendo con el
+        // último `sku` devuelto como `afterSku` hasta recibir menos de `limit` filas. Igual que
+        // `physicalOnHandByNode` en warehouse (W-026/W-027).
+        $query = DB::table('inventory_lots')
+            ->where('warehouse_id', $warehouseId);
+
+        if ($afterSku !== null && $afterSku !== '') {
+            $query->where('sku', '>', $afterSku);
+        }
+
+        $rows = $query
             ->groupBy('sku')
             ->orderBy('sku')
             ->limit(max(1, $limit))
@@ -271,6 +283,44 @@ final class EloquentStockQueryStore implements StockQueryStore
                 'sku' => (string) $row->sku,
                 'outflow_qty' => (int) $row->outflow_qty,
                 'movements' => (int) $row->movements,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function dailyOutflow(
+        string $sku,
+        ?string $warehouseId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array {
+        // Serie diaria de salidas reales ('picked') de un SKU: un bucket por día. El literal de date_trunc es
+        // fijo (sin concatenar variables → seguro para PHPStan); el rango y el sku van por bindings. Se apoya
+        // en el índice (sku, occurred_at).
+        $query = DB::table('inventory_movements')
+            ->where('movement_type', 'picked')
+            ->where('sku', $sku)
+            ->where('occurred_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('occurred_at', '<=', $to->format('Y-m-d H:i:s'));
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $rows = $query
+            ->groupByRaw("date_trunc('day', occurred_at)")
+            ->orderByRaw("date_trunc('day', occurred_at) ASC")
+            ->get([
+                DB::raw("date_trunc('day', occurred_at) AS day"),
+                DB::raw('SUM(quantity) AS qty'),
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'day' => (string) $row->day,
+                'qty' => (int) $row->qty,
             ];
         }
 

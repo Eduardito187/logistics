@@ -132,9 +132,12 @@ final class AttentionQueues
             $base = DB::table('commerce_orders as o')
                 ->where('o.status', 'paid')
                 ->whereNotExists(static function ($q): void {
+                    // `shipments.order_reference` es varchar y `commerce_orders.id` es uuid: un whereColumn
+                    // directo lanza «operator does not exist: character varying = uuid». Casteamos el uuid a
+                    // texto para comparar por valor.
                     $q->select(DB::raw(1))
                         ->from('shipments as s')
-                        ->whereColumn('s.order_reference', 'o.id');
+                        ->whereRaw('s.order_reference = o.id::text');
                 });
 
             $count = (clone $base)->count();

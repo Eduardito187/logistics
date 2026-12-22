@@ -54,16 +54,18 @@ final class DispatchTimeline
         // Ventana del eje: del min al max ETA del día (redondeado a la hora), o la ventana por defecto.
         [$start, $end] = $this->axisWindow($day);
 
+        // Batch anti N+1: en vez de una consulta de placa, una de chofer y una de paradas POR carril
+        // (~72 queries con 24 carriles), se juntan los ids y se resuelven en bloque con tres consultas
+        // whereIn (placa, chofer, paradas) que devuelven mapas id→label / route_id→paradas.
+        [$routeIds, $vehicleIds, $driverIds] = $this->collectRouteRefs($routes);
+
+        $vehicleLabels = $this->vehicleLabels($vehicleIds);
+        $driverLabels = $this->driverLabels($driverIds);
+        $stopsByRoute = $this->stopsByRoute($routeIds, $start, $end);
+
         $lanes = [];
         foreach ($routes as $route) {
-            $stops = $this->stopsFor((string) $route->id, $start, $end);
-            $lanes[] = [
-                'vehicle_id' => is_string($route->vehicle_id) ? $route->vehicle_id : null,
-                'vehicle' => $this->vehicleLabel($route->vehicle_id),
-                'driver' => $this->driverLabel($route->driver_id),
-                'stop_count' => count($stops),
-                'stops' => $stops,
-            ];
+            $lanes[] = $this->buildLane($route, $vehicleLabels, $driverLabels, $stopsByRoute);
         }
 
         return [
@@ -74,6 +76,54 @@ final class DispatchTimeline
                 'ticks' => $this->ticks($start, $end),
             ],
             'lanes' => $lanes,
+        ];
+    }
+
+    /**
+     * Junta los ids de ruta, vehículo y conductor de las rutas del día para resolverlos en lote (anti N+1).
+     *
+     * @param  list<\stdClass>                                          $routes
+     * @return array{0: list<string>, 1: list<string>, 2: list<string>}
+     */
+    private function collectRouteRefs(array $routes): array
+    {
+        $routeIds = [];
+        $vehicleIds = [];
+        $driverIds = [];
+        foreach ($routes as $route) {
+            $routeIds[] = (string) $route->id;
+            if (is_string($route->vehicle_id) && $route->vehicle_id !== '') {
+                $vehicleIds[] = $route->vehicle_id;
+            }
+            if (is_string($route->driver_id) && $route->driver_id !== '') {
+                $driverIds[] = $route->driver_id;
+            }
+        }
+
+        return [$routeIds, $vehicleIds, $driverIds];
+    }
+
+    /**
+     * Arma un carril (vehículo, conductor, paradas) con los mapas ya resueltos en lote. Nunca expone UUIDs:
+     * usa placa y nombre, con textos por defecto si falta la asignación.
+     *
+     * @param  array<string, string>                                                                                                                                                                       $vehicleLabels
+     * @param  array<string, string>                                                                                                                                                                       $driverLabels
+     * @param  array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>                                                                       $stopsByRoute
+     * @return array{vehicle_id: ?string, vehicle: string, driver: string, stop_count: int, stops: list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>}
+     */
+    private function buildLane(\stdClass $route, array $vehicleLabels, array $driverLabels, array $stopsByRoute): array
+    {
+        $vehicleId = is_string($route->vehicle_id) && $route->vehicle_id !== '' ? $route->vehicle_id : null;
+        $driverId = is_string($route->driver_id) && $route->driver_id !== '' ? $route->driver_id : null;
+        $stops = $stopsByRoute[(string) $route->id] ?? [];
+
+        return [
+            'vehicle_id' => $vehicleId,
+            'vehicle' => $vehicleId !== null && isset($vehicleLabels[$vehicleId]) ? $vehicleLabels[$vehicleId] : __('Unassigned vehicle'),
+            'driver' => $driverId !== null && isset($driverLabels[$driverId]) ? $driverLabels[$driverId] : __('No driver'),
+            'stop_count' => count($stops),
+            'stops' => $stops,
         ];
     }
 
@@ -127,24 +177,33 @@ final class DispatchTimeline
     }
 
     /**
-     * Paradas de una ruta ubicadas en el eje por su ETA.
+     * Paradas de VARIAS rutas ubicadas en el eje por su ETA, agrupadas por ruta: una sola consulta whereIn
+     * en lugar de una por carril. Devuelve un mapa route_id → paradas; las rutas sin paradas quedan ausentes
+     * (el carril resuelve con `?? []`).
      *
-     * @return list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>
+     * @param  list<string>                                                                                                          $routeIds
+     * @return array<string, list<array{ref: string, shipment_id: ?string, eta: string, left: float, status: string, tone: string}>>
      */
-    private function stopsFor(string $routeId, Carbon $start, Carbon $end): array
+    private function stopsByRoute(array $routeIds, Carbon $start, Carbon $end): array
     {
+        $ids = array_values(array_unique($routeIds));
+        if ($ids === []) {
+            return [];
+        }
+
         try {
             // Diferencias por TIMESTAMP (segundos epoch): evita el signo de Carbon 3 en diffInSeconds.
             $span = max(1, $end->getTimestamp() - $start->getTimestamp());
-            $out = [];
+            $map = [];
             foreach (DB::table('execution_driver_route_stops')
-                ->where('route_id', $routeId)
+                ->whereIn('route_id', $ids)
+                ->orderBy('route_id')
                 ->orderBy('sequence')
-                ->get(['shipment_id', 'order_reference', 'customer_name', 'eta', 'status', 'sequence']) as $row) {
+                ->get(['route_id', 'shipment_id', 'order_reference', 'customer_name', 'eta', 'status', 'sequence']) as $row) {
                 $eta = $this->parseEta($row->eta);
                 $left = $eta === null ? 0.0 : round(min(100, max(0, ($eta->getTimestamp() - $start->getTimestamp()) / $span * 100)), 2);
                 $status = is_string($row->status) ? $row->status : '';
-                $out[] = [
+                $map[(string) $row->route_id][] = [
                     'ref' => $this->stopRef($row),
                     'shipment_id' => is_string($row->shipment_id) ? $row->shipment_id : null,
                     'eta' => $eta?->format('H:i') ?? '—',
@@ -154,7 +213,7 @@ final class DispatchTimeline
                 ];
             }
 
-            return $out;
+            return $map;
         } catch (Throwable) {
             return [];
         }
@@ -252,35 +311,57 @@ final class DispatchTimeline
         }
     }
 
-    /** Placa del vehículo (nunca el UUID). */
-    private function vehicleLabel(mixed $vehicleId): string
+    /**
+     * Placas por id de vehículo (una consulta whereIn). Nunca expone el UUID.
+     *
+     * @param  list<string>          $vehicleIds
+     * @return array<string, string>
+     */
+    private function vehicleLabels(array $vehicleIds): array
     {
-        if (!is_string($vehicleId) || $vehicleId === '') {
-            return __('Unassigned vehicle');
+        $ids = array_values(array_unique($vehicleIds));
+        if ($ids === []) {
+            return [];
         }
 
         try {
-            $plate = DB::table('fleet_vehicles')->where('id', $vehicleId)->value('plate');
+            $map = [];
+            foreach (DB::table('fleet_vehicles')->whereIn('id', $ids)->get(['id', 'plate']) as $row) {
+                if (is_string($row->plate) && $row->plate !== '') {
+                    $map[(string) $row->id] = $row->plate;
+                }
+            }
 
-            return is_string($plate) && $plate !== '' ? $plate : __('Unassigned vehicle');
+            return $map;
         } catch (Throwable) {
-            return __('Unassigned vehicle');
+            return [];
         }
     }
 
-    /** Nombre del conductor (nunca el UUID). */
-    private function driverLabel(mixed $driverId): string
+    /**
+     * Nombres por id de conductor (una consulta whereIn). Nunca expone el UUID.
+     *
+     * @param  list<string>          $driverIds
+     * @return array<string, string>
+     */
+    private function driverLabels(array $driverIds): array
     {
-        if (!is_string($driverId) || $driverId === '') {
-            return __('No driver');
+        $ids = array_values(array_unique($driverIds));
+        if ($ids === []) {
+            return [];
         }
 
         try {
-            $name = DB::table('fleet_drivers')->where('id', $driverId)->value('name');
+            $map = [];
+            foreach (DB::table('fleet_drivers')->whereIn('id', $ids)->get(['id', 'name']) as $row) {
+                if (is_string($row->name) && $row->name !== '') {
+                    $map[(string) $row->id] = $row->name;
+                }
+            }
 
-            return is_string($name) && $name !== '' ? $name : __('No driver');
+            return $map;
         } catch (Throwable) {
-            return __('No driver');
+            return [];
         }
     }
 }

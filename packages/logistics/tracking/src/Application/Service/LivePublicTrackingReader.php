@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Tracking\Application\Service;
 
 use Logistics\Shared\Domain\Clock\Clock;
+use Logistics\Tracking\Application\Contract\PublicEtaReader;
 use Logistics\Tracking\Application\Contract\PublicTrackingReader;
 use Logistics\Tracking\Application\ReadModel\PublicTrackingSnapshot;
 use Logistics\Tracking\Application\ReadModel\PublicTrackingView;
@@ -25,6 +26,7 @@ final readonly class LivePublicTrackingReader implements PublicTrackingReader
         private TrackingRepository $trackings,
         private Clock $clock,
         private PublicLinkGuard $guard,
+        private PublicEtaReader $eta,
     ) {}
 
     public function read(string $token): PublicTrackingSnapshot
@@ -47,6 +49,13 @@ final readonly class LivePublicTrackingReader implements PublicTrackingReader
 
         $positionIsLive = $tracking->lastPosition()?->isLiveAt($this->clock->now());
 
-        return PublicTrackingSnapshot::active(PublicTrackingView::fromTracking($tracking, $positionIsLive));
+        // ETA predictiva (C3): se LEE de telemetry por el puerto (fail-open → null). La foto resultante se
+        // cachea aguas arriba (CachedPublicTrackingReader), así el polling del iframe no recalcula nada y el
+        // puerto nunca hace I/O externo dentro del request.
+        $readableEta = $this->eta->readableEtaFor($tracking->shipmentId());
+
+        return PublicTrackingSnapshot::active(
+            PublicTrackingView::fromTracking($tracking, $positionIsLive, $readableEta),
+        );
     }
 }

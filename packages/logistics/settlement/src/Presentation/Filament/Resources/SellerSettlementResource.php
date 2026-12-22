@@ -22,7 +22,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Logistics\Settlement\Application\Command\ConfirmSettlement\ConfirmSettlement;
 use Logistics\Settlement\Application\Command\DraftSellerSettlement\DraftSellerSettlement;
@@ -31,6 +30,7 @@ use Logistics\Settlement\Infrastructure\Persistence\Eloquent\Model\SellerSettlem
 use Logistics\Settlement\Presentation\Filament\Resources\SellerSettlementResource\Pages\ListSellerSettlements;
 use Logistics\Settlement\Presentation\Filament\Resources\SellerSettlementResource\Pages\ViewSellerSettlement;
 use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 use Throwable;
@@ -62,15 +62,6 @@ final class SellerSettlementResource extends Resource
         'confirmed' => 'Confirmed',
         'paid' => 'Paid',
     ];
-
-    /**
-     * Vida del caché del mapa de sellers (segundos).
-     *
-     * Antes se memoizaba por-id en una propiedad estática ("por request"), pero bajo Octane el worker
-     * vive entre requests y esa estática serviría nombres viejos indefinidamente además de crecer sin
-     * techo; el caché con TTL se refresca solo (staleness ≤60s, aceptable para razones sociales).
-     */
-    private const SELLER_NAMES_TTL = 60;
 
     public static function getNavigationGroup(): string
     {
@@ -143,9 +134,8 @@ final class SellerSettlementResource extends Resource
      */
     private static function sellerNames(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:seller-names',
-            self::SELLER_NAMES_TTL,
             static function (): array {
                 try {
                     /** @var array<string, string> */

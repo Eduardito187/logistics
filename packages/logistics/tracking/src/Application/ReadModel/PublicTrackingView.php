@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Tracking\Application\ReadModel;
 
+use DateInterval;
 use DateTimeImmutable;
 use Logistics\Tracking\Domain\Model\ShipmentTracking;
 use Logistics\Tracking\Domain\ValueObject\VisibleStatus;
@@ -25,6 +26,7 @@ final readonly class PublicTrackingView
 
     /**
      * @param array{lat: float, lng: float, reported_at: string}|null $lastPosition
+     * @param array{from: string, to: string}|null                    $etaWindow
      */
     public function __construct(
         public string $status,
@@ -40,17 +42,33 @@ final readonly class PublicTrackingView
         public ?string $atStoreAt = null,
         // ¿El cliente ya puede pasar a recogerlo? (llegó a la tienda y no está entregado/anulado/devuelto).
         public bool $readyForPickup = false,
+        // Ventana de llegada legible (L1), derivada de la ETA predictiva de C3: { from, to } en ISO 8601
+        // (± la ventana de incertidumbre alrededor de la hora estimada). Null si no hay ETA (fail-open).
+        public ?array $etaWindow = null,
+        // Procedencia de la ETA, SIN revelar el método interno: "predicted" (consciente de tráfico, C3),
+        // "planned" (geométrica de respaldo) o null (sin ETA).
+        public ?string $etaSource = null,
     ) {}
 
-    public static function fromTracking(ShipmentTracking $tracking, ?bool $positionIsLive = null): self
-    {
+    public static function fromTracking(
+        ShipmentTracking $tracking,
+        ?bool $positionIsLive = null,
+        ?ReadableEta $readableEta = null,
+    ): self {
         $readyForPickup = $tracking->isReadyForPickup();
+
+        // La ETA predictiva (C3) tiene prioridad sobre la ETA geométrica que el agregado pudiera traer:
+        // si el lector la devuelve, manda; si no, se cae a la del agregado (hoy null en la mayoría) —
+        // fail-open: sin ninguna de las dos, `eta`/`eta_window`/`eta_source` quedan en null.
+        $eta = $readableEta !== null
+            ? $readableEta->at->format(DateTimeImmutable::ATOM)
+            : $tracking->eta()?->toIso8601();
 
         return new self(
             $tracking->status()->value,
             $tracking->remainingStops(),
             $tracking->routePosition()?->value,
-            $tracking->eta()?->toIso8601(),
+            $eta,
             $tracking->lastPosition()?->toArray(),
             // Con el pedido ya en la tienda, el mensaje del estado (cargado, en camino…) deja de servirle
             // al cliente: manda el de retiro.
@@ -60,7 +78,30 @@ final readonly class PublicTrackingView
             $tracking->lastPosition() === null ? null : $positionIsLive,
             $tracking->atStoreAt()?->format(DateTimeImmutable::ATOM),
             $readyForPickup,
+            self::windowFrom($readableEta),
+            $readableEta === null ? null : ($readableEta->trafficAware ? 'predicted' : 'planned'),
         );
+    }
+
+    /**
+     * Ventana de llegada { from, to } (ISO 8601) a partir de la ETA legible: ± `windowMinutes` alrededor
+     * de la hora estimada. Null si no hay ETA.
+     *
+     * @return array{from: string, to: string}|null
+     */
+    private static function windowFrom(?ReadableEta $readableEta): ?array
+    {
+        if ($readableEta === null) {
+            return null;
+        }
+
+        $halfWidth = max(0, $readableEta->windowMinutes);
+        $interval = new DateInterval('PT'.$halfWidth.'M');
+
+        return [
+            'from' => $readableEta->at->sub($interval)->format(DateTimeImmutable::ATOM),
+            'to' => $readableEta->at->add($interval)->format(DateTimeImmutable::ATOM),
+        ];
     }
 
     /**
@@ -87,6 +128,9 @@ final readonly class PublicTrackingView
         // tienda» (el guardado que marca la llegada invalida esa foto).
         $atStoreAt = $data['at_store_at'] ?? null;
         $readyForPickup = $data['ready_for_pickup'] ?? null;
+        // Campos L1 (ETA legible): una foto cacheada previa no los trae y se lee como "sin ETA" (null),
+        // hasta que la próxima relectura (TTL del caché) los repueble. No rompe el shape.
+        $etaSource = $data['eta_source'] ?? null;
 
         return new self(
             $status,
@@ -98,7 +142,30 @@ final readonly class PublicTrackingView
             is_bool($positionIsLive) ? $positionIsLive : null,
             is_string($atStoreAt) && $atStoreAt !== '' ? $atStoreAt : null,
             $readyForPickup === true,
+            self::windowFromArray($data['eta_window'] ?? null),
+            is_string($etaSource) && $etaSource !== '' ? $etaSource : null,
         );
+    }
+
+    /**
+     * Ventana de llegada desde su forma primitiva, o null si no vino o está incompleta.
+     *
+     * @return array{from: string, to: string}|null
+     */
+    private static function windowFromArray(mixed $window): ?array
+    {
+        if (!is_array($window)) {
+            return null;
+        }
+
+        $from = $window['from'] ?? null;
+        $to = $window['to'] ?? null;
+
+        if (!is_string($from) || !is_string($to) || $from === '' || $to === '') {
+            return null;
+        }
+
+        return ['from' => $from, 'to' => $to];
     }
 
     /**
@@ -158,15 +225,47 @@ final readonly class PublicTrackingView
     }
 
     /**
-     * @return array{status: string, remaining_stops: int, route_position: int|null, eta: string|null, last_position: array{lat: float, lng: float, reported_at: string}|null, position_is_live: bool|null, stops_message: string, at_store_at: string|null, ready_for_pickup: bool}
+     * Etiqueta de estado legible para humanos (L1), en INGLÉS: es el texto fuente del vocabulario de
+     * estados (y a la vez la clave es.json EN→ES que el admin/app traducen). Siempre presente (se deriva
+     * del `status`), estable por estado. El payload sigue llevando `status` (código máquina) para que cada
+     * cliente localice por su lado; esta etiqueta es la referencia canónica.
+     *
+     * NO se confunde con `stops_message` (copy de cliente, en español): aquella es la frase contextual
+     * ("Tu pedido está a N paradas"), esta es el nombre corto del estado.
+     */
+    private static function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'PENDING' => 'Awaiting payment',
+            'PROCESSING', 'IN_PROGRESS' => 'Preparing',
+            'LOADED' => 'Loaded on the truck',
+            'ON_THE_WAY' => 'On the way',
+            'HANDED_TO_CARRIER' => 'Handed to carrier',
+            'AT_DESTINATION_COORDINATING' => 'Arrived in your city',
+            'PARTIALLY_DELIVERED' => 'Partially delivered',
+            'DELIVERED' => 'Delivered',
+            'FAILED' => 'Delivery failed',
+            'CANCELLED' => 'Cancelled',
+            'RESCHEDULED' => 'Rescheduled',
+            'RETURNED' => 'Returned',
+            // Estado desconocido (foto de otra versión): se devuelve el código tal cual, nunca se rompe.
+            default => $status,
+        };
+    }
+
+    /**
+     * @return array{status: string, status_label: string, remaining_stops: int, route_position: int|null, eta: string|null, eta_window: array{from: string, to: string}|null, eta_source: string|null, last_position: array{lat: float, lng: float, reported_at: string}|null, position_is_live: bool|null, stops_message: string, at_store_at: string|null, ready_for_pickup: bool}
      */
     public function toArray(): array
     {
         return [
             'status' => $this->status,
+            'status_label' => self::statusLabel($this->status),
             'remaining_stops' => $this->remainingStops,
             'route_position' => $this->routePosition,
             'eta' => $this->eta,
+            'eta_window' => $this->etaWindow,
+            'eta_source' => $this->etaSource,
             'last_position' => $this->lastPosition,
             'position_is_live' => $this->positionIsLive,
             'stops_message' => $this->stopsMessage,

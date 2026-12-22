@@ -16,6 +16,8 @@ namespace Logistics\Telemetry\Domain\ValueObject;
  * - `speedKph`: velocidad observada en el tramo (km/h).
  * - `seconds`: segundos que tomó recorrer el tramo.
  * - `hour`: hora del día (0–23) en que se recorrió, para el histograma horario.
+ * - `dayOfWeek`: día de la semana (0=domingo … 6=sábado, como `date('w')`) en que se recorrió, para la
+ *   franja por (día, hora) de la ETA con tráfico (C3-evo). Default 0 para no romper a los productores viejos.
  */
 final readonly class MatchedSegment
 {
@@ -29,6 +31,7 @@ final readonly class MatchedSegment
         public float $speedKph,
         public int $seconds,
         public int $hour,
+        public int $dayOfWeek,
     ) {}
 
     /**
@@ -41,7 +44,8 @@ final readonly class MatchedSegment
         float $speedKph,
         int $seconds,
         int $hour,
+        int $dayOfWeek = 0,
     ): self {
-        return new self($segmentKey, $name, array_values($geometry), $speedKph, $seconds, $hour);
+        return new self($segmentKey, $name, array_values($geometry), $speedKph, $seconds, $hour, $dayOfWeek);
     }
 }

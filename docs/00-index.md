@@ -6,6 +6,7 @@
 | [architecture.md](architecture.md) | Bounded contexts, capas, puertas de API, procesos |
 | [adr/](adr) | Decisiones de arquitectura, una por archivo |
 | [opensource-stack.md](opensource-stack.md) | Stack 100% open-source y gratuito (sin Google ni servicios de pago) |
+| [roadmap-maestro-2026.md](roadmap-maestro-2026.md) | **Roadmap maestro**: ata todos los roadmaps en 12 tracks (escala, automatización, IA/optimización, observabilidad, microservicios, datos, admin, app, integraciones, seguridad, DX, cliente) por horizontes H1/H2/H3 + moonshots |
 | [roadmap.md](roadmap.md) | Roadmap vivo: qué está hecho y qué falta para producción |
 | [roadmap-estructura-escalabilidad.md](roadmap-estructura-escalabilidad.md) | Roadmap de consolidación de modelo, admin CRUD→CRM entidad-céntrico y escalabilidad a millones (auditoría de los 35 contextos, por olas) |
 | [roadmap-alta-disponibilidad-escala.md](roadmap-alta-disponibilidad-escala.md) | Roadmap de alta disponibilidad y escala (2.000 concurrentes, 99,9 %), por olas |

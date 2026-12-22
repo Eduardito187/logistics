@@ -42,6 +42,11 @@ final class CoverageFakeWarehouseQueryStore implements WarehouseQueryStore
         return [];
     }
 
+    public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+    {
+        return 0;
+    }
+
     public function warehouseLayout(string $nodeId): array
     {
         $this->layoutCalls++;

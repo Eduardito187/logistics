@@ -22,8 +22,11 @@ function gsTypes(array $results): array
     return array_values(array_map(static fn (array $r): string => $r['type'], $results));
 }
 
-it('devuelve vacío para una consulta de menos de 2 caracteres', function (): void {
+it('devuelve vacío (sin tocar la BD) para una consulta de menos de 3 caracteres', function (): void {
+    // Umbral de 3 caracteres: evita el seq scan por tecla del `ilike '%x%'` sobre ~9 tablas.
     expect((new GlobalSearch)->search('a'))->toBe([])
+        ->and((new GlobalSearch)->search('ab'))->toBe([])
+        ->and((new GlobalSearch)->search('  b '))->toBe([])
         ->and((new GlobalSearch)->search(' '))->toBe([]);
 });
 

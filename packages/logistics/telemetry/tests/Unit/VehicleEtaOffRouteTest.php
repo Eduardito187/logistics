@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use DateTimeImmutable;
 use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Telemetry\Application\Contract\ActiveRouteReader;
 use Logistics\Telemetry\Application\Contract\FleetDirectory;

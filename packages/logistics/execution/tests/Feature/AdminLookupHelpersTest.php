@@ -10,6 +10,9 @@ use Logistics\Execution\Presentation\Filament\Support\NodeNames;
 use Logistics\Execution\Presentation\Filament\Support\UnitNames;
 use Logistics\Execution\Presentation\Filament\Support\UserNames;
 
+// Etiqueta legible de producto reutilizada en las aserciones (nombre + SKU).
+const ADMIN_LOOKUP_TV_LABEL = 'Televisor LED 55" · SKU-TV-55';
+
 /**
  * Cobertura de los helpers de presentación del admin que resuelven FK→valor legible (regla: ningún UUID
  * visible). El foco es la preparación para Octane: ahora cachean en Valkey con TTL corto en vez de una
@@ -91,7 +94,7 @@ it('UnitNames resuelve la etiqueta de producto por unit_id y nunca expone el UUI
         'updated_at' => now(),
     ]);
 
-    expect(UnitNames::label($unitId))->toBe('Televisor LED 55" · SKU-TV-55')
+    expect(UnitNames::label($unitId))->toBe(ADMIN_LOOKUP_TV_LABEL)
         // UUID que no resuelve a un producto conocido → texto genérico, nunca el id crudo.
         ->and(UnitNames::label((string) Str::uuid7()))->toBe('Producto')
         // Código de etiqueta legible (no UUID) → se muestra tal cual.
@@ -100,4 +103,47 @@ it('UnitNames resuelve la etiqueta de producto por unit_id y nunca expone el UUI
         ->and(UnitNames::label(''))->toBe('Producto')
         // Se cachea por id (no acumula en una estática del proceso).
         ->and(Cache::has('admin:unit-name:'.$unitId))->toBeTrue();
+});
+
+it('UnitNames::labelsFor resuelve un set en lote, calienta el caché y nunca expone UUID crudo', function (): void {
+    $lineId = (string) Str::uuid7();
+    $unitId = (string) Str::uuid7();
+    $shipmentId = (string) Str::uuid7();
+    $unknownUuid = (string) Str::uuid7();
+
+    DB::table('shipment_lines')->insert([
+        'id' => $lineId,
+        'shipment_id' => $shipmentId,
+        'sku' => 'SKU-TV-55',
+        'product_name' => 'Televisor LED 55"',
+        'quantity' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+    DB::table('shipment_units')->insert([
+        'id' => $unitId,
+        'shipment_id' => $shipmentId,
+        'line_id' => $lineId,
+        'unit_index' => 1,
+        'unit_total' => 1,
+        'piece_index' => 1,
+        'piece_total' => 1,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    // Mezcla: UUID resoluble, código legible, UUID inexistente, y ruido (null / vacío / duplicado).
+    $labels = UnitNames::labelsFor([$unitId, 'U-10001', $unknownUuid, null, '', $unitId]);
+
+    expect($labels[$unitId])->toBe(ADMIN_LOOKUP_TV_LABEL)
+        ->and($labels['U-10001'])->toBe('U-10001')
+        // UUID inexistente → etiqueta genérica, nunca el id crudo.
+        ->and($labels[$unknownUuid])->toBe('Producto')
+        // null y vacío no aparecen en el mapa.
+        ->and($labels)->not->toHaveKey('')
+        // Calienta el caché por-id que usa label(): una lectura por fila posterior ya no toca la base.
+        ->and(Cache::has('admin:unit-name:'.$unitId))->toBeTrue()
+        ->and(Cache::has('admin:unit-name:'.$unknownUuid))->toBeTrue()
+        // label() lee la misma clave caliente y da la misma etiqueta.
+        ->and(UnitNames::label($unitId))->toBe(ADMIN_LOOKUP_TV_LABEL);
 });

@@ -24,8 +24,10 @@ final class GlobalSearch
      */
     public function search(string $query): array
     {
+        // Mínimo 3 caracteres antes de consultar: con menos, el `ilike '%término%'` sobre ~9 tablas sería un
+        // seq scan por tecla con un resultado inútilmente amplio. Por debajo del umbral no se toca la BD.
         $q = trim($query);
-        if (mb_strlen($q) < 2) {
+        if (mb_strlen($q) < 3) {
             return [];
         }
 

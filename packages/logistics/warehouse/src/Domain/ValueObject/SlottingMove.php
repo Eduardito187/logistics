@@ -29,4 +29,22 @@ final readonly class SlottingMove
         public float $gainScore,
         public string $reason,
     ) {}
+
+    /**
+     * Confianza de la propuesta en [0..1]: la FRACCIÓN del trayecto a la salida que elimina el movimiento
+     * (ganancia ÷ distancia de origen). Un reslot que acerca el SKU a la mitad del camino da 0.5; uno que lo
+     * deja casi en la salida, cerca de 1. Es la señal determinista (sin ML) que compara el auto-apply contra su
+     * umbral: cuanto más alta, más seguro es adelantar ese SKU. Sin distancia de origen conocida, 0 (no se
+     * auto-aplica nada a ciegas).
+     */
+    public function confidence(): float
+    {
+        if ($this->fromDistanceToExit === null || $this->fromDistanceToExit <= 0.0) {
+            return 0.0;
+        }
+
+        $fraction = $this->gainScore / $this->fromDistanceToExit;
+
+        return max(0.0, min(1.0, round($fraction, 4)));
+    }
 }

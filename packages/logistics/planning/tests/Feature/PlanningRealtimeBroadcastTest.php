@@ -187,14 +187,14 @@ function prbRunner(array $vehicleIds): DailyPlanRunner
         app(AutoPlanRunRepository::class),
         new class implements PendingDeliveryProvider
         {
-            public function pendingFor(PlanDate $date): array
+            public function pendingFor(PlanDate $date, ?string $department = null): array
             {
                 return [];
             }
         },
         new class implements FleetAvailabilityProvider
         {
-            public function availableFor(PlanDate $date): array
+            public function availableFor(PlanDate $date, ?string $department = null): array
             {
                 return [];
             }

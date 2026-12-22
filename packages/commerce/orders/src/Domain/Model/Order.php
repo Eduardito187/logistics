@@ -37,6 +37,9 @@ final class Order extends AggregateRoot
         private readonly ?Uuid $customerId,
         private OrderStatus $status,
         private readonly string $currency,
+        // Descuento de promociones CONGELADO al checkout, en centavos (0 = sin descuento). La orden no
+        // re-evalúa promociones: este monto es la instantánea del descuento al momento de crearse.
+        private readonly int $discountCents,
         private readonly ShippingAddress $shipTo,
         private readonly array $lines,
         private bool $shipmentRequested,
@@ -64,12 +67,13 @@ final class Order extends AggregateRoot
         ?string $cartId = null,
         FinancingPlan $financing = FinancingPlan::Cash,
         ?string $reference = null,
+        int $discountCents = 0,
     ): self {
         if ($lines === []) {
             throw OrdersException::because('No se puede crear una orden sin líneas.');
         }
 
-        $order = new self($id, $customerId, OrderStatus::Pending, $currency, $shipTo, $lines, false, $financing, false, false, self::cleanReference($reference));
+        $order = new self($id, $customerId, OrderStatus::Pending, $currency, self::cleanDiscount($discountCents, $lines), $shipTo, $lines, false, $financing, false, false, self::cleanReference($reference));
         $order->recordEvent(new OrderPlaced(
             $id->toString(),
             $customerId?->value,
@@ -99,8 +103,9 @@ final class Order extends AggregateRoot
         bool $contractSigned = false,
         bool $initialPaid = false,
         ?string $reference = null,
+        int $discountCents = 0,
     ): self {
-        return new self($id, $customerId, $status, $currency, $shipTo, $lines, $shipmentRequested, $financing, $contractSigned, $initialPaid, self::cleanReference($reference));
+        return new self($id, $customerId, $status, $currency, self::cleanDiscount($discountCents, $lines), $shipTo, $lines, $shipmentRequested, $financing, $contractSigned, $initialPaid, self::cleanReference($reference));
     }
 
     /**
@@ -244,14 +249,34 @@ final class Order extends AggregateRoot
         $this->recordEvent(new OrderCancelled($this->id->toString(), $wasPaid, $reason, $source));
     }
 
-    public function totalCents(): int
+    /**
+     * Subtotal de productos (suma de líneas, sin descuento), en centavos.
+     */
+    public function subtotalCents(): int
     {
-        $total = 0;
+        $subtotal = 0;
         foreach ($this->lines as $line) {
-            $total += $line->subtotalCents();
+            $subtotal += $line->subtotalCents();
         }
 
-        return $total;
+        return $subtotal;
+    }
+
+    /**
+     * Total NETO a cobrar (subtotal − descuento congelado, nunca negativo), en centavos. Es el monto que
+     * viaja en OrderPlaced/OrderPaid y el que se cobra al cliente.
+     */
+    public function totalCents(): int
+    {
+        return max(0, $this->subtotalCents() - $this->discountCents);
+    }
+
+    /**
+     * Descuento de promociones congelado al checkout, en centavos (0 = sin descuento).
+     */
+    public function discountCents(): int
+    {
+        return $this->discountCents;
     }
 
     public function id(): OrderId
@@ -329,5 +354,21 @@ final class Order extends AggregateRoot
         $trimmed = trim($reference);
 
         return $trimmed === '' ? null : $trimmed;
+    }
+
+    /**
+     * Normaliza el descuento congelado: no negativo y topado al subtotal de las líneas (una promoción no
+     * puede dejar el total por debajo de cero). Blinda la invariante al crear y al reconstituir.
+     *
+     * @param list<OrderLine> $lines
+     */
+    private static function cleanDiscount(int $discountCents, array $lines): int
+    {
+        $subtotal = 0;
+        foreach ($lines as $line) {
+            $subtotal += $line->subtotalCents();
+        }
+
+        return max(0, min($discountCents, $subtotal));
     }
 }

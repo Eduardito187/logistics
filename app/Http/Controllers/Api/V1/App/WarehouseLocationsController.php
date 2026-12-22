@@ -9,6 +9,7 @@ use App\Http\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 use Logistics\Warehouse\Application\Query\GetLocationsForSku\GetLocationsForSku;
 use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
 
@@ -22,9 +23,6 @@ use Logistics\Warehouse\Application\ReadModel\SkuLocationView;
  */
 final class WarehouseLocationsController extends Controller
 {
-    /** Tope de ubicaciones a materializar: un SKU vive en pocas ubicaciones (cardinalidad acotada). */
-    private const int FETCH_LIMIT = 500;
-
     public function __construct(
         private readonly QueryBus $queryBus,
     ) {}
@@ -41,17 +39,21 @@ final class WarehouseLocationsController extends Controller
 
         $withStockOnly = filter_var($filters['with_stock'] ?? true, FILTER_VALIDATE_BOOLEAN);
 
-        /** @var list<SkuLocationView> $views */
-        $views = $this->queryBus->ask(new GetLocationsForSku(
+        // El recorte baja a SQL (LIMIT/OFFSET + COUNT del mismo filtro): la respuesta siempre es el envelope
+        // `data` + `meta` estándar (este listado siempre paginó; el default es page 1, per_page 50).
+        $page = $this->queryBus->ask(new GetLocationsForSku(
             sku: $filters['sku'],
             nodeId: $filters['node_id'] ?? null,
             withStockOnly: $withStockOnly,
-            limit: self::FETCH_LIMIT,
-            offset: 0,
+            limit: ApiPagination::limit($request),
+            offset: ApiPagination::offset($request),
+            paginate: true,
         ));
 
-        $items = array_map(static fn (SkuLocationView $view): array => $view->toArray(), $views);
+        assert($page instanceof Page);
 
-        return new JsonResponse(ApiPagination::paginate($items, $request));
+        $items = array_map(static fn (SkuLocationView $view): array => $view->toArray(), $page->items);
+
+        return new JsonResponse(ApiPagination::envelope($items, $page->total, $request));
     }
 }

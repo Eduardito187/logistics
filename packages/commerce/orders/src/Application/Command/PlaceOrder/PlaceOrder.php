@@ -31,5 +31,9 @@ final readonly class PlaceOrder implements Command
         // Referencia externa legible del pedido (el correlativo que manda el servicio: numérico o
         // alfanumérico). Si llega, es la que ve el chofer/cliente y la que va a shipments.order_reference.
         public ?string $reference = null,
+        // Descuento de promociones congelado al checkout, en centavos (0 = sin descuento). Lo calcula el
+        // checkout orquestado (PlaceOrderFromCart) evaluando promociones una sola vez; el alta directa de
+        // orden (POS/servicio técnico) lo deja en 0 salvo que lo informe.
+        public int $discountCents = 0,
     ) {}
 }

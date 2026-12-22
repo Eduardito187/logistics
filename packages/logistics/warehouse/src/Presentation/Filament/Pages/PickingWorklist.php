@@ -379,13 +379,19 @@ final class PickingWorklist extends Page implements HasActions, HasForms, HasTab
             return [];
         }
 
+        // Nombres resueltos EN LOTE para los SKUs del plan (un solo WHERE IN), nunca un WHERE por fila.
+        $labels = WarehouseProductNames::labels(array_values(array_map(
+            static fn (PickLocationView $view): string => $view->sku,
+            $views,
+        )));
+
         $rows = [];
         foreach ($views as $view) {
             $rows[] = [
                 'location_id' => $view->locationId,
                 'code' => $view->code,
                 'sku' => $view->sku,
-                'product' => WarehouseProductNames::label($view->sku),
+                'product' => $labels[$view->sku] ?? $view->sku,
                 'lot' => $view->lot,
                 'serial' => $view->serial,
                 'available' => $view->available,
@@ -426,8 +432,11 @@ final class PickingWorklist extends Page implements HasActions, HasForms, HasTab
             return [];
         }
 
-        foreach ($skus as $sku) {
-            $options[(string) $sku] = WarehouseProductNames::label((string) $sku);
+        // Nombres resueltos EN LOTE para el set de resultados (un solo WHERE IN), nunca un WHERE por SKU.
+        $skuList = array_values(array_map('strval', $skus->all()));
+        $labels = WarehouseProductNames::labels($skuList);
+        foreach ($skuList as $sku) {
+            $options[$sku] = $labels[$sku] ?? $sku;
         }
 
         return $options;
