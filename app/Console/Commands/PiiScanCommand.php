@@ -47,12 +47,12 @@ final class PiiScanCommand extends Command
         $piiPatterns = array_values(array_filter((array) ($config['pii_patterns'] ?? []), 'is_string'));
 
         if ($path === '' || ! is_file($path)) {
-            return $this->fail(sprintf('No se encontró el contrato OpenAPI en "%s".', $path));
+            return $this->failPrecondition(sprintf('No se encontró el contrato OpenAPI en "%s".', $path));
         }
 
         $schemas = $this->loadSchemas($path);
         if ($schemas === null) {
-            return $this->fail(sprintf('No se pudo parsear el contrato OpenAPI "%s".', $path));
+            return $this->failPrecondition(sprintf('No se pudo parsear el contrato OpenAPI "%s".', $path));
         }
 
         /** @var list<array{schema: string, property: string}> $violations */
@@ -221,7 +221,7 @@ final class PiiScanCommand extends Command
     /**
      * Error de precondición (no se pudo auditar): lo reporta y devuelve el código de fallo.
      */
-    private function fail(string $message): int
+    private function failPrecondition(string $message): int
     {
         if ((bool) $this->option('json')) {
             $this->line((string) json_encode(['error' => $message, 'ok' => false], JSON_THROW_ON_ERROR));
