@@ -249,7 +249,7 @@ final class SectionHubMap
     /**
      * Hub padre (class-string) de una página/recurso hijo, o null si no cuelga de ningún hub.
      *
-     * @param  class-string                   $child
+     * @param  class-string                        $child
      * @return class-string<SectionHubPage> | null
      */
     public static function parentOf(string $child): ?string
