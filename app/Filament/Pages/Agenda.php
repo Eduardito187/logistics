@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Models\CockpitNote;
 use BackedEnum;
 use Commerce\Orders\Presentation\Filament\Resources\OrderResource;
@@ -31,6 +32,7 @@ use Throwable;
 final class Agenda extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-check-circle';
 

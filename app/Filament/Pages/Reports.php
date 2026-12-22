@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\ReportBuilder;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -25,6 +26,7 @@ use Throwable;
 final class Reports extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-document-arrow-down';
 

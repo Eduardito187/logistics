@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Models\User;
 use App\Support\Realtime\UserRealtimeChannels;
 use BackedEnum;
@@ -53,6 +54,7 @@ use Throwable;
 final class Warehouse3DTwin extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
     use WithFileUploads;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube-transparent';

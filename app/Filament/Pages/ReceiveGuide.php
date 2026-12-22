@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -35,6 +36,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 final class ReceiveGuide extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Fuera del menú lateral: se llega por la tarjeta del Modo simple, no por navegación.
     protected static string $routePath = '/receive-guide';

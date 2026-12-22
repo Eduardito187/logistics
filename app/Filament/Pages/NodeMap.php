@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\DB;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
@@ -21,6 +22,7 @@ final class NodeMap extends Page
     // Herramienta de red: solo oficina (administrador/supervisor). Una tienda o un rol de campo no
     // necesita el mapa global de nodos.
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-map-pin';
 

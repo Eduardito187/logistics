@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\StockReconciliationBoard;
 use BackedEnum;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -36,6 +37,7 @@ final class StockReconciliation extends Page implements HasActions, HasForms, Ha
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-scale';
 

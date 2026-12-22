@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Livewire\FleetDueMaintenanceTable;
 use App\Livewire\FleetExpiringDocumentsTable;
 use App\Livewire\FleetStaleOdometerTable;
@@ -63,6 +64,7 @@ final class FleetCostDashboard extends Page
 {
     use BuildsFleetMaintenanceActions;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     /**
      * Clave de caché de la proyección "última lectura por vehículo" (se invalida al registrar una lectura).
