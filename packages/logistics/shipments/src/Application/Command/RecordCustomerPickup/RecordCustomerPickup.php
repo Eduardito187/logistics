@@ -16,11 +16,15 @@ final readonly class RecordCustomerPickup implements Command
         public string $shipmentId,
         // Tipo de prueba del cliente: 'photo' | 'signature'.
         public string $proofKind,
-        // URL o path de la foto/firma ya subida al storage.
-        public string $proofReference,
+        // URL o path de la foto/firma ya subida al storage. Null en el cierre offline (la foto aún no subió):
+        // en ese caso `hasPhoto` es true y el binario llega después por la cola de fotos del envío.
+        public ?string $proofReference,
         // Quién, del lado del cliente, retiró y firmó (nombre / documento). Sale del actor o del cuerpo.
         public string $capturedBy,
         // Momento del retiro (ISO 8601). Null = ahora.
         public ?string $occurredAt = null,
+        // Offline-first (igual que el POD): se cerró con una foto que todavía no subió. Vale como prueba
+        // cumplida cuando no viene `proofReference`; la foto se liga async por POST /app/deliveries/photos.
+        public bool $hasPhoto = false,
     ) {}
 }

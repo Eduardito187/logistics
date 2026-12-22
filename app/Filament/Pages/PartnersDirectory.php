@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -39,6 +40,7 @@ final class PartnersDirectory extends Page implements HasActions, HasForms, HasT
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-storefront';
 

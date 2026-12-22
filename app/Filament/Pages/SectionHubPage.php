@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\BuildsTaskCards;
+use App\Filament\Navigation\SectionHubMap;
 use App\Models\User;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +28,18 @@ abstract class SectionHubPage extends Page
     public static function canAccess(): bool
     {
         return Auth::user() instanceof User;
+    }
+
+    /**
+     * Un hub queda ACTIVO en el menú no solo en su propia página, sino también cuando se está en cualquiera
+     * de sus páginas/recursos hijos tucados (ver {@see SectionHubMap}). Así el ítem padre del menú se
+     * mantiene resaltado y su grupo abierto al entrar a una opción alcanzada desde el hub.
+     *
+     * @return list<string>
+     */
+    public static function getNavigationItemActiveRoutePattern(): string | array
+    {
+        return SectionHubMap::activeRoutePatternsFor(static::class);
     }
 
     // El encabezado propio del hub hace de título; se suprime el header por defecto de la página.

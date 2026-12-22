@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages;
 
 use App\Enums\Role;
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Models\User;
 use App\Support\Cockpit\ShipmentPipeline as PipelineData;
 use BackedEnum;
@@ -23,6 +24,8 @@ use Throwable;
  */
 final class ShipmentPipeline extends Page
 {
+    use TuckedUnderHub;
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-view-columns';
 
     // Primero del grupo de operaciones (tablero de entrada).

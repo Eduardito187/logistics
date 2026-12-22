@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Support;
 
-use Logistics\Execution\Domain\Contract\SignaturePolicy;
-
 /**
  * Configuración que el servidor dicta a la app interna (Flutter): versión mínima por plataforma, URL de la
  * tienda, feature flags, teselas del mapa, contacto de soporte e intervalos de sondeo.
@@ -201,23 +199,10 @@ final class AppClientConfig
 
         return [
             'geofence_radius_m' => is_numeric($radius) ? max(10, min(5000, (int) $radius)) : 150,
-            'signature_required' => $this->signatureRequired(),
+            // La firma del cliente en el POD se retiró (decisión del dueño): la prueba es la foto. El campo
+            // se conserva en el contrato por compatibilidad hacia atrás, pero SIEMPRE es false.
+            'signature_required' => false,
         ];
-    }
-
-    /**
-     * ¿Se exige firma digital del cliente en el POD? Lectura tolerante: si el contexto execution no
-     * está cargado o la lectura falla, default off (la foto es la prueba).
-     */
-    private function signatureRequired(): bool
-    {
-        try {
-            $policy = app(SignaturePolicy::class);
-
-            return $policy->signatureRequired();
-        } catch (\Throwable) {
-            return false;
-        }
     }
 
     private function perPlatformVersion(string $prefix, ?string $platform): ?string

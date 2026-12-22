@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Customs\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -43,6 +44,7 @@ final class ImportsCockpit extends Page implements HasActions, HasForms, HasTabl
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-globe-americas';
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\AnalyticsBoard;
 use App\Support\Cockpit\CockpitPulse;
 use App\Support\Cockpit\CockpitTrends;
@@ -28,6 +29,7 @@ final class Analytics extends Page
 {
     // Alcance operativo global: administrador y supervisor (igual que el resto del backoffice).
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Icono de analítica (heroicons v2).
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-chart-bar';

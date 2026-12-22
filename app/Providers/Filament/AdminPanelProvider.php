@@ -205,6 +205,11 @@ final class AdminPanelProvider extends PanelProvider
                 PanelsRenderHook::BODY_END,
                 fn (): string => self::hasOfficeScope() ? view('filament.onboarding-coach')->render() : '',
             )
+            // Breadcrumbs CON la jerarquía de navegación: toda página/recurso registrado muestra la ruta
+            // completa (grupo → ítem) para saber siempre DÓNDE se está, no solo el título. Las páginas
+            // «tucadas» (fuera del menú, alcanzadas desde un hub de sección) arman su propio rastro con el
+            // trait App\Filament\Concerns\TuckedUnderHub, y su hub padre queda activo vía SectionHubMap.
+            ->breadcrumbs(hasNavigationHierarchy: true)
             // Arquitectura de información POR TAREA (lenguaje llano, pensada para cualquiera —incluso quien
             // nunca usó una computadora): de 9 grupos técnicos se pasó a 5 grupos nombrados por lo que la
             // persona QUIERE HACER, con un ícono por grupo. El orden sigue el día del negocio:
