@@ -45,14 +45,21 @@ final readonly class EloquentOutboxStore implements OutboxMessageFinder, OutboxS
 
     public function pullBatch(int $limit, DateTimeImmutable $now): array
     {
+        // Umbral con offset explícito (p. ej. +00:00): las columnas son `timestamptz` y un
+        // DateTimeImmutable crudo lo serializa el grammar SIN offset, interpretándolo en la zona de la
+        // SESIÓN. En CI (sesión UTC) eso corre el umbral 4 h respecto del instante real guardado con
+        // offset → no matchea ninguna fila. Con el offset el instante es independiente de la zona de
+        // sesión, igual que `EloquentStuckMessageGateway`.
+        $nowValue = $now->format('Y-m-d H:i:sP');
+
         /** @var list<OutboxMessage> $messages */
-        $messages = $this->connections->connection()->transaction(function () use ($limit, $now): array {
+        $messages = $this->connections->connection()->transaction(function () use ($limit, $now, $nowValue): array {
             $records = OutboxMessageRecord::query()
                 ->whereIn('status', array_map(
                     static fn (OutboxStatus $status): string => $status->value,
                     OutboxStatus::dispatchable(),
                 ))
-                ->where('available_at', '<=', $now)
+                ->where('available_at', '<=', $nowValue)
                 ->orderBy('available_at')
                 ->limit($limit)
                 ->lock('for update skip locked')
