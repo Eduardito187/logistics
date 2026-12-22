@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Logistics\Planning\Application\Command\PublishPlan\PublishPlan;
+use Logistics\Planning\Application\Contract\AutoPublishDecisionJournal;
+use Logistics\Planning\Application\ReadModel\AutoPublishDecisionEntry;
 use Logistics\Planning\Application\Service\AutoPlanPublisher;
 use Logistics\Planning\Domain\Contract\FleetAvailabilityProvider;
 use Logistics\Planning\Domain\Contract\PlanRepository;
@@ -17,6 +19,7 @@ use Logistics\Planning\Domain\ValueObject\PublishThresholds;
 use Logistics\Planning\Domain\ValueObject\VehicleCapacitySpec;
 use Logistics\Shared\Application\Command\Command;
 use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Shared\Domain\Clock\Clock;
 
 /*
 | AutoPlanPublisher (Fase 3.2): toma los planes propuestos del día, los evalúa con la PublishGate y publica
@@ -154,6 +157,33 @@ function appBus(): CommandBus
     };
 }
 
+/** Bitácora de decisiones en memoria (B1): captura lo asentado, tolerante como la real. */
+function appJournal(): AutoPublishDecisionJournal
+{
+    return new class implements AutoPublishDecisionJournal
+    {
+        /** @var list<AutoPublishDecisionEntry> */
+        public array $recorded = [];
+
+        public function record(AutoPublishDecisionEntry $entry): void
+        {
+            $this->recorded[] = $entry;
+        }
+    };
+}
+
+/** Reloj fijo para la corrida (la fecha operativa no depende del momento real). */
+function appClock(): Clock
+{
+    return new class implements Clock
+    {
+        public function now(): DateTimeImmutable
+        {
+            return new DateTimeImmutable(APP_DATE.'T05:00:00+00:00');
+        }
+    };
+}
+
 it('publica los planes propuestos que pasan el gate y cuenta la corrida', function (): void {
     $bus = appBus();
     $publisher = new AutoPlanPublisher(
@@ -162,9 +192,11 @@ it('publica los planes propuestos que pasan el gate y cuenta la corrida', functi
         appLoadProfiles(['kg' => 500.0, 'm3' => 5.0], ['kg' => 1000.0, 'm3' => 10.0]),
         new PublishGate,
         $bus,
+        appJournal(),
+        appClock(),
     );
 
-    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true));
+    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true, minConfidence: 0.0));
 
     expect($result->evaluated)->toBe(1)
         ->and($result->published)->toBe(1)
@@ -181,9 +213,11 @@ it('retiene (no publica) los planes que no pasan el gate, con sus motivos', func
         appLoadProfiles(['kg' => 500.0, 'm3' => 5.0], ['kg' => 1000.0, 'm3' => 10.0]),
         new PublishGate,
         $bus,
+        appJournal(),
+        appClock(),
     );
 
-    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true));
+    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true, minConfidence: 0.0));
 
     expect($result->evaluated)->toBe(1)
         ->and($result->published)->toBe(0)
@@ -200,9 +234,11 @@ it('ignora los planes que no están propuestos (idempotente respecto de publicad
         appLoadProfiles(['kg' => 100.0, 'm3' => 1.0], ['kg' => 1000.0, 'm3' => 10.0]),
         new PublishGate,
         $bus,
+        appJournal(),
+        appClock(),
     );
 
-    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true));
+    $result = $publisher->run(PlanDate::fromString(APP_DATE), PublishThresholds::of(1.0, 0.0, true, minConfidence: 0.0));
 
     expect($result->evaluated)->toBe(0)
         ->and($result->published)->toBe(0)

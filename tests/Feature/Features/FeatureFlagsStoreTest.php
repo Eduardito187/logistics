@@ -24,10 +24,11 @@ it('seeds the known catalog disabled by default', function (): void {
     expect($flag->enabled)->toBeFalse();
     expect($flag->rollout_percentage)->toBe(0);
 
-    // Catálogo sembrado ⇒ apagado ⇒ el gate cae a su default.
+    // Un flag SEMBRADO pero apagado es un kill-switch maestro: queda OFF pase lo que pase el `$default`
+    // (el default del gate solo aplica a un flag INEXISTENTE; ver el caso 'nope' en el test de abajo).
     $flags = app(FeatureFlags::class);
     expect($flags->active('demand_forecast'))->toBeFalse();
-    expect($flags->active('demand_forecast', null, true))->toBeTrue();
+    expect($flags->active('demand_forecast', null, true))->toBeFalse();
 })->skip(env('DB_CONNECTION') !== 'pgsql', 'Requiere PostgreSQL (base logistics_test).');
 
 it('resolves an enabled flag at 100% and an unknown flag to its default', function (): void {

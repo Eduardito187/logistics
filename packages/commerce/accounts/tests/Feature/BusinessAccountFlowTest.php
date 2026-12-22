@@ -58,8 +58,11 @@ it('fijar condiciones B2B sobre una cuenta B2C (persona) falla', function (): vo
     $this->commands->dispatch(new RegisterAccount('person', Uuid::generate()->value, 'Juan Pérez'));
     $accountId = $this->queries->ask(new ListAccounts('person'))[0]->id;
 
+    // `Throwable` debe ir COMPLETAMENTE calificado: en el contexto que Pest evalúa, un `Throwable::class`
+    // a secas no resuelve a la interfaz global y `toThrow` degrada a comparar el MENSAJE (y falla aunque la
+    // excepción sí se lance). El agregado rechaza condiciones B2B sobre una cuenta B2C.
     expect(fn () => $this->commands->dispatch(new SetBusinessTerms($accountId, 'corporate', 'net_30', 'own_fleet')))
-        ->toThrow(Throwable::class);
+        ->toThrow(\Throwable::class);
 });
 
 it('una cuenta B2C expone is_business false y sin condiciones', function (): void {

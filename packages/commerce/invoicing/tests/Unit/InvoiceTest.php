@@ -141,13 +141,13 @@ it('no se puede emitir una factura cancelada', function (): void {
     $invoice->cancel();
 
     $invoice->issue(TaxDocument::of('FAC-X'), invoicingFixedClock());
-})->toThrow(InvoicingException::class);
+})->throws(InvoicingException::class);
 
 it('no se puede crear una factura sin líneas', function (): void {
     Invoice::draft(InvoiceId::generate(), Uuid::generate(), 'Cliente', null, 'BOB', []);
-})->toThrow(InvoicingException::class);
+})->throws(InvoicingException::class);
 
 it('rechaza un número fiscal vacío al emitir', function (): void {
     // El TaxDocument valida el número no vacío en su factory (antes de llegar al agregado).
     TaxDocument::of('   ');
-})->toThrow(InvoicingException::class);
+})->throws(InvoicingException::class);

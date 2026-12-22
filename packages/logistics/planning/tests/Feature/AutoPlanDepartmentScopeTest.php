@@ -90,7 +90,10 @@ it('acota los pedidos pendientes al departamento (origen o destino), incluidos l
 
     $provider = app(EloquentPendingDeliveryProvider::class);
 
-    $esperado = autoPlanScopeIds([$origen, $destino, $sinResolver]);
+    // El candidato lleva `shipmentId = (string) $record->id`, así que el esperado se arma con el id de los
+    // modelos creados (no con el helper, que espera DeliveryCandidate, no un ShipmentRecord).
+    $esperado = [(string) $origen->id, (string) $destino->id, (string) $sinResolver->id];
+    sort($esperado);
     expect(autoPlanScopeIds($provider->pendingFor($date, AUTOPLAN_FEAT_LP)))->toBe($esperado)
         // Sin alcance: entran los cuatro (comportamiento histórico, retrocompatible).
         ->and($provider->pendingFor($date))->toHaveCount(4);

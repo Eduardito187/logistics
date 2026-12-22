@@ -210,6 +210,29 @@ Cuando el dueño pide "mejorá/hacé más fluido/intuitivo todo X" (una superfic
 - **Agregar una clave a un ReadModel** rompe tests que afirman el shape exacto (`toBe([...])`): el coordinador
   los busca y actualiza al integrar (una cadena `->and()->toBe()` esconde los fallos siguientes tras el primero).
 
+## Cerrar una ola cuyos tests se dejaron "para el final" (aprendido 2026-12-22, olas 3/4)
+
+Cuando el dueño dice "deja los tests para el final" y después corre la suite COMPLETA, aparece una cascada de
+fallas que NINGÚN gate acotado ve (dependen de cargar todo el repo en un proceso o de booteos repetidos). Las
+fue destapando una por una, gate por gate. Lista de caza + fixes en [[pest-full-suite-gotchas]]; en resumen,
+antes de reportar una ola como cerrada, grepear y arreglar:
+- `const` de nivel de archivo en `routes/console.php` (re-inclusión → "already defined"; usar `define()` guardado).
+- helper global duplicado entre tests (`function x()` en 2 archivos → "Cannot redeclare"; prefijo único).
+- `it(...)->toThrow(X)` (no existe; es `->throws(X)`).
+- método `private` que pisa uno `public` de la clase base `Command` (p. ej. `fail()`).
+- CLAVE DUPLICADA en `openapi/v1.yaml`: pyyaml la dedup silenciosa y pasa, **Symfony YAML la rechaza** y
+  `ApiContractTest` da 500 en todos sus casos → validar SIEMPRE con Symfony YAML, no solo pyyaml
+  ([[openapi-contract-conventions]]).
+- tests de forma/firma que un cambio de feature de la ola rompió (constructor con params nuevos, factory con
+  firma nueva, ReadModel con claves nuevas, default conservador que cambia el veredicto esperado).
+
+Dos lecciones de proceso:
+- **Correr los gates en contenedor efímero cuando el host no tiene PHP:** `composer:2` para instalar vendor, pero
+  PHPStan válido SOLO bajo `php:8.4-cli` (composer:2 trae PHP 8.5 → falsos positivos). Ver [[docker-php-version-for-gates]].
+- **Un fix en el working tree NO es un fix de CI hasta que aterriza en el remoto.** Si el dueño commitea él los
+  cambios y deja alguno afuera (p. ej. `composer.lock`), CI repite la MISMA falla. Cuando re-pega un gate ya
+  "arreglado", `git fetch` y comparar el remoto real ANTES de retocar nada — suele faltar commit+push, no un cambio.
+
 ## Olas grandes con CONTEXTOS NUEVOS (aprendido 2026-12-01/02: olas 0-6 fulfillment, ~17 agentes, 3 olas)
 
 Verificado al construir las olas 0-6 del roadmap modelo-operativo (memoria [[fulfillment-olas-0-6-built]]):

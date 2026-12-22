@@ -67,7 +67,7 @@ it('does not leak PII nor internal keys in toArray', function (): void {
     $array = PublicTrackingView::fromTracking($tracking)->toArray();
 
     // Solo las claves públicas permitidas.
-    expect(array_keys($array))->toBe(['status', 'remaining_stops', 'route_position', 'eta', 'last_position', 'position_is_live', 'stops_message', 'at_store_at', 'ready_for_pickup']);
+    expect(array_keys($array))->toBe(['status', 'status_label', 'remaining_stops', 'route_position', 'eta', 'eta_window', 'eta_source', 'last_position', 'position_is_live', 'stops_message', 'at_store_at', 'ready_for_pickup']);
 
     // Ni id de seguimiento, ni id de envío, ni token.
     expect($array)->not->toHaveKey('id')
@@ -97,9 +97,12 @@ it('serializes null eta and position when absent', function (): void {
         ->and($view->lastPosition)->toBeNull()
         ->and($view->toArray())->toBe([
             'status' => 'PENDING',
+            'status_label' => 'Awaiting payment',
             'remaining_stops' => 0,
             'route_position' => null,
             'eta' => null,
+            'eta_window' => null,
+            'eta_source' => null,
             'last_position' => null,
             'position_is_live' => null,
             'stops_message' => 'Recibimos tu pedido. Estamos esperando la confirmación del pago.',

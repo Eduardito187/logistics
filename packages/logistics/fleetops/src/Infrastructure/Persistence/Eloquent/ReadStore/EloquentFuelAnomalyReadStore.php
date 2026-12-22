@@ -35,11 +35,15 @@ final class EloquentFuelAnomalyReadStore implements FuelAnomalyReadStore
      */
     private function load(?string $vehicleId, ?DateTimeImmutable $since): array
     {
+        // `fleetops_refuels.vehicle_id` es columna `uuid` y `fleetops_vehicle_profiles.vehicle_id` es `varchar`
+        // (PK de texto): un JOIN directo entre ambas lanza en Postgres "operator does not exist: character
+        // varying = uuid". Se comparan como TEXTO (cast del lado uuid), que es seguro con los datos vivos y no
+        // exige tocar migraciones ya existentes. Por lo mismo, el filtro por vehículo también castea a texto.
         $query = DB::table('fleetops_refuels as r')
-            ->leftJoin('fleetops_vehicle_profiles as p', 'p.vehicle_id', '=', 'r.vehicle_id');
+            ->leftJoin('fleetops_vehicle_profiles as p', 'p.vehicle_id', '=', DB::raw('r.vehicle_id::text'));
 
         if ($vehicleId !== null) {
-            $query->where('r.vehicle_id', $vehicleId);
+            $query->whereRaw('r.vehicle_id::text = ?', [$vehicleId]);
         }
         if ($since !== null) {
             $query->where('r.refueled_at', '>=', $since->format(DateTimeImmutable::ATOM));
