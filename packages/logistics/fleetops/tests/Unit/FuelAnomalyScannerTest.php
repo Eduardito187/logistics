@@ -30,7 +30,7 @@ function fuelRefuel(
 /**
  * Serie de un vehículo para el escáner.
  *
- * @param  list<array{refuel_id: string, odometer_km: int|null, liters: float, full_tank: bool, refueled_at: string}> $refuels
+ * @param  list<array{refuel_id: string, odometer_km: int|null, liters: float, full_tank: bool, refueled_at: string}>                                                              $refuels
  * @return array{vehicle_id: string, tank_liters: float|null, refuels: list<array{refuel_id: string, odometer_km: int|null, liters: float, full_tank: bool, refueled_at: string}>}
  */
 function fuelSeries(array $refuels, ?float $tankLiters = null, string $vehicleId = 'veh-1'): array

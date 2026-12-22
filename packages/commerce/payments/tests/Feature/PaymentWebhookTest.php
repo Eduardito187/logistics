@@ -23,7 +23,7 @@ beforeEach(function (): void {
 );
 
 /**
- * @param array<string, mixed> $payload
+ * @param  array<string, mixed>  $payload
  * @return array<string, string>
  */
 function paymentsSignedWebhookHeaders(array $payload, string $secret = PAYMENTS_WEBHOOK_FEATURE_SECRET): array

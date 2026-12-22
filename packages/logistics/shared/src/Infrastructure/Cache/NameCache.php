@@ -53,7 +53,7 @@ final class NameCache
      *
      * @template TValue
      *
-     * @param  (callable(): TValue)  $resolver
+     * @param  (callable(): TValue) $resolver
      * @return TValue
      */
     public function remember(string $key, callable $resolver): mixed
@@ -127,7 +127,7 @@ final class NameCache
      *
      * @template TValue
      *
-     * @param  (callable(): TValue)  $resolver
+     * @param  (callable(): TValue) $resolver
      * @return TValue
      */
     private function resolveFromStore(string $key, callable $resolver): mixed

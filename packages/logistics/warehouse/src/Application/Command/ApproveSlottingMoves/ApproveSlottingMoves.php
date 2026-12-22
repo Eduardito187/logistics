@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Logistics\Warehouse\Application\Command\ApproveSlottingMoves;
 
 use Logistics\Shared\Application\Command\Command;
+use Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMove;
 
 /**
  * Aprobar EN LOTE un conjunto de movimientos del plan de auto-slotting y EJECUTARLOS como put-away reales (B2):
  * cierra el lazo que hasta ahora solo sugería + aplicaba de a uno. Cada movimiento se despacha como un
- * {@see \Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMove} (reusa el flujo de
+ * {@see ApplySlottingMove} (reusa el flujo de
  * movimiento de stock existente, no lo reimplementa), de forma IDEMPOTENTE por `moveKey` (clave estable por
  * propuesta: reaplicar el lote no mueve stock dos veces) y MIDIENDO el ahorro antes/después.
  *

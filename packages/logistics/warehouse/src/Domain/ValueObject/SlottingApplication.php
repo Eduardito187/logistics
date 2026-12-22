@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Logistics\Warehouse\Domain\ValueObject;
 
 use DateTimeImmutable;
+use Logistics\Warehouse\Domain\Contract\SlottingApplicationLedger;
 
 /**
  * Un movimiento de auto-slotting YA APLICADO (B2): el "antes/después" ejecutado como put-away real, con su
- * métrica de ahorro. Es la unidad que persiste el {@see \Logistics\Warehouse\Domain\Contract\SlottingApplicationLedger}
+ * métrica de ahorro. Es la unidad que persiste el {@see SlottingApplicationLedger}
  * para (a) la IDEMPOTENCIA por `moveKey` (clave estable por propuesta: reaplicar no mueve stock dos veces) y
  * (b) la MEDICIÓN del lazo (metros ahorrados al frente de picking, sumables por nodo).
  *

@@ -102,7 +102,6 @@ final class TrafficAwareRoadDurationEstimator implements RoadDurationEstimator
      * el factor histórico; si no, usa la duración/distancia plana del leg (comportamiento OSRM base). Devuelve
      * null solo si faltan hasta los campos base del leg (dispara el fail-open de la llamada completa).
      *
-     * @param  mixed                                            $leg
      * @return array{distance_m: float, duration_s: float}|null
      */
     private function adjustLeg(mixed $leg, int $hour, ?int $dayOfWeek): ?array

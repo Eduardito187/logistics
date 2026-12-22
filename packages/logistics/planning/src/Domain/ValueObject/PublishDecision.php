@@ -16,7 +16,7 @@ namespace Logistics\Planning\Domain\ValueObject;
 final readonly class PublishDecision
 {
     /**
-     * @param list<string>        $reasons
+     * @param list<string>         $reasons
      * @param ConfidenceComponents $components
      */
     private function __construct(
@@ -39,7 +39,7 @@ final readonly class PublishDecision
     /**
      * El plan NO pasa: queda propuesto y se alerta al planificador con los motivos.
      *
-     * @param list<string>        $reasons
+     * @param list<string>         $reasons
      * @param ConfidenceComponents $components
      */
     public static function hold(array $reasons, float $confidence, array $components): self

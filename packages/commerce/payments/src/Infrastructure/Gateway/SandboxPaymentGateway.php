@@ -30,7 +30,7 @@ use Commerce\Payments\Domain\ValueObject\PaymentMethod;
 final readonly class SandboxPaymentGateway implements PaymentGateway
 {
     /**
-     * @param 'authorize'|'decline' $defaultOutcome    desenlace de los métodos síncronos cuando no hay centinela
+     * @param 'authorize'|'decline' $defaultOutcome     desenlace de los métodos síncronos cuando no hay centinela
      * @param ?int                  $declineAmountCents monto EXACTO (en centavos) que fuerza un rechazo determinista; null = sin centinela
      * @param string                $checkoutBaseUrl    base de la URL de checkout sintética
      */

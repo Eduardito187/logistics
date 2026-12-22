@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * Modelo Eloquent de la tabla `replenishment_demand_forecasts` (read model del pronóstico de demanda, C2-evo).
@@ -14,18 +15,18 @@ use Illuminate\Database\Eloquent\Model;
  * `calculated_at` es timestamptz: se escribe con desplazamiento explícito (`$dateFormat` con P) para evitar el
  * corrimiento de +4 h que mete Eloquent al castear datetime sin offset (ver memoria del proyecto).
  *
- * @property string                   $id
- * @property string                   $sku
- * @property string                   $node_id
- * @property int                      $window_days
- * @property int                      $horizon_days
- * @property string                   $avg_daily_demand numeric (decimal:4) → string al leer
- * @property string                   $estimated_demand numeric (decimal:4) → string al leer
- * @property string                   $confidence
- * @property string                   $method
- * @property int                      $observed_days
- * @property array<int, float>|null   $weekly_profile
- * @property \Illuminate\Support\Carbon $calculated_at
+ * @property string                 $id
+ * @property string                 $sku
+ * @property string                 $node_id
+ * @property int                    $window_days
+ * @property int                    $horizon_days
+ * @property string                 $avg_daily_demand numeric (decimal:4) → string al leer
+ * @property string                 $estimated_demand numeric (decimal:4) → string al leer
+ * @property string                 $confidence
+ * @property string                 $method
+ * @property int                    $observed_days
+ * @property array<int, float>|null $weekly_profile
+ * @property Carbon                 $calculated_at
  */
 final class DemandForecastRecord extends Model
 {

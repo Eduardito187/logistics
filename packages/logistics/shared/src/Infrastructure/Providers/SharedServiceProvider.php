@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Shared\Infrastructure\Providers;
 
+use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\HandlerRegistry;
@@ -34,7 +35,7 @@ final class SharedServiceProvider extends ServiceProvider
         // que es Octane-safe (ni datos viejos entre requests ni fuga de memoria), a diferencia de una
         // propiedad `static ?array` memoizadora. El nivel 2 (Valkey con TTL) lo gobierna el flag.
         $this->app->scoped(NameCache::class, static function ($app): NameCache {
-            /** @var \Illuminate\Contracts\Config\Repository $config */
+            /** @var Repository $config */
             $config = $app->make('config');
 
             return new NameCache((int) $config->get('logistics-shared.admin_name_cache_ttl', 60));

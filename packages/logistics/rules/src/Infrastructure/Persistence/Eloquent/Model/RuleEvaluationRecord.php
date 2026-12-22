@@ -12,16 +12,16 @@ use Illuminate\Database\Eloquent\Model;
  * cual, para esquivar el desfase +4h de los casts datetime sobre columnas timestamptz (ver memoria
  * eloquent-timestamptz-offset).
  *
- * @property string                 $id
- * @property string                 $rule_id
- * @property string                 $rule_name
- * @property string                 $event_id
- * @property string                 $event_name
- * @property bool                   $matched
- * @property bool                   $would_execute
- * @property string|null            $simulated_action
+ * @property string                     $id
+ * @property string                     $rule_id
+ * @property string                     $rule_name
+ * @property string                     $event_id
+ * @property string                     $event_name
+ * @property bool                       $matched
+ * @property bool                       $would_execute
+ * @property string|null                $simulated_action
  * @property array<string, string>|null $simulated_action_params
- * @property string                 $evaluated_at
+ * @property string                     $evaluated_at
  */
 final class RuleEvaluationRecord extends Model
 {

@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Logistics\Inventory\Domain\ValueObject;
 
+use Logistics\Inventory\Domain\Service\DemandForecaster;
+
 /**
  * Resultado del PRONÓSTICO DE DEMANDA (C2) de un SKU: dato puro e inmutable que el servicio de dominio
- * {@see \Logistics\Inventory\Domain\Service\DemandForecaster} produce a partir de la serie diaria de salidas.
+ * {@see DemandForecaster} produce a partir de la serie diaria de salidas.
  *
  * - `avgDailyDemand`: demanda diaria estimada (unidades/día). Es `smoothedLevel` cuando hay suficientes días
  *   con salida; si no, cae a la media simple del rango (ver el servicio). Base del punto de reorden dinámico.

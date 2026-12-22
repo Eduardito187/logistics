@@ -15,7 +15,7 @@ final readonly class BusinessRuleDefined extends BaseDomainEvent
 {
     /**
      * @param array{field: string|null, operator: string, value: string|null, window_seconds: int|null} $condition
-     * @param array{type: string, params: array<string, string>}                                         $action
+     * @param array{type: string, params: array<string, string>}                                        $action
      */
     public function __construct(
         string $aggregateId,

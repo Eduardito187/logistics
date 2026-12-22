@@ -18,8 +18,8 @@ use Commerce\Cart\Domain\ValueObject\CartLine;
 final readonly class CartView
 {
     /**
-     * @param list<array{sku: string, product_name: string, unit_price_cents: int, qty: int, subtotal_cents: int}>  $lines
-     * @param list<array{promotion_id: string, name: string, discount_cents: int, free_shipping: bool}>             $appliedPromotions
+     * @param list<array{sku: string, product_name: string, unit_price_cents: int, qty: int, subtotal_cents: int}> $lines
+     * @param list<array{promotion_id: string, name: string, discount_cents: int, free_shipping: bool}>            $appliedPromotions
      */
     private function __construct(
         public string $id,

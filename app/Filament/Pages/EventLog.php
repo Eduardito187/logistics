@@ -14,7 +14,6 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Logistics\Access\Presentation\Filament\Concerns\AdminOnly;
-use Logistics\Outbox\Application\EventLog\EntityTimelineEntry;
 use Logistics\Outbox\Application\EventLog\EntityTimelineView;
 use Logistics\Outbox\Application\Query\GetEntityTimeline\GetEntityTimelineQuery;
 use Logistics\Outbox\Domain\ValueObject\OutboxStatus;

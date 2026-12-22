@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Logistics\Replenishment\Domain\ValueObject;
 
 use DateTimeImmutable;
+use Logistics\Replenishment\Domain\Contract\DemandForecastStore;
 
 /**
  * Instantánea del PRONÓSTICO DE DEMANDA de un SKU×nodo lista para persistir como read model (C2-evo). Dato
  * puro e inmutable en primitivos: lo arma la corrida de recálculo a partir del pronóstico de inventory y lo
- * consume el {@see \Logistics\Replenishment\Domain\Contract\DemandForecastStore} (upsert idempotente).
+ * consume el {@see DemandForecastStore} (upsert idempotente).
  *
  * - `avgDailyDemand`: demanda diaria estimada (unidades/día).
  * - `estimatedDemand`: demanda proyectada sobre el horizonte (SES = avg·horizonte; estacional = suma del perfil).

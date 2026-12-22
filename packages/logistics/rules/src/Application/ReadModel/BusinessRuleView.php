@@ -14,7 +14,7 @@ final readonly class BusinessRuleView
 {
     /**
      * @param array{field: string|null, operator: string, value: string|null, window_seconds: int|null} $condition
-     * @param array{type: string, params: array<string, string>}                                         $action
+     * @param array{type: string, params: array<string, string>}                                        $action
      */
     private function __construct(
         public string $id,

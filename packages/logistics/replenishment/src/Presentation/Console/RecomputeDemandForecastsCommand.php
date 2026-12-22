@@ -172,7 +172,7 @@ final class RecomputeDemandForecastsCommand extends Command
         $this->line(
             "  - {$view->sku} @ {$view->nodeId}: "
             .number_format($view->avgDailyDemand, 2).'/día (conf. '.$view->confidence.', '.$view->method.'); '
-            ."{$verb} demanda estimada ".number_format($estimated, 2).'.'
+            ."{$verb} demanda estimada ".number_format($estimated, 2).'.',
         );
     }
 }

@@ -82,7 +82,7 @@ final class SloBudgetCommand extends Command
         foreach ($counters as $series => $value) {
             $labels = MetricsStore::labels($series);
             // Serie del contador: route|method|status|gate. Sin status no se puede clasificar.
-            if (! isset($labels[2])) {
+            if (!isset($labels[2])) {
                 continue;
             }
 
@@ -133,8 +133,7 @@ final class SloBudgetCommand extends Command
     /**
      * p95 de latencia por clase de SLO desde el histograma de duración, y alarma si supera el objetivo.
      *
-     * @param array<string, float> $objectives
-     *
+     * @param  array<string, float>                                                                                                                  $objectives
      * @return array{evaluated: bool, classes: array<string, array{p95: float, objective: float, count: int, breached: bool}>, alarms: list<string>}
      */
     private function latency(MetricsStore $store, array $objectives, int $minSamples): array
@@ -148,7 +147,7 @@ final class SloBudgetCommand extends Command
         foreach ($histogram as $series => $entry) {
             $labels = MetricsStore::labels($series);
             // Serie del histograma: route|method|gate.
-            if (! isset($labels[1], $labels[2])) {
+            if (!isset($labels[1], $labels[2])) {
                 continue;
             }
 
@@ -213,7 +212,7 @@ final class SloBudgetCommand extends Command
 
         return match (true) {
             $gate === 'app' && in_array($method, self::READ_METHODS, true) => 'app_read',
-            $gate === 'app' && ! in_array($method, [...self::READ_METHODS, ...self::NEUTRAL_METHODS], true) => 'app_write',
+            $gate === 'app' && !in_array($method, [...self::READ_METHODS, ...self::NEUTRAL_METHODS], true) => 'app_write',
             $gate === 'public' => 'tracking_public',
             $gate === 'admin' => 'admin',
             default => null,
@@ -262,7 +261,7 @@ final class SloBudgetCommand extends Command
      * @param array{evaluated: bool, valid: int, errors: int, total: int, ratio: float, availability: float,
      *              budget: float, burn: float, target: float, alarms: list<string>} $availability
      * @param array{evaluated: bool, classes: array<string, array{p95: float, objective: float, count: int, breached: bool}>, alarms: list<string>} $latency
-     * @param list<string> $alarms
+     * @param list<string>                                                                                                                          $alarms
      */
     private function report(array $availability, array $latency, bool $evaluated, array $alarms): int
     {
@@ -277,7 +276,7 @@ final class SloBudgetCommand extends Command
             return $alarms === [] ? self::SUCCESS : self::FAILURE;
         }
 
-        if (! $evaluated) {
+        if (!$evaluated) {
             $this->info(sprintf(
                 'SLO budget: sin datos suficientes (%d requests válidos acumulados). Fail-open: nada que evaluar.',
                 $availability['valid'],

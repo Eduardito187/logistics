@@ -349,7 +349,7 @@ it('vroom propaga y registra las paradas que el solver deja sin asignar', functi
         /** @var list<array{level: mixed, message: string, context: array<string, mixed>}> */
         public array $records = [];
 
-        public function log($level, string|Stringable $message, array $context = []): void
+        public function log($level, string | Stringable $message, array $context = []): void
         {
             $this->records[] = ['level' => $level, 'message' => (string) $message, 'context' => $context];
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Tracking\Application\Contract;
 
 use Logistics\Tracking\Application\ReadModel\ReadableEta;
+use Logistics\Tracking\Application\Service\NullPublicEtaReader;
 
 /**
  * Puerto de LECTURA de la ETA predictiva (Track C / C3) para la página pública de rastreo (L1).
@@ -16,7 +17,7 @@ use Logistics\Tracking\Application\ReadModel\ReadableEta;
  *
  * FAIL-OPEN por contrato: nunca lanza y nunca hace I/O externo síncrono. Si no hay ETA (flag apagado, sin
  * vehículo ligado, scheduler sin correr, docker nuevo) devuelve null y la vista pública expone `eta`/`eta_window`
- * en null. La implementación por defecto ({@see \Logistics\Tracking\Application\Service\NullPublicEtaReader})
+ * en null. La implementación por defecto ({@see NullPublicEtaReader})
  * siempre devuelve null; el adaptador real respaldado por telemetry lo liga el composition root.
  *
  * Recibe el `shipmentId` del agregado de seguimiento (clave de cruce interna, NUNCA se expone en el payload

@@ -10,13 +10,13 @@ use Illuminate\Database\Eloquent\Model;
  * Fila de la tabla `notification_drift_observations`: el resumen de un drift de stock por (node_id,
  * drift_date) (B4). La identidad es un UUID v7 propio; la unicidad de negocio es (node_id, drift_date).
  *
- * @property string $id
- * @property string $node_id
- * @property string $drift_date
- * @property int    $discrepancies
- * @property int    $checked_skus
- * @property float  $ratio
- * @property bool   $actionable
+ * @property string      $id
+ * @property string      $node_id
+ * @property string      $drift_date
+ * @property int         $discrepancies
+ * @property int         $checked_skus
+ * @property float       $ratio
+ * @property bool        $actionable
  * @property string|null $detected_at
  */
 final class DriftObservationRecord extends Model

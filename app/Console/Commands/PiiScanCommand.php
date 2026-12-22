@@ -46,7 +46,7 @@ final class PiiScanCommand extends Command
         $allowlist = (array) ($config['allowlist'] ?? []);
         $piiPatterns = array_values(array_filter((array) ($config['pii_patterns'] ?? []), 'is_string'));
 
-        if ($path === '' || ! is_file($path)) {
+        if ($path === '' || !is_file($path)) {
             return $this->failPrecondition(sprintf('No se encontró el contrato OpenAPI en "%s".', $path));
         }
 
@@ -64,7 +64,7 @@ final class PiiScanCommand extends Command
         $scanned = 0;
 
         foreach ($publicSchemas as $schemaName) {
-            if (! array_key_exists($schemaName, $schemas) || ! is_array($schemas[$schemaName])) {
+            if (!array_key_exists($schemaName, $schemas) || !is_array($schemas[$schemaName])) {
                 $missing[] = $schemaName;
 
                 continue;
@@ -102,14 +102,14 @@ final class PiiScanCommand extends Command
             return null;
         }
 
-        if (! is_array($parsed)) {
+        if (!is_array($parsed)) {
             return null;
         }
 
         $components = $parsed['components'] ?? null;
         $schemas = is_array($components) ? ($components['schemas'] ?? null) : null;
 
-        if (! is_array($schemas)) {
+        if (!is_array($schemas)) {
             return null;
         }
 
@@ -121,8 +121,7 @@ final class PiiScanCommand extends Command
      * Nombres de las propiedades de un schema, incluidas las que aporta cada rama de `allOf` (composición).
      * No recurre dentro de propiedades anidadas: la auditoría es de la superficie directa del schema público.
      *
-     * @param array<string, mixed> $schema
-     *
+     * @param  array<string, mixed> $schema
      * @return list<string>
      */
     private function propertiesOf(array $schema): array

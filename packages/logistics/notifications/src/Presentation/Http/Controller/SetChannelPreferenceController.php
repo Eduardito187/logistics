@@ -48,7 +48,7 @@ final readonly class SetChannelPreferenceController
         $this->commandBus->dispatch(new SetChannelPreference(
             customerKey: $customerKey,
             channel: $resolved->value,
-            optedOut: ! $enabled,
+            optedOut: !$enabled,
         ));
 
         return $this->data([

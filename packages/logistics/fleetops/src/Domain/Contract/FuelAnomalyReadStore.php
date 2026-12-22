@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Logistics\FleetOps\Domain\Contract;
 
 use DateTimeImmutable;
+use Logistics\FleetOps\Domain\Service\FuelAnomalyScanner;
 
 /**
  * Puerto de LECTURA de la serie de cargas de combustible por vehículo, pensado para el detector de anomalías
  * (C4). Devuelve primitivos ya agrupados por vehículo (con la capacidad del tanque del perfil, si existe)
- * para que el escáner de dominio {@see \Logistics\FleetOps\Domain\Service\FuelAnomalyScanner} corra sin tocar
+ * para que el escáner de dominio {@see FuelAnomalyScanner} corra sin tocar
  * la base. La implementación (SQL) vive en Infrastructure.
  */
 interface FuelAnomalyReadStore

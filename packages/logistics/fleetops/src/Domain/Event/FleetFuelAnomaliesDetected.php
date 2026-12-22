@@ -14,7 +14,7 @@ use Logistics\Shared\Domain\Event\BaseDomainEvent;
 final readonly class FleetFuelAnomaliesDetected extends BaseDomainEvent
 {
     /**
-     * @param array<string, int>                                                                                                      $bySeverity conteo por severidad
+     * @param array<string, int>                                                                                                                $bySeverity conteo por severidad
      * @param list<array{vehicle_id: string, refuel_id: string|null, type: string, severity: string, reason: string, refueled_at: string|null}> $items
      */
     public function __construct(

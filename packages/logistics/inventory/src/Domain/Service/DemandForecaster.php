@@ -173,7 +173,7 @@ final readonly class DemandForecaster
      * (no vender un día ES demanda 0). Devuelve la lista de cantidades por día en orden ascendente y la fecha de
      * inicio del rango (para mapear posición→fecha→día de la semana en la estacionalidad).
      *
-     * @param  list<array{day: string, qty: int}> $dailySeries
+     * @param  list<array{day: string, qty: int}>        $dailySeries
      * @return array{0: list<int>, 1: DateTimeImmutable}
      */
     private function densify(array $dailySeries, DateTimeImmutable $from, DateTimeImmutable $to): array

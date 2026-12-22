@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Replenishment\Infrastructure\Persistence\Eloquent\ReadStore;
 
+use Illuminate\Database\Eloquent\Builder;
 use Logistics\Replenishment\Domain\Contract\DemandForecastStore;
 use Logistics\Replenishment\Domain\ValueObject\DemandForecastSnapshot;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\DemandForecastRecord;
@@ -70,9 +71,9 @@ final readonly class EloquentDemandForecastStore implements DemandForecastStore
     /**
      * Query base con los filtros opcionales por nodo y método, compartida por `paginate()` y `count()`.
      *
-     * @return \Illuminate\Database\Eloquent\Builder<DemandForecastRecord>
+     * @return Builder<DemandForecastRecord>
      */
-    private function filtered(?string $nodeId, ?string $method): \Illuminate\Database\Eloquent\Builder
+    private function filtered(?string $nodeId, ?string $method): Builder
     {
         $query = DemandForecastRecord::query();
 

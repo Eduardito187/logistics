@@ -38,9 +38,9 @@ use Logistics\Tracking\Application\Command\UpdateTruckPosition\UpdateTruckPositi
 use Logistics\Tracking\Application\Contract\CustomerContactReader;
 use Logistics\Tracking\Application\Contract\CustomerEmailBackfill;
 use Logistics\Tracking\Application\Contract\DeliveredAtBackfill;
+use Logistics\Tracking\Application\Contract\PublicEtaReader;
 use Logistics\Tracking\Application\Contract\PublicLinkTtl;
 use Logistics\Tracking\Application\Contract\PublicTrackingLocator;
-use Logistics\Tracking\Application\Contract\PublicEtaReader;
 use Logistics\Tracking\Application\Contract\PublicTrackingReader;
 use Logistics\Tracking\Application\Contract\RatingRequestStore;
 use Logistics\Tracking\Application\Contract\ReturnCoverageReader;

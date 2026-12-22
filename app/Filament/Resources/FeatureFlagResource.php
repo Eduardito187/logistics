@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Features\FeatureFlags;
 use App\Filament\Resources\FeatureFlagResource\Pages\CreateFeatureFlag;
 use App\Filament\Resources\FeatureFlagResource\Pages\EditFeatureFlag;
 use App\Filament\Resources\FeatureFlagResource\Pages\ListFeatureFlags;
 use App\Models\FeatureFlag;
 use BackedEnum;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -22,7 +23,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\ResolvesUserRoles;
 /**
  * Admin de feature flags runtime (ADR 013): el administrador enciende/apaga interruptores de producto EN
  * CALIENTE (sin deploy) y ajusta su despliegue por porcentaje (0–100). El cambio surte efecto de inmediato
- * (guardar invalida la caché del servicio {@see \App\Features\FeatureFlags}).
+ * (guardar invalida la caché del servicio {@see FeatureFlags}).
  *
  * Solo ADMIN: los flags cambian el comportamiento de runtime; no es gestión operativa de oficina. Sin
  * UUIDs visibles (la clave es `name`, legible). Todo texto visible en inglés (regla 5 del proyecto).
@@ -44,7 +45,7 @@ final class FeatureFlagResource extends Resource
     // Flags de runtime: solo el administrador (no la oficina en general).
     public static function canAccess(): bool
     {
-        return static::authUserHasAnyRoleValue('admin');
+        return self::authUserHasAnyRoleValue('admin');
     }
 
     public static function getNavigationGroup(): string

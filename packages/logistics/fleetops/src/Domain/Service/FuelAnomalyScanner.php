@@ -27,10 +27,10 @@ final class FuelAnomalyScanner
     private const int MIN_SAMPLE_FOR_STATS = 4;
 
     /**
-     * @param  list<array{vehicle_id: string, tank_liters: float|null, refuels: list<array{refuel_id: string, odometer_km: int|null, liters: float, full_tank: bool, refueled_at: string}>}> $series serie de cargas por vehículo
-     * @param  float                                                                                                                                                                       $zThreshold        desviaciones estándar a partir de las cuales el rendimiento del tramo es outlier
-     * @param  float                                                                                                                                                                       $minGapHours       horas mínimas entre dos cargas; por debajo se marca "demasiado seguidas"
-     * @param  int                                                                                                                                                                         $maxOdometerJumpKm salto de odómetro (km) entre dos cargas a partir del cual es absurdo
+     * @param  list<array{vehicle_id: string, tank_liters: float|null, refuels: list<array{refuel_id: string, odometer_km: int|null, liters: float, full_tank: bool, refueled_at: string}>}> $series            serie de cargas por vehículo
+     * @param  float                                                                                                                                                                         $zThreshold        desviaciones estándar a partir de las cuales el rendimiento del tramo es outlier
+     * @param  float                                                                                                                                                                         $minGapHours       horas mínimas entre dos cargas; por debajo se marca "demasiado seguidas"
+     * @param  int                                                                                                                                                                           $maxOdometerJumpKm salto de odómetro (km) entre dos cargas a partir del cual es absurdo
      * @return list<FuelAnomaly>
      */
     public function scan(array $series, float $zThreshold = 2.0, float $minGapHours = 2.0, int $maxOdometerJumpKm = 2000): array

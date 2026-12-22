@@ -9,7 +9,7 @@ use App\Features\FeatureFlags;
  * prueba `evaluate()` (la fila ya cargada o null) y `bucket()` (el despliegue determinista por porcentaje).
  */
 beforeEach(function (): void {
-    $this->flags = new FeatureFlags();
+    $this->flags = new FeatureFlags;
 });
 
 it('falls back to the default when the flag does not exist', function (): void {
