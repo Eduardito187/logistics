@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Capacity\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -68,6 +69,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\PlanningOffice;
  */
 final class DispatchCalendar extends Page
 {
+    use TuckedUnderHub;
     use PlanningOffice;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-calendar-days';

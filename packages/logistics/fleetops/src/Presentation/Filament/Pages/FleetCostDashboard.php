@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Livewire\FleetDueMaintenanceTable;
 use App\Livewire\FleetExpiringDocumentsTable;
 use App\Livewire\FleetStaleOdometerTable;
@@ -61,6 +62,7 @@ use Throwable;
  */
 final class FleetCostDashboard extends Page
 {
+    use TuckedUnderHub;
     use BuildsFleetMaintenanceActions;
     use OfficeOnly;
 

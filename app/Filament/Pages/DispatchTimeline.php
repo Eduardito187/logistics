@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Cockpit\DispatchTimeline as TimelineData;
@@ -20,6 +21,7 @@ use Livewire\Attributes\Computed;
  */
 final class DispatchTimeline extends Page
 {
+    use TuckedUnderHub;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-bars-arrow-down';
 
     // En Operaciones, junto a los pipelines (tablero de flujo).

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use Filament\Pages\Page;
 use Logistics\Network\Application\Query\GetNetworkGraph\GetNetworkGraph;
 use Logistics\Network\Application\ReadModel\NetworkGraphView;
@@ -23,6 +24,7 @@ use Logistics\Tracking\Application\ReadModel\TrackingStateFlowView;
  */
 final class NetworkGraph extends Page
 {
+    use TuckedUnderHub;
     // Herramienta de red/operaciones: solo oficina (administrador/supervisor).
     use OfficeOnly;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\TransportBoard;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -21,6 +22,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class TransportManagement extends Page
 {
+    use TuckedUnderHub;
     use OfficeOnly;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Enums\Role;
 use App\Models\User;
 use App\Support\Cockpit\OrderPipeline as PipelineData;
@@ -22,6 +23,7 @@ use Throwable;
  */
 final class OrderPipeline extends Page
 {
+    use TuckedUnderHub;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-view-columns';
 
     // Primero del grupo de comercio (tablero de entrada).

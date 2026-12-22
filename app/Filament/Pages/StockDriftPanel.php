@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -37,6 +38,7 @@ use Throwable;
  */
 final class StockDriftPanel extends Page implements HasActions, HasForms, HasTable
 {
+    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Execution\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
@@ -46,6 +47,7 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\PhysicalUnitRecord;
  */
 final class LastMileBoard extends Page
 {
+    use TuckedUnderHub;
     use ResolvesUserRoles;
     use ScopesToUserCity;
 

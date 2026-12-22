@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -30,6 +31,7 @@ use Throwable;
  */
 final class CoverageMap extends Page
 {
+    use TuckedUnderHub;
     // Herramienta de planificación de red: solo oficina (administrador/supervisor). Una tienda o un rol
     // de campo no gestiona zonas de cobertura.
     use OfficeOnly;

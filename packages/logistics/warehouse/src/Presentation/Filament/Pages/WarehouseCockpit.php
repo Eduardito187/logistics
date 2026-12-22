@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Pages\Page;
 use Logistics\Warehouse\Presentation\Filament\Concerns\WarehouseKeeperOnly;
@@ -24,6 +25,7 @@ use Logistics\Warehouse\Presentation\Support\WarehouseHealthReport;
  */
 final class WarehouseCockpit extends Page
 {
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-storefront';

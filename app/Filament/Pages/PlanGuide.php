@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
@@ -34,6 +35,7 @@ use Throwable;
  */
 final class PlanGuide extends Page
 {
+    use TuckedUnderHub;
     use ResolvesUserRoles;
     use ScopesToUserCity;
 

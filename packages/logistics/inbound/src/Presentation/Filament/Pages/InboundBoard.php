@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Inbound\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -33,6 +34,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class InboundBoard extends Page
 {
+    use TuckedUnderHub;
     use OfficeOnly;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-inbox-stack';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Models\User;
 use App\Support\Realtime\UserRealtimeChannels;
 use BackedEnum;
@@ -52,6 +53,7 @@ use Throwable;
  */
 final class Warehouse3DTwin extends Page
 {
+    use TuckedUnderHub;
     use OfficeOnly;
     use WithFileUploads;
 

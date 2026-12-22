@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Inventory\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -43,6 +44,7 @@ use Throwable;
  */
 final class StockVelocityDashboard extends Page implements HasActions, HasForms, HasTable
 {
+    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;

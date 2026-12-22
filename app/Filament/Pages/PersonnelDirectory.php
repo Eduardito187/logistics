@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Filament\Resources\StoreUserResource;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -37,6 +38,7 @@ use Throwable;
  */
 final class PersonnelDirectory extends Page implements HasActions, HasForms, HasTable
 {
+    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;

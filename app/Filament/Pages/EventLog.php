@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -35,6 +36,7 @@ use Logistics\Shared\Application\Query\QueryBus;
  */
 final class EventLog extends Page implements HasForms, HasTable
 {
+    use TuckedUnderHub;
     use AdminOnly;
     use InteractsWithForms;
     use InteractsWithTable;

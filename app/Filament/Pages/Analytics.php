@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\AnalyticsBoard;
 use App\Support\Cockpit\CockpitPulse;
 use App\Support\Cockpit\CockpitTrends;
@@ -26,6 +27,7 @@ use Throwable;
  */
 final class Analytics extends Page
 {
+    use TuckedUnderHub;
     // Alcance operativo global: administrador y supervisor (igual que el resto del backoffice).
     use OfficeOnly;
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Models\CockpitNote;
 use App\Support\Cockpit\CustomerHub;
 use Filament\Facades\Filament;
@@ -27,6 +28,7 @@ use Throwable;
  */
 final class CustomerProfile extends Page
 {
+    use TuckedUnderHub;
     use OfficeOnly;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-identification';

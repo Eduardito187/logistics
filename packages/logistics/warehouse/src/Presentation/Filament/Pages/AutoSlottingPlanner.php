@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -48,6 +49,7 @@ use Throwable;
  */
 final class AutoSlottingPlanner extends Page implements HasActions, HasForms
 {
+    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use WarehouseKeeperOnly;
