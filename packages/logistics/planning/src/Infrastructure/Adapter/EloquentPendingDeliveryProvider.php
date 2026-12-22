@@ -66,7 +66,7 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
         private ShipmentBoxReader $boxes,
     ) {}
 
-    public function pendingFor(PlanDate $date): array
+    public function pendingFor(PlanDate $date, ?string $department = null): array
     {
         $day = $date->toString();
         $isToday = $day === $this->clock->now()->format('Y-m-d');
@@ -75,7 +75,7 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
         /** @var list<DeliveryCandidate> $candidates */
         $candidates = [];
 
-        ShipmentRecord::query()
+        $query = ShipmentRecord::query()
             ->whereNotNull('lat')
             ->whereNotNull('lng')
             ->where(function (Builder $query) use ($day, $isToday, $replanIds): void {
@@ -98,7 +98,23 @@ final readonly class EloquentPendingDeliveryProvider implements PendingDeliveryP
                             ->whereIn('status', self::REPLANNABLE_STATUSES);
                     });
                 }
-            })
+            });
+
+        // Alcance opcional por departamento: acota a los envíos cuyo ORIGEN o DESTINO es ese departamento
+        // (o que no tienen ninguno de los dos resuelto todavía). Mismo predicado que la puerta de alcance
+        // por ciudad del admin (ver Logistics\Shared\...\ScopesToUserCity::whereShipmentOfCity): columnas
+        // indexadas `origin_department`/`destination_department`, igualdad por binding (sin SQL armado).
+        if ($department !== null && $department !== '') {
+            $query->where(function (Builder $city) use ($department): void {
+                $city->where('origin_department', $department)
+                    ->orWhere('destination_department', $department)
+                    ->orWhere(function (Builder $unresolved): void {
+                        $unresolved->whereNull('origin_department')->whereNull('destination_department');
+                    });
+            });
+        }
+
+        $query
             ->orderBy('id')
             ->chunkById(self::CHUNK_SIZE, function (Collection $chunk) use (&$candidates): void {
                 /** @var Collection<int, ShipmentRecord> $chunk */

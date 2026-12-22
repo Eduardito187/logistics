@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\Telemetry\Presentation\Filament\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve el NOMBRE de un nodo logístico a partir de su id (UUID de `network_nodes`) para la capa
@@ -19,9 +19,6 @@ use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
  */
 final class NodeNames
 {
-    /** Vida del caché del mapa (segundos); los nodos casi no cambian, 60s de staleness es aceptable. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Mapa id→nombre de todos los nodos de la red (memoizado por request).
      *
@@ -29,9 +26,8 @@ final class NodeNames
      */
     public static function options(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:node-names:telemetry',
-            self::CACHE_TTL_SECONDS,
             static function (): array {
                 /** @var array<string, string> $map */
                 $map = NodeRecord::query()

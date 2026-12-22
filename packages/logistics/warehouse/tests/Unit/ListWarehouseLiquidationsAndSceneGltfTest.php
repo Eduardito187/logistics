@@ -87,6 +87,11 @@ it('GetWarehouseSceneGltf serializa la escena del nodo a un documento glTF con s
             return [];
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return 0;
+        }
+
         public function warehouseLayout(string $nodeId): array
         {
             return sceneLayout();
@@ -142,6 +147,11 @@ it('GetWarehouseSceneGltf tolera un nodo sin layout (escena vacía)', function (
         public function locationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true, int $limit = 100, int $offset = 0): array
         {
             return [];
+        }
+
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return 0;
         }
 
         public function warehouseLayout(string $nodeId): array

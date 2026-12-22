@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Application\Command\{{ name }};
+
+use Logistics\Shared\Application\Command\Command;
+
+/**
+ * TODO: describir la intención {{ name }} (lado ESCRITURA de CQRS; parámetros primitivos, sin dominio).
+ */
+final readonly class {{ name }} implements Command
+{
+    public function __construct(
+        public string $id,
+    ) {}
+}

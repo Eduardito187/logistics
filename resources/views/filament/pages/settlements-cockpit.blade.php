@@ -15,6 +15,8 @@
 @endphp
 
 <x-filament-panels::page>
+    {{-- Señal viva: refresca los KPIs y saldos cada 60 s sin recargar (re-evalúa $this->board). --}}
+    <div wire:poll.60s class="hidden" aria-hidden="true"></div>
     <div class="distrack-cockpit">
         <div class="ck-hub__head">
             <div class="ck-hub__id">

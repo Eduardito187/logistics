@@ -255,21 +255,49 @@ final class ListShipments extends ListRecords
      */
     public function getTabs(): array
     {
+        // Antes se hacían ~7 COUNT(*) separados (uno por tab) en cada render. Ahora un ÚNICO GROUP BY
+        // status sobre la MISMA consulta scopeada del recurso (respeta el alcance por ciudad del usuario)
+        // da el mapa estado→conteo, y cada badge se lee de ese mapa. El total "All" es la suma del mapa.
+        $counts = $this->statusCounts();
+
         return [
-            'all' => Tab::make(__('All'))->badge(ShipmentResource::getEloquentQuery()->count()),
-            'received' => $this->statusTab('Received', ShipmentStatus::Received->value),
-            'planned' => $this->statusTab('Planned', ShipmentStatus::Planned->value),
-            'in_execution' => $this->statusTab('In execution', ShipmentStatus::InExecution->value),
-            'delivered' => $this->statusTab('Delivered', ShipmentStatus::Delivered->value),
-            'failed' => $this->statusTab('Failed', ShipmentStatus::Failed->value),
-            'cancelled' => $this->statusTab('Cancelled', ShipmentStatus::Cancelled->value),
+            'all' => Tab::make(__('All'))->badge(array_sum($counts)),
+            'received' => $this->statusTab('Received', ShipmentStatus::Received->value, $counts),
+            'planned' => $this->statusTab('Planned', ShipmentStatus::Planned->value, $counts),
+            'in_execution' => $this->statusTab('In execution', ShipmentStatus::InExecution->value, $counts),
+            'delivered' => $this->statusTab('Delivered', ShipmentStatus::Delivered->value, $counts),
+            'failed' => $this->statusTab('Failed', ShipmentStatus::Failed->value, $counts),
+            'cancelled' => $this->statusTab('Cancelled', ShipmentStatus::Cancelled->value, $counts),
         ];
     }
 
-    private function statusTab(string $labelKey, string $status): Tab
+    /**
+     * Conteo de envíos por estado en UN solo query agrupado sobre la consulta scopeada del recurso
+     * (mismo alcance por ciudad que el listado). Evita los ~7 COUNT(*) por render.
+     *
+     * @return array<string, int>
+     */
+    private function statusCounts(): array
+    {
+        /** @var array<string, int> $counts */
+        $counts = ShipmentResource::getEloquentQuery()
+            ->toBase()
+            ->selectRaw('status, count(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status')
+            ->map(static fn (mixed $value): int => (int) $value)
+            ->all();
+
+        return $counts;
+    }
+
+    /**
+     * @param array<string, int> $counts Mapa estado→conteo precalculado en un solo GROUP BY.
+     */
+    private function statusTab(string $labelKey, string $status, array $counts): Tab
     {
         return Tab::make(__($labelKey))
-            ->badge(ShipmentResource::getEloquentQuery()->toBase()->where('status', $status)->count())
+            ->badge($counts[$status] ?? 0)
             ->modifyQueryUsing(static function (Builder $query) use ($status): Builder {
                 /** @var Builder<ShipmentRecord> $query */
                 return $query->where('status', $status);

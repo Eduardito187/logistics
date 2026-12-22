@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\Events\OpsHealthAlert;
+use DateTimeZone;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Database\DatabaseManager;
+use Logistics\Outbox\Application\RecordDomainEvents;
+use Logistics\Shared\Domain\Clock\Clock;
 use stdClass;
+use Throwable;
 
 /**
  * Salud del outbox transaccional: imprime las métricas clave de `outbox_messages` y devuelve un código
@@ -53,7 +58,7 @@ final class OutboxHealthCommand extends Command
     /** Estados despachables (el relay los toma): coincide con OutboxStatus::dispatchable(). */
     private const DISPATCHABLE = ['pending', 'failed'];
 
-    public function handle(DatabaseManager $db): int
+    public function handle(DatabaseManager $db, RecordDomainEvents $record, Clock $clock): int
     {
         $connection = $db->connection();
 
@@ -92,7 +97,34 @@ final class OutboxHealthCommand extends Command
             $metrics['oldest_overdue_lag_seconds'],
         );
 
+        // Aviso proactivo: ante un estado no sano, emite al outbox para que notificaciones avise al
+        // supervisor. No altera el código de salida ni la salida (tolerante; de-dup por check+día aguas abajo).
+        $this->emitAlert($record, $clock, $alarms);
+
         return $this->report($metrics, $alarms);
+    }
+
+    /**
+     * Emite `ops.health_alert` al outbox cuando hay alarmas. Tolerante: un fallo al persistir el evento no
+     * rompe el latido de salud (el log y el código de salida se mantienen).
+     *
+     * @param list<string> $alarms
+     */
+    private function emitAlert(RecordDomainEvents $record, Clock $clock, array $alarms): void
+    {
+        if ($alarms === []) {
+            return;
+        }
+
+        try {
+            $detectedAt = $clock->now()->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:sP');
+            $record->record(
+                [new OpsHealthAlert('outbox', 'unhealthy', implode('; ', $alarms), $detectedAt)],
+                'ops.health',
+            );
+        } catch (Throwable) {
+            // Silencioso a propósito: el aviso es best-effort; la salud sigue reportándose igual.
+        }
     }
 
     /**

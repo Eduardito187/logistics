@@ -35,11 +35,12 @@ final class OrderMapper
             (bool) ($record->contract_signed ?? false),
             (bool) ($record->initial_paid ?? false),
             $record->order_reference,
+            (int) ($record->discount_cents ?? 0),
         );
     }
 
     /**
-     * @return array{id: string, customer_id: ?string, status: string, order_reference: ?string, currency: string, shipment_requested: bool, financing: string, contract_signed: bool, initial_paid: bool, ship_to: array{customer_name: string, address_text: string, reference: ?string, phone: ?string, email: ?string}, lines: list<array{sku: string, product_name: string, unit_price_cents: int, quantity: int}>}
+     * @return array{id: string, customer_id: ?string, status: string, order_reference: ?string, currency: string, discount_cents: int, shipment_requested: bool, financing: string, contract_signed: bool, initial_paid: bool, ship_to: array{customer_name: string, address_text: string, reference: ?string, phone: ?string, email: ?string}, lines: list<array{sku: string, product_name: string, unit_price_cents: int, quantity: int}>}
      */
     public function toRow(Order $order): array
     {
@@ -49,6 +50,7 @@ final class OrderMapper
             'status' => $order->status()->value,
             'order_reference' => $order->reference(),
             'currency' => $order->currency(),
+            'discount_cents' => $order->discountCents(),
             'shipment_requested' => $order->shipmentRequested(),
             'financing' => $order->financing()->value,
             'contract_signed' => $order->contractSigned(),

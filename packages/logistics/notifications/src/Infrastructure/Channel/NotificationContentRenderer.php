@@ -30,6 +30,9 @@ final readonly class NotificationContentRenderer
         private MessageTemplateRepository $templates,
         private NotificationVariableProvider $variables,
         private string $defaultLocale,
+        // I4: si está activo, los textos POR DEFECTO de los hitos en ruta anexan la ETA predictiva (C3)
+        // cuando el envío la tiene. Apagado por defecto: sin plantilla, el texto queda igual que hoy.
+        private bool $appendEtaToDefaults = false,
     ) {}
 
     public function render(Notification $notification, Channel $channel): RenderedMessage
@@ -53,13 +56,50 @@ final readonly class NotificationContentRenderer
             return $template->render($variables);
         }
 
-        return $this->defaultFor($notification->messageType());
+        return $this->defaultFor($notification->messageType(), $variables);
     }
 
     /**
-     * Texto por defecto por tipo de mensaje cuando no hay plantilla cargada (P1-NOT-08).
+     * Texto por defecto por tipo de mensaje cuando no hay plantilla cargada (P1-NOT-08). Si el flag de
+     * ETA en defaults está activo y el envío trae ETA, anexa la hora estimada a los hitos en ruta (I4).
+     *
+     * @param array<string, string> $variables
      */
-    private function defaultFor(MessageType $messageType): RenderedMessage
+    private function defaultFor(MessageType $messageType, array $variables): RenderedMessage
+    {
+        $rendered = $this->baseDefaultFor($messageType);
+
+        return $this->withEtaWhenApplicable($rendered, $messageType, $variables);
+    }
+
+    /**
+     * Anexa la ETA al cuerpo del aviso por defecto SOLO para hitos en ruta y SOLO si el flag está activo y
+     * hay ETA. Mantiene el asunto; no toca el resto de los tipos ni el comportamiento con el flag apagado.
+     *
+     * @param array<string, string> $variables
+     */
+    private function withEtaWhenApplicable(RenderedMessage $rendered, MessageType $messageType, array $variables): RenderedMessage
+    {
+        if (!$this->appendEtaToDefaults) {
+            return $rendered;
+        }
+
+        $eta = trim($variables['eta'] ?? '');
+        $isEnRouteMilestone = in_array($messageType, [MessageType::EnRoute, MessageType::Arriving, MessageType::DelayedEnRoute], true);
+        if ($eta === '' || !$isEnRouteMilestone) {
+            return $rendered;
+        }
+
+        return RenderedMessage::of(
+            $rendered->subject,
+            rtrim($rendered->body).' Llegada estimada: '.$eta.'.',
+        );
+    }
+
+    /**
+     * Texto base por defecto por tipo de mensaje (sin ETA).
+     */
+    private function baseDefaultFor(MessageType $messageType): RenderedMessage
     {
         return match ($messageType) {
             MessageType::PurchaseConfirmed => RenderedMessage::of('¡Compra confirmada!', 'Recibimos tu compra y ya la estamos preparando. ¡Gracias por elegir Dismac!'),

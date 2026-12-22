@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Features\FeatureFlags;
 use App\Outbox\DailyKpisCacheInvalidator;
 use App\Outbox\DashboardRealtimeObserver;
 use App\Outbox\InboxRealtimeObserver;
 use App\Outbox\PickingRealtimeObserver;
 use App\Outbox\StoreRealtimeObserver;
 use App\Support\Staff\StaffCity;
+use App\Tracking\TelemetryPublicEtaReader;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Execution\Infrastructure\Realtime\LoadingUpdatedObserver;
 use Logistics\Execution\Infrastructure\Realtime\RouteUpdatedObserver;
 use Logistics\Network\Infrastructure\Persistence\Eloquent\NodeRecord;
+use Logistics\Telemetry\Application\Contract\ShipmentEtaProjectionReader;
 use Logistics\Telemetry\Infrastructure\Realtime\AlertsUpdatedObserver;
+use Logistics\Tracking\Application\Contract\PublicEtaReader;
 use Logistics\Tracking\Infrastructure\Realtime\TrackingUpdatedObserver;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,7 +30,30 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Feature flags runtime in-house (ADR 013): singleton. Octane-safe (sin estáticas memoizadoras;
+        // el cacheo vive en la caché de la aplicación, no en el objeto).
+        $this->app->singleton(FeatureFlags::class);
+
+        $this->bindPublicTrackingEta();
+    }
+
+    /**
+     * ETA predictiva en la página pública (L1). El contexto de seguimiento liga por defecto un lector nulo
+     * (payload con ETA en null). Solo cuando `TRACKING_PUBLIC_ETA_ENABLED` está encendido, el composition
+     * root lo sustituye por el adaptador que lee la ETA ya calculada por telemetry (Track C / C3) — cruce de
+     * dos contextos, por eso vive en `app/`. La provenance "predictiva" depende del flag de tráfico de C3.
+     */
+    private function bindPublicTrackingEta(): void
+    {
+        if (!(bool) config('logistics-tracking.public_eta.enabled', false)) {
+            return;
+        }
+
+        $this->app->bind(PublicEtaReader::class, static fn ($app): TelemetryPublicEtaReader => new TelemetryPublicEtaReader(
+            $app->make(ShipmentEtaProjectionReader::class),
+            (int) config('logistics-tracking.public_eta.window_minutes', 15),
+            (bool) config('logistics-telemetry.eta.traffic_aware', false),
+        ));
     }
 
     /**

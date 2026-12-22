@@ -27,8 +27,19 @@ final class StreetStatsFactory extends Factory
         $lat = $this->faker->randomFloat(7, -17.80, -17.30);
         $lng = $this->faker->randomFloat(7, -66.25, -66.10);
 
+        $hour = $this->faker->numberBetween(6, 20);
         $histogram = array_fill(0, 24, 0);
-        $histogram[$this->faker->numberBetween(6, 20)] = $samples;
+        $histogram[$hour] = $samples;
+
+        // Velocidad por hora coherente con el histograma: toda la masa de muestras cae en la misma franja,
+        // con su suma de velocidades (media ≈ avg). Las demás franjas quedan vacías.
+        $speedByHour = array_fill(0, 24, ['samples' => 0, 'sum_speed_kph' => 0.0]);
+        $speedByHour[$hour] = ['samples' => $samples, 'sum_speed_kph' => round($avg * $samples, 4)];
+
+        // Velocidad por (día, hora) coherente con lo anterior (C3-evo): toda la masa cae en un día y su hora.
+        $dow = $this->faker->numberBetween(0, 6);
+        $speedByDowHour = array_fill(0, 7, array_fill(0, 24, ['samples' => 0, 'sum_speed_kph' => 0.0]));
+        $speedByDowHour[$dow][$hour] = ['samples' => $samples, 'sum_speed_kph' => round($avg * $samples, 4)];
 
         return [
             'id' => StreetSegmentId::generate()->toString(),
@@ -44,6 +55,8 @@ final class StreetStatsFactory extends Factory
             'total_seconds' => $samples * $this->faker->numberBetween(10, 40),
             'last_sampled_at' => $this->faker->dateTimeThisMonth(),
             'hour_histogram' => $histogram,
+            'speed_by_hour' => $speedByHour,
+            'speed_by_dow_hour' => $speedByDowHour,
         ];
     }
 

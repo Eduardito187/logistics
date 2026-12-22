@@ -42,7 +42,8 @@ final class AutoPlanNightlyCommand extends Command
     /** @var string */
     protected $signature = 'logistics:planning:auto-plan
         {--date= : Día a planificar (Y-m-d); por defecto, mañana en America/La_Paz}
-        {--strategy= : optimization|slots; por defecto, el de la configuración}';
+        {--strategy= : optimization|slots; por defecto, el de la configuración}
+        {--department= : Acotar la corrida a un departamento/ciudad (código o nombre); por defecto, todos}';
 
     /** @var string */
     protected $description = 'Dispara el auto-planificador del día (por defecto, mañana) de forma idempotente';
@@ -62,6 +63,7 @@ final class AutoPlanNightlyCommand extends Command
             $commandBus->dispatch(new GenerateDailyPlan(
                 planDate: $date->toString(),
                 strategy: $strategy->value,
+                department: $this->departmentOption(),
             ));
         } catch (PlanningException $exception) {
             $this->error("No se pudo disparar el auto-plan del {$date->toString()}: {$exception->getMessage()}");
@@ -108,5 +110,16 @@ final class AutoPlanNightlyCommand extends Command
             : (string) $config->get('logistics-planning.auto_planner.nightly.strategy', PlanStrategy::Optimization->value);
 
         return PlanStrategy::fromString($value);
+    }
+
+    /**
+     * Alcance por departamento de la corrida: el de --department, o null (todos los departamentos). El
+     * código se normaliza al resolver los parámetros (settings), así que acepta código o nombre.
+     */
+    private function departmentOption(): ?string
+    {
+        $option = $this->option('department');
+
+        return is_string($option) && trim($option) !== '' ? trim($option) : null;
     }
 }

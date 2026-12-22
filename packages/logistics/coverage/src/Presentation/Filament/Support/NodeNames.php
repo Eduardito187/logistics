@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\Coverage\Presentation\Filament\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve la ETIQUETA legible de un nodo de la red ("name (code)") a partir de su id (UUID de
@@ -21,9 +21,6 @@ use Illuminate\Support\Facades\DB;
  */
 final class NodeNames
 {
-    /** Vida del caché del mapa (segundos); los nodos casi no cambian, 60s de staleness es aceptable. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Etiqueta de un nodo por su id, o null si el id es vacío o el nodo ya no existe en Network.
      */
@@ -44,9 +41,8 @@ final class NodeNames
      */
     private static function map(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:node-names:coverage',
-            self::CACHE_TTL_SECONDS,
             static function (): array {
                 try {
                     return DB::table('network_nodes')

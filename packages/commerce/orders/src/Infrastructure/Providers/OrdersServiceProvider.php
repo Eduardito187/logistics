@@ -20,6 +20,7 @@ use Commerce\Orders\Application\Command\SignOrderContract\SignOrderContract;
 use Commerce\Orders\Application\Command\SignOrderContract\SignOrderContractHandler;
 use Commerce\Orders\Application\Contract\CartSnapshotReader;
 use Commerce\Orders\Application\Contract\PaymentScheduleReader;
+use Commerce\Orders\Application\Contract\PromotionEvaluator;
 use Commerce\Orders\Application\Query\GetOrder\GetOrder;
 use Commerce\Orders\Application\Query\GetOrder\GetOrderHandler;
 use Commerce\Orders\Application\Query\ListOrders\ListOrders;
@@ -28,6 +29,7 @@ use Commerce\Orders\Domain\Contract\OrderRepository;
 use Commerce\Orders\Infrastructure\Console\BackfillOrdersFromShipmentsCommand;
 use Commerce\Orders\Infrastructure\Console\ExpireUnpaidOrdersCommand;
 use Commerce\Orders\Infrastructure\Persistence\Eloquent\Repository\EloquentOrderRepository;
+use Commerce\Orders\Infrastructure\Promotions\BusPromotionEvaluator;
 use Commerce\Orders\Infrastructure\ReadModel\DbCartSnapshotReader;
 use Commerce\Orders\Infrastructure\ReadModel\DbPaymentScheduleReader;
 use Illuminate\Support\ServiceProvider;
@@ -63,6 +65,8 @@ final class OrdersServiceProvider extends ServiceProvider
         $this->app->bind(CartSnapshotReader::class, DbCartSnapshotReader::class);
         // Lectura cruzada read-only del pago iniciado para la expiración por método (ADR 020).
         $this->app->bind(PaymentScheduleReader::class, DbPaymentScheduleReader::class);
+        // Evaluación de promociones por el bus CQRS: congela el descuento en la orden al checkout.
+        $this->app->bind(PromotionEvaluator::class, BusPromotionEvaluator::class);
     }
 
     public function boot(): void

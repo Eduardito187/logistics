@@ -8,6 +8,7 @@ use App\Filament\Pages\DispatchGuide;
 use App\Filament\Pages\OrderPipeline;
 use App\Filament\Pages\ReceiveGuide;
 use App\Filament\Pages\SimpleStart;
+use App\Filament\Pages\WarehouseHub;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
 
 /**
@@ -35,6 +36,9 @@ final class MobileNavItems
             [ReceiveGuide::class, __('Receive'), 'heroicon-o-inbox-arrow-down'],
             [LiveFleetMap::class, __('Map'), 'heroicon-o-map'],
             [OrderPipeline::class, __('Orders'), 'heroicon-o-shopping-bag'],
+            // Almacén: para roles de campo (preparador/almacén) que no ven las tareas de oficina de arriba,
+            // su hub aparece al alcance del pulgar; con la barra llena (5) no desplaza a nadie.
+            [WarehouseHub::class, __('Warehouse'), 'heroicon-o-building-office-2'],
         ];
 
         $current = request()->url();

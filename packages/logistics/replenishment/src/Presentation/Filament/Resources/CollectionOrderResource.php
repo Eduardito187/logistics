@@ -19,8 +19,6 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema as DbSchema;
 use Logistics\Replenishment\Application\Command\CancelCollectionOrder\CancelCollectionOrder;
 use Logistics\Replenishment\Application\Command\DispatchCollectionOrder\DispatchCollectionOrder;
 use Logistics\Replenishment\Application\Command\MarkCollectionOrderCompleted\MarkCollectionOrderCompleted;
@@ -28,6 +26,7 @@ use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\Collection
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\CreateCollectionOrder;
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\ListCollectionOrders;
 use Logistics\Replenishment\Presentation\Filament\Resources\CollectionOrderResource\Pages\ViewCollectionOrder;
+use Logistics\Replenishment\Presentation\Filament\Support\ReplenishmentReadNames;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
@@ -265,75 +264,41 @@ final class CollectionOrderResource extends Resource
     }
 
     /**
-     * Opciones de nodos de la red, por nombre legible (nunca el UUID).
+     * Opciones de nodos de la red, por nombre legible (nunca el UUID). Mapa cacheado (una query, compartida).
      *
      * @return array<string, string>
      */
     private static function nodeOptions(): array
     {
-        if (!DbSchema::hasTable('network_nodes')) {
-            return [];
-        }
-
-        $options = [];
-        foreach (DB::table('network_nodes')->orderBy('name')->get(['id', 'name', 'code']) as $node) {
-            $options[(string) $node->id] = (string) $node->name.' ('.(string) $node->code.')';
-        }
-
-        return $options;
+        return ReplenishmentReadNames::nodeMap();
     }
 
     /**
-     * Etiqueta legible de un nodo por su id (nombre + código); si no resuelve, cae al propio valor.
+     * Etiqueta legible de un nodo por su id (nombre + código). Resuelve contra el mapa cacheado por-página
+     * (sin una query por fila); si no resuelve, cae al propio valor.
      */
     private static function nodeLabel(string $nodeId): string
     {
-        $nodeId = trim($nodeId);
-        if ($nodeId === '' || !DbSchema::hasTable('network_nodes')) {
-            return $nodeId;
-        }
-        $node = DB::table('network_nodes')->where('id', $nodeId)->first(['name', 'code']);
-        if ($node === null) {
-            return $nodeId;
-        }
-
-        return (string) $node->name.' ('.(string) $node->code.')';
+        return ReplenishmentReadNames::nodeLabel($nodeId);
     }
 
     /**
-     * Opciones de vehículos de la flota propia, por placa legible (nunca el UUID).
+     * Opciones de vehículos de la flota propia, por placa legible (nunca el UUID). Mapa cacheado.
      *
      * @return array<string, string>
      */
     private static function vehicleOptions(): array
     {
-        if (!DbSchema::hasTable('fleet_vehicles')) {
-            return [];
-        }
-
-        $options = [];
-        foreach (DB::table('fleet_vehicles')->orderBy('plate')->get(['id', 'plate']) as $vehicle) {
-            $options[(string) $vehicle->id] = (string) $vehicle->plate;
-        }
-
-        return $options;
+        return ReplenishmentReadNames::vehicleMap();
     }
 
     /**
-     * Etiqueta legible de un vehículo por su id (placa); si no resuelve o es nulo, cae a un guion.
+     * Etiqueta legible de un vehículo por su id (placa). Resuelve contra el mapa cacheado por-página; si no
+     * resuelve o es nulo, cae a un guion/el propio valor.
      */
     private static function vehicleLabel(?string $vehicleId): string
     {
-        $vehicleId = trim((string) $vehicleId);
-        if ($vehicleId === '' || !DbSchema::hasTable('fleet_vehicles')) {
-            return $vehicleId === '' ? '—' : $vehicleId;
-        }
-        $vehicle = DB::table('fleet_vehicles')->where('id', $vehicleId)->first(['plate']);
-        if ($vehicle === null) {
-            return $vehicleId;
-        }
-
-        return (string) $vehicle->plate;
+        return ReplenishmentReadNames::vehicleLabel($vehicleId);
     }
 
     private static function statusColor(string $state): string

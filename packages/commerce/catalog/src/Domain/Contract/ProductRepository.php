@@ -41,4 +41,18 @@ interface ProductRepository
      * @return list<Product>
      */
     public function listByStatus(ProductStatus $status): array;
+
+    /**
+     * Página de productos (opcionalmente filtrados por estado) con el recorte bajado a SQL (LIMIT/OFFSET).
+     * Se usa al paginar (E-02): evita materializar toda la tabla en memoria.
+     *
+     * @return list<Product>
+     */
+    public function filter(?ProductStatus $status, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Total de productos que cumplen el filtro (COUNT(*) con el MISMO WHERE que `filter`), para armar la
+     * meta de paginación sin recorrer toda la tabla.
+     */
+    public function countFilter(?ProductStatus $status): int;
 }

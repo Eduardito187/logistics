@@ -80,6 +80,11 @@ function suggestStore(array $layout, array $bins, array $activeIds, array $stock
             );
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return count($this->stockingIds);
+        }
+
         public function inventoryByLocation(string $locationId): array
         {
             return [];

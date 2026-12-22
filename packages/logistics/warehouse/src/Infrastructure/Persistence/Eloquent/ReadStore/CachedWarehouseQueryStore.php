@@ -61,6 +61,14 @@ final readonly class CachedWarehouseQueryStore implements WarehouseQueryStore
         return $this->inner->locationsForSku($sku, $nodeId, $withStockOnly, $limit, $offset);
     }
 
+    public function countLocationsForSku(
+        string $sku,
+        ?string $nodeId = null,
+        bool $withStockOnly = true,
+    ): int {
+        return $this->inner->countLocationsForSku($sku, $nodeId, $withStockOnly);
+    }
+
     public function warehouseLayoutAt(string $nodeId, string $at): array
     {
         return $this->inner->warehouseLayoutAt($nodeId, $at);

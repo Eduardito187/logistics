@@ -124,6 +124,71 @@ completa verde). Los agentes siguen SIN correr nada; el coordinador es el único
   tenía Soketi (protocolo Pusher) andando; el push FCM del aviso también existía. Brief: "verificá primero
   si ya existe y reportalo con archivo:línea; no agregues dependencias si hay algo utilizable".
 
+## Olas de COBERTURA (agentes que solo escriben tests — aprendido 16-17/12, [[coverage-push-olas3-4-dic16]])
+
+Cuando el dueño pide "subir cobertura / llenar de tests los archivos a 0%":
+- **El grep por short-name de clase contra `tests/` SOBRE-REPORTA el 0% muchísimo:** handlers (Command/Query) y
+  Controllers se ejercitan INDIRECTO vía CommandBus/QueryBus y rutas en los Feature existentes. El grep no los ve,
+  el bus sí los corre. Lo único que el grep mide fiable es **Domain** (VO/enum/event, package-local). Para el resto
+  **correr `--coverage` UNA vez ANTES de otra ola a ciegas** (si no, se duplica cobertura = gold-plating).
+- **Medición con pcov, no xdebug:** `--coverage` pelado falla con "Unable to get coverage using Xdebug" (xdebug.mode
+  sin valor). Forzar pcov (más rápido): `php -d memory_limit=-1 -d pcov.enabled=1 -d xdebug.mode=off ./vendor/bin/pest --coverage --coverage-html storage/coverage`.
+- **Particionar por package disjunto**, un agente por cluster. Patrones de test ROI: render-smoke Filament
+  (`Filament::setCurrentPanel('admin')` + user Admin + `withoutVite()` + `Livewire::test(ListX)->assertOk()`),
+  Domain puro (cases/from/tryFrom/label/toArray), round-trip de repo Eloquent save→find (cubre mappers indirecto).
+- **Gate de PostgreSQL:** SIEMPRE `if (config('database.default') !== 'pgsql') $this->markTestSkipped(...)` DENTRO de
+  `beforeEach`. NUNCA `->skip(config(...), ...)` encadenado: evalúa `config()` en colección (antes del boot) →
+  "Target class [config] does not exist". (`->skip(env('DB_CONNECTION') !== 'pgsql', ...)` NO rompe porque `env()`
+  es función plana, pero el patrón canónico es el `markTestSkipped`.)
+- **`DB::table()->insert()` crudo del agente omite columnas NOT NULL** → `23502 null value in column`, y Postgres
+  solo reporta la PRIMERA que falta (el error del CI nombra una sola, pero suelen faltar varias). Antes de dar por
+  bueno un test con insert crudo contra tabla real: `grep` la migración por `$table->...()` SIN `->nullable()` y
+  llenar TODAS. Preferir factories cuando existan. Briefear a los agentes: "insert crudo = lista las NOT NULL".
+- **`Storage::fake('disk')` SÍ soporta `temporaryUrl`** (devuelve `/path?expiration=...`, no cae al fallback de ruta
+  firmada): no asertar la ruta firmada del backend con un disco fake.
+- **Hooks `saving()` de Eloquent autollenan campos** (ej. `User::city` desde `node_id`): un test que quiere el campo
+  null para probar un backfill debe adjuntar la FK por `DB::table()->update()` (sin eventos), no por factory.
+
+## Olas de REDISEÑO de UX del admin Filament (aprendido 2026-12-17, [[stock-warehouse-redesign-dic17]])
+
+Cuando el dueño pide "mejorá/hacé más fluido/intuitivo todo X" (una superficie del admin, p.ej. stock/almacén):
+- **MAPEAR con Explore ANTES de planear y lanzar** (2-3 en paralelo, uno por territorio): pantallas + fricciones,
+  catálogo de lecturas (Query→ReadModel→shape) y comandos reutilizables, y los puntos de integración del host. El
+  hallazgo típico: **el backend YA EXISTE** (buses, resolución de barcode, sugerencias, planes) y hasta está expuesto
+  por HTTP para la app → el rediseño es **puro re-cableado de presentación, sin tocar dominio** (bajo riesgo). No
+  construir lecturas nuevas a ciegas antes de confirmar que no existen.
+- **Pasá el PLAN al dueño antes de lanzar** aunque ya haya aprobado "por olas": territorios, qué se reusa, qué falta
+  crear, secuencia. Es barato y evita construir lo que no quería.
+- **Partir UN package por ARCHIVO para paralelizar**: si un package tiene varias superficies (p.ej. warehouse:
+  scanners vs cockpit), dos agentes corren en paralelo con territorios de archivo DISJUNTOS (agente A: PutAwayScan/
+  CycleCount/PickingWorklist; agente B: WarehouseCockpit + sus read-services). Decíselo explícito: "NO toques el
+  archivo X del otro agente". Un read-service que solo toca un agente, puede extenderlo.
+- **Las Pages de los bounded contexts se registran A MANO** en `app/Providers/Filament/AdminPanelProvider.php`
+  dentro de `->pages([...])` (los Resources SÍ se auto-descubren por `discoverResources`, las Pages NO). Una Page
+  NUEVA de un package la registra el **coordinador** ahí (import + entrada), la cablea como tarjeta del hub de su
+  sección (`cards()` con `BuildsTaskCards`) y le pone `shouldRegisterNavigation()=false` (patrón "tucado"). El agente
+  solo crea la Page y devuelve el FQCN.
+- **Señal viva de un hub**: `App\Filament\Support\PendingWorkCounts` (enteros cacheados TTL corto, tolerante a 0) +
+  `getNavigationBadge()/getNavigationBadgeColor()` en el hub (molde `InboundSupplyHub`). Reusa un read-side existente;
+  OJO si es método de INSTANCIA (`(new WarehouseHealthReport)->metrics()`), no estático.
+- **Buscador global ⌘K**: fuentes nuevas en `App\Support\Cockpit\GlobalSearch` (cada una en su try/catch, tolerante) +
+  resolución de URL por `type` en `SearchController::url()`. Para una entidad SIN ficha propia (p.ej. un SKU, cuyo
+  stock es por lote), llevar al listado con búsqueda: `Resource::getUrl('index').'?tableSearch='.rawurlencode($id)`.
+- **Recargas "no es app web"**: con `->spa()` activo, el culpable suele ser un `<a href>`/`window.location` SIN
+  `wire:navigate` en una vista a mano (el peor: el command palette, que navega en JS → usar
+  `window.Livewire.navigate(url)` con fallback). Barrer `window.location`, `location.href`, `<a href` sin
+  `wire:navigate` en las vistas de la superficie.
+- **Tabla a mano → nativa Filament**: molde `app/Filament/Pages/StockReconciliation.php` (`->records()` custom-data +
+  `LengthAwarePaginator` en memoria). Gotcha PHPStan 8 que pega SIEMPRE: anotar
+  `/** @var array<string, array<string, mixed>> $records */` (covarianza del paginador, ver
+  [[filament-v4-component-gotchas]] #16).
+- **Scanner scan-first** (reemplaza modal-first): cuerpo con input de código SIEMPRE enfocado (Alpine `x-ref` +
+  re-foco por evento Livewire), Enter del lector confirma, recuerda el nodo entre escaneos, feed vivo de "últimos N".
+  No driveable por tests (pedir verificación en navegador); los tests cubren el método de submit + el efecto.
+- **Cierre**: el coordinador hace el host compartido en UNA pasada (registro de Pages, tarjetas de hub, GlobalSearch,
+  PendingWorkCounts, MobileNavItems, batch es.json), y avisa que hay que **`npm run build`** para que el tema tome las
+  clases Tailwind de las vistas nuevas antes de revisar ([[ci-docker-vite-gotchas]]).
+
 ## Olas grandes multi-package (aprendido en la tanda de sockets 2026-11-16)
 
 - **Fundación compartida PRIMERO, y la hace el coordinador**, no un agente: si varios temas/eventos usan un
@@ -144,6 +209,29 @@ completa verde). Los agentes siguen SIN correr nada; el coordinador es el único
   tiempo → dos filas del mismo ms colisionan en un índice único). Ponerlo en el brief.
 - **Agregar una clave a un ReadModel** rompe tests que afirman el shape exacto (`toBe([...])`): el coordinador
   los busca y actualiza al integrar (una cadena `->and()->toBe()` esconde los fallos siguientes tras el primero).
+
+## Cerrar una ola cuyos tests se dejaron "para el final" (aprendido 2026-12-22, olas 3/4)
+
+Cuando el dueño dice "deja los tests para el final" y después corre la suite COMPLETA, aparece una cascada de
+fallas que NINGÚN gate acotado ve (dependen de cargar todo el repo en un proceso o de booteos repetidos). Las
+fue destapando una por una, gate por gate. Lista de caza + fixes en [[pest-full-suite-gotchas]]; en resumen,
+antes de reportar una ola como cerrada, grepear y arreglar:
+- `const` de nivel de archivo en `routes/console.php` (re-inclusión → "already defined"; usar `define()` guardado).
+- helper global duplicado entre tests (`function x()` en 2 archivos → "Cannot redeclare"; prefijo único).
+- `it(...)->toThrow(X)` (no existe; es `->throws(X)`).
+- método `private` que pisa uno `public` de la clase base `Command` (p. ej. `fail()`).
+- CLAVE DUPLICADA en `openapi/v1.yaml`: pyyaml la dedup silenciosa y pasa, **Symfony YAML la rechaza** y
+  `ApiContractTest` da 500 en todos sus casos → validar SIEMPRE con Symfony YAML, no solo pyyaml
+  ([[openapi-contract-conventions]]).
+- tests de forma/firma que un cambio de feature de la ola rompió (constructor con params nuevos, factory con
+  firma nueva, ReadModel con claves nuevas, default conservador que cambia el veredicto esperado).
+
+Dos lecciones de proceso:
+- **Correr los gates en contenedor efímero cuando el host no tiene PHP:** `composer:2` para instalar vendor, pero
+  PHPStan válido SOLO bajo `php:8.4-cli` (composer:2 trae PHP 8.5 → falsos positivos). Ver [[docker-php-version-for-gates]].
+- **Un fix en el working tree NO es un fix de CI hasta que aterriza en el remoto.** Si el dueño commitea él los
+  cambios y deja alguno afuera (p. ej. `composer.lock`), CI repite la MISMA falla. Cuando re-pega un gate ya
+  "arreglado", `git fetch` y comparar el remoto real ANTES de retocar nada — suele faltar commit+push, no un cambio.
 
 ## Olas grandes con CONTEXTOS NUEVOS (aprendido 2026-12-01/02: olas 0-6 fulfillment, ~17 agentes, 3 olas)
 

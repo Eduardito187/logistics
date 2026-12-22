@@ -31,11 +31,13 @@ final class StreetStatsMapper
             $record->total_seconds,
             $lastSampledAt,
             $this->toHistogram($record->hour_histogram),
+            $this->toSpeedByHour($record->speed_by_hour),
+            $this->toSpeedByDowHour($record->speed_by_dow_hour),
         );
     }
 
     /**
-     * @return array{id: string, segment_key: string, name: string|null, geometry: list<array{lat: float, lng: float}>, sample_count: int, avg_speed_kph: float, min_speed_kph: float, total_seconds: int, last_sampled_at: DateTimeImmutable|null, hour_histogram: list<int>}
+     * @return array{id: string, segment_key: string, name: string|null, geometry: list<array{lat: float, lng: float}>, sample_count: int, avg_speed_kph: float, min_speed_kph: float, total_seconds: int, last_sampled_at: DateTimeImmutable|null, hour_histogram: list<int>, speed_by_hour: list<array{samples: int, sum_speed_kph: float}>, speed_by_dow_hour: list<list<array{samples: int, sum_speed_kph: float}>>}
      */
     public function toRow(StreetSegmentStats $stats): array
     {
@@ -50,6 +52,8 @@ final class StreetStatsMapper
             'total_seconds' => $stats->totalSeconds(),
             'last_sampled_at' => $stats->lastSampledAt(),
             'hour_histogram' => $stats->hourHistogram(),
+            'speed_by_hour' => $stats->speedByHour(),
+            'speed_by_dow_hour' => $stats->speedByDowHour(),
         ];
     }
 
@@ -89,5 +93,52 @@ final class StreetStatsMapper
             static fn (mixed $count): int => is_numeric($count) ? (int) $count : 0,
             $histogram,
         ));
+    }
+
+    /**
+     * Normaliza la velocidad-por-hora leída del JSON a `list<array{samples: int, sum_speed_kph: float}>`.
+     * Columna ADITIVA: una fila previa a la migración llega null/ausente y devuelve lista vacía (el dominio
+     * la completa a 24 franjas vacías).
+     *
+     * @return list<array{samples: int, sum_speed_kph: float}>
+     */
+    private function toSpeedByHour(mixed $speedByHour): array
+    {
+        if (!is_array($speedByHour)) {
+            return [];
+        }
+
+        $buckets = [];
+        foreach ($speedByHour as $bucket) {
+            $samples = is_array($bucket) ? ($bucket['samples'] ?? 0) : 0;
+            $sum = is_array($bucket) ? ($bucket['sum_speed_kph'] ?? 0.0) : 0.0;
+            $buckets[] = [
+                'samples' => is_numeric($samples) ? (int) $samples : 0,
+                'sum_speed_kph' => is_numeric($sum) ? (float) $sum : 0.0,
+            ];
+        }
+
+        return $buckets;
+    }
+
+    /**
+     * Normaliza la velocidad por (día, hora) leída del JSON a `list<list<array{samples, sum_speed_kph}>>`.
+     * Columna ADITIVA: una fila previa a la migración llega null/ausente y devuelve lista vacía (el dominio
+     * la completa a 7×24 celdas vacías). Reusa `toSpeedByHour` para cada día.
+     *
+     * @return list<list<array{samples: int, sum_speed_kph: float}>>
+     */
+    private function toSpeedByDowHour(mixed $speedByDowHour): array
+    {
+        if (!is_array($speedByDowHour)) {
+            return [];
+        }
+
+        $days = [];
+        foreach ($speedByDowHour as $hours) {
+            $days[] = $this->toSpeedByHour($hours);
+        }
+
+        return $days;
     }
 }

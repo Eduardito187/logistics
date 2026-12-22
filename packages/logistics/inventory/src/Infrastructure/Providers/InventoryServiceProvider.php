@@ -17,8 +17,12 @@ use Logistics\Inventory\Application\Command\ReserveStock\ReserveStock;
 use Logistics\Inventory\Application\Command\ReserveStock\ReserveStockHandler;
 use Logistics\Inventory\Application\Command\TransferStock\TransferStock;
 use Logistics\Inventory\Application\Command\TransferStock\TransferStockHandler;
+use Logistics\Inventory\Application\Query\ForecastSkuDemand\ForecastSkuDemand;
+use Logistics\Inventory\Application\Query\ForecastSkuDemand\ForecastSkuDemandHandler;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromise;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromiseHandler;
+use Logistics\Inventory\Application\Query\GetInventorySummary\GetInventorySummary;
+use Logistics\Inventory\Application\Query\GetInventorySummary\GetInventorySummaryHandler;
 use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPicking;
 use Logistics\Inventory\Application\Query\GetLotsForPicking\GetLotsForPickingHandler;
 use Logistics\Inventory\Application\Query\GetSkuVelocity\GetSkuVelocity;
@@ -61,8 +65,12 @@ final class InventoryServiceProvider extends ServiceProvider
         // Ola I: FEFO (lotes ordenados para picking) y velocity/ABC (lectura derivada del ledger).
         GetLotsForPicking::class => GetLotsForPickingHandler::class,
         GetSkuVelocity::class => GetSkuVelocityHandler::class,
+        // Track C (C2): pronóstico de demanda por SKU (suavizado exponencial sobre el ledger de salidas).
+        ForecastSkuDemand::class => ForecastSkuDemandHandler::class,
         // Ola II: on-hand lógico por almacén (suma de dueños) para la reconciliación físico↔lógico.
         ListLogicalOnHandByWarehouse::class => ListLogicalOnHandByWarehouseHandler::class,
+        // Resumen agregado para los tiles de cabecera del admin (SKUs, on-hand, valor).
+        GetInventorySummary::class => GetInventorySummaryHandler::class,
     ];
 
     public function register(): void

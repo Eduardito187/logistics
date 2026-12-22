@@ -22,6 +22,10 @@ final readonly class AutoSlottingPlanView
     ) {}
 
     /**
+     * Forma primitiva para el borde HTTP y el gemelo 3D. CONTRATO DE API ESTABLE (openapi/v1.yaml): no se le
+     * agregan campos internos (la `key` de idempotencia y la `confidence` del auto-apply NO van acá; la página
+     * y el auto-apply las derivan de los VOs vía {@see self::moveKey()} y {@see SlottingMove::confidence()}).
+     *
      * @return array{node_id: string, count: int, moves: list<array{sku: string, product: string, rotation_class: string, from: array{location_id: string, code: string, path: string, distance_m: ?float}, to: array{location_id: string, code: string, path: string, distance_m: ?float}, gain_m: float, reason: string}>}
      */
     public function toArray(): array
@@ -49,5 +53,16 @@ final readonly class AutoSlottingPlanView
                 'reason' => $move->reason,
             ], $this->moves),
         ];
+    }
+
+    /**
+     * Clave estable de un movimiento (propuesta): hash del SKU y los ids de bin origen→destino. Los ids de
+     * ubicación son UUID globalmente únicos, así que el nodo queda implícito. Fuente única para la página y el
+     * auto-apply: ambos deduplican contra la MISMA clave en el registro de aplicaciones. Interna (nunca se
+     * muestra ni se expone en la API).
+     */
+    public static function moveKey(SlottingMove $move): string
+    {
+        return hash('sha256', $move->sku.'|'.$move->fromLocationId.'|'.$move->toLocationId);
     }
 }

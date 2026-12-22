@@ -124,4 +124,36 @@ return [
         'channel' => env('SLOW_QUERY_LOG_CHANNEL'),
     ],
 
+    // Objetivos de SLO (D2). Fuente de verdad para `logistics:slo:budget`, que lee las métricas RED ya
+    // acumuladas (App\Metrics\MetricsStore) y calcula el presupuesto de error y su quema. Los mismos
+    // objetivos viven como recording rules en .docker/observability/rules.yml y en docs/slo.md: Prometheus
+    // los evalúa por ventana móvil; este comando da una foto ACUMULADA (desde el último reset de contadores)
+    // para el scheduler y la inspección manual, sin depender de Prometheus. Si los cambiás, cambialos en los
+    // tres lugares (acá, rules.yml y slo.md).
+    'slo' => [
+
+        // Disponibilidad = 1 − 5xx / (totales − 4xx). El objetivo define el presupuesto de error
+        // (1 − target): con 0.999, se "permite" 0.1 % de requests válidos en 5xx.
+        'availability' => [
+            'target' => (float) env('SLO_AVAILABILITY_TARGET', 0.999),
+        ],
+
+        // Objetivos de latencia p95 (segundos) por clase, tal como docs/slo.md §3.1. Cada objetivo cae sobre
+        // un límite de bucket del histograma (0.25, 0.5, 1, 2.5) para medir sin error de interpolación.
+        'latency' => [
+            'app_read' => (float) env('SLO_LATENCY_APP_READ_SECONDS', 0.25),
+            'app_write' => (float) env('SLO_LATENCY_APP_WRITE_SECONDS', 1.0),
+            'tracking_public' => (float) env('SLO_LATENCY_PUBLIC_SECONDS', 0.5),
+            'admin' => (float) env('SLO_LATENCY_ADMIN_SECONDS', 2.5),
+        ],
+
+        // Quema del presupuesto (burn rate) = tasa de error / presupuesto. 1× = se gasta exactamente el
+        // presupuesto en la ventana. El comando alarma (exit != 0) si la quema acumulada supera este umbral.
+        'burn_alert_threshold' => (float) env('SLO_BURN_ALERT_THRESHOLD', 1.0),
+
+        // Mínimo de requests VÁLIDOS acumulados para evaluar. Por debajo, fail-open (exit 0, informativo):
+        // con poca muestra la tasa de error no es significativa y no debe disparar una alarma.
+        'min_samples' => (int) env('SLO_MIN_SAMPLES', 100),
+    ],
+
 ];

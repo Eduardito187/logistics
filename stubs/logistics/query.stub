@@ -1,0 +1,17 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Application\Query\{{ name }};
+
+use Logistics\Shared\Application\Query\Query;
+
+/**
+ * TODO: describir la consulta {{ name }} (lado LECTURA de CQRS; parámetros primitivos, sin dominio).
+ */
+final readonly class {{ name }} implements Query
+{
+    public function __construct(
+        public string $id,
+    ) {}
+}

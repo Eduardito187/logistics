@@ -25,12 +25,16 @@ use Logistics\Inventory\Infrastructure\Dispatch\GoodsReceivedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\PurchaseOrderReceivedStockDispatcher;
 use Logistics\Inventory\Infrastructure\Dispatch\ReturnRestockDispatcher;
 use Logistics\Labels\Infrastructure\Outbox\EmitLabelsOnRouteStopAttached;
+use Logistics\Notifications\Infrastructure\Dispatch\ActionableDriftAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\FuelAnomaliesAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\OpsHealthAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\ReadyForPickupNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\ReorderRunCompletedAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\VehicleIncidentNotificationDispatcher;
 use Logistics\Outbox\Infrastructure\Dispatch\FanOutMessageDispatcher;
 use Logistics\Outbox\Infrastructure\Dispatch\NullMessageDispatcher;
@@ -292,6 +296,16 @@ return [
         // → abanico (ver 'fanout'). El prefijo 'carriers.' no tenía ruta: estos nombres exactos la definen.
         'carriers.carrier_shipment_delivered' => FanOutMessageDispatcher::class,
         'carriers.carrier_trip_arrived' => FanOutMessageDispatcher::class,
+        // AUTOMATIZACIÓN (B4/B6): cada evento tiene HOY un solo reactor → ruta directa. Si otro contexto
+        // agrega un segundo reactor a cualquiera, mover esa línea a 'fanout' con FanOutMessageDispatcher.
+        // B4: el barrido de reconciliación detectó drift físico↔lógico → aviso interno al supervisor.
+        'inventory.stock_drift_detected' => ActionableDriftAlertDispatcher::class,
+        // B6: cerró una corrida de auto-reposición (B3) con sugerencias → aviso a compras/supervisor.
+        'replenishment.reorder_run_completed' => ReorderRunCompletedAlertDispatcher::class,
+        // B6: latido de salud no-sano (outbox/almacén) → aviso al supervisor.
+        'ops.health_alert' => OpsHealthAlertDispatcher::class,
+        // C4: el barrido de fleetops detectó anomalías de combustible (rendimiento/capacidad/odómetro) → aviso al supervisor.
+        'fleetops.fuel_anomalies_detected' => FuelAnomaliesAlertDispatcher::class,
     ],
 
     // Abanico por evento: eventos que disparan reacciones en varios contextos a la vez. El
@@ -548,6 +562,22 @@ return [
     // Dispatcher por defecto cuando ningún prefijo de 'routes' matchea: hoy NullMessageDispatcher
     // (solo log), reemplazable por un canal catch-all.
     'default_dispatcher' => NullMessageDispatcher::class,
+
+    // Watchdog de self-healing (B5, comando logistics:outbox:watchdog). Detecta mensajes ATASCADOS
+    // (despachables, sin despachar, con el lease vencido hace rato: un worker los leaseó y murió, o el
+    // backlog dejó de avanzar) y, si auto_redrive está encendido, los re-disponibiliza para el pump.
+    // CONSERVADOR por defecto: con auto_redrive en false SOLO detecta y alarma (exit != 0), como health;
+    // la remediación automática se habilita explícitamente por entorno. El watchdog nunca borra, nunca
+    // toca estados terminales y respeta attempts/backoff.
+    'watchdog' => [
+        // Habilita la remediación automática (redrive). Default FALSE: solo detecta y alarma.
+        'auto_redrive' => (bool) env('OUTBOX_WATCHDOG_AUTO_REDRIVE', false),
+
+        // Segundos que un mensaje despachable puede quedar con su availableAt vencido antes de contar
+        // como atascado. Margen GENEROSO sobre el lease (120s): un mensaje realmente en vuelo tiene su
+        // availableAt en el futuro, así que nunca se re-disponibiliza por error. Default 15 min.
+        'stuck_after_seconds' => (int) env('OUTBOX_WATCHDOG_STUCK_SECONDS', 900),
+    ],
 
     // Poda de retención del outbox (comando logistics:outbox:prune). SOLO estados terminales:
     // dispatched (ventana corta: ya cumplieron su función) y dead_lettered (ventana larga: diagnóstico).

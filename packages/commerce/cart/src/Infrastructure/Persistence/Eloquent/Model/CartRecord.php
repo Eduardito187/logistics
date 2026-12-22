@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string                                                                                               $session_id
  * @property string                                                                                               $status
  * @property string                                                                                               $currency
+ * @property string|null                                                                                          $coupon_code
  * @property list<array{sku: string, product_name: string, unit_price_cents: int, qty: int, subtotal_cents: int}> $lines
  * @property Carbon|null                                                                                          $created_at
  * @property Carbon|null                                                                                          $updated_at

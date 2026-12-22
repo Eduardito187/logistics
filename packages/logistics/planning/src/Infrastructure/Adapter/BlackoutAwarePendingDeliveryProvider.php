@@ -39,9 +39,9 @@ final readonly class BlackoutAwarePendingDeliveryProvider implements PendingDeli
         private QueryBus $queryBus,
     ) {}
 
-    public function pendingFor(PlanDate $date): array
+    public function pendingFor(PlanDate $date, ?string $department = null): array
     {
-        $candidates = $this->inner->pendingFor($date);
+        $candidates = $this->inner->pendingFor($date, $department);
         $day = $date->toString();
 
         // Memo del veredicto de bloqueo por municipio para esta fecha: una sola consulta por municipio

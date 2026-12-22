@@ -11,6 +11,7 @@ use App\Support\Cockpit\ProductHub;
 use App\Support\Cockpit\SettlementsBoard;
 use App\Support\Cockpit\StockReconciliationBoard;
 use App\Support\Cockpit\StoreHome;
+use Illuminate\Support\Facades\Cache;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
@@ -63,4 +64,19 @@ it('SettlementsBoard.overview es tolerante sin liquidaciones', function (): void
 it('StockReconciliationBoard.overview es tolerante con o sin nodo', function (): void {
     expect(app(StockReconciliationBoard::class)->overview(null))->toBeArray()
         ->and(app(StockReconciliationBoard::class)->overview(anId()))->toBeArray();
+});
+
+it('StockReconciliationBoard cachea la reconciliación por nodo (forma primitiva)', function (): void {
+    $id = anId();
+    $board = app(StockReconciliationBoard::class);
+
+    $first = $board->overview($id);
+
+    // Se cachea la forma primitiva (array) por nodo; la segunda lectura sale del caché idéntica.
+    expect(Cache::has('cockpit:stock-reconciliation:'.$id))->toBeTrue()
+        ->and($board->overview($id))->toBe($first);
+
+    // Sin nodo no se consulta ni se cachea.
+    expect($board->overview(null)['has_node'])->toBeFalse()
+        ->and(Cache::has('cockpit:stock-reconciliation:'))->toBeFalse();
 });

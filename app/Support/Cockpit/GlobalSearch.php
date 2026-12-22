@@ -24,8 +24,10 @@ final class GlobalSearch
      */
     public function search(string $query): array
     {
+        // Mínimo 3 caracteres antes de consultar: con menos, el `ilike '%término%'` sobre ~9 tablas sería un
+        // seq scan por tecla con un resultado inútilmente amplio. Por debajo del umbral no se toca la BD.
         $q = trim($query);
-        if (mb_strlen($q) < 2) {
+        if (mb_strlen($q) < 3) {
             return [];
         }
 
@@ -82,6 +84,36 @@ final class GlobalSearch
                     'type' => 'shipment', 'id' => (string) $r->id, 'group' => 'Envíos', 'icon' => 'EN',
                     'title' => (string) ($r->external_id ?: $r->customer_name ?: 'Envío'),
                     'subtitle' => trim((string) $r->customer_name.' · '.self::statusLabel((string) $r->status), ' ·'),
+                ])->all();
+        });
+
+        // Productos — por SKU canónico o nombre del catálogo comercial. El id del resultado es el SKU
+        // (no un UUID): la pantalla de stock se abre buscando por ese SKU.
+        $this->source($out, static function () use ($like): array {
+            return DB::table('commerce_products')
+                ->where(function ($w) use ($like): void {
+                    $w->whereRaw('canonical_sku ilike ?', [$like])
+                        ->orWhereRaw('name ilike ?', [$like]);
+                })
+                ->orderBy('name')->limit(self::PER_GROUP)
+                ->get(['canonical_sku', 'name'])
+                ->map(static fn ($r): array => [
+                    'type' => 'product', 'id' => (string) $r->canonical_sku, 'group' => 'Productos', 'icon' => 'PR',
+                    'title' => (string) ($r->name !== null && $r->name !== '' ? $r->name : $r->canonical_sku),
+                    'subtitle' => 'SKU '.(string) $r->canonical_sku,
+                ])->all();
+        });
+
+        // Ubicaciones de almacén — por código del bin. Lleva a la ficha de la ubicación.
+        $this->source($out, static function () use ($like): array {
+            return DB::table('warehouse_locations')
+                ->whereRaw('code ilike ?', [$like])
+                ->orderBy('code')->limit(self::PER_GROUP)
+                ->get(['id', 'code', 'zone', 'aisle'])
+                ->map(static fn ($r): array => [
+                    'type' => 'location', 'id' => (string) $r->id, 'group' => 'Ubicaciones', 'icon' => 'UB',
+                    'title' => (string) $r->code,
+                    'subtitle' => trim(trim((string) $r->zone).' · '.(string) $r->aisle, ' ·'),
                 ])->all();
         });
 

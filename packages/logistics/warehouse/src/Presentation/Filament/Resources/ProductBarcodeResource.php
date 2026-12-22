@@ -244,8 +244,11 @@ final class ProductBarcodeResource extends Resource
             if ($search !== '') {
                 $fallback->where('sku', 'ilike', '%'.$search.'%');
             }
-            foreach ($fallback->orderBy('sku')->distinct()->limit(self::SEARCH_LIMIT)->pluck('sku') as $sku) {
-                $options[(string) $sku] = WarehouseProductNames::label((string) $sku);
+            // Nombres resueltos EN LOTE para el set de respaldo (un solo WHERE IN), nunca un WHERE por SKU.
+            $skuList = array_values(array_map('strval', $fallback->orderBy('sku')->distinct()->limit(self::SEARCH_LIMIT)->pluck('sku')->all()));
+            $labels = WarehouseProductNames::labels($skuList);
+            foreach ($skuList as $sku) {
+                $options[$sku] = $labels[$sku] ?? $sku;
             }
         } catch (Throwable) {
             return [];

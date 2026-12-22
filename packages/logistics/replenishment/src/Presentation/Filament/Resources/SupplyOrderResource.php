@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Logistics\Replenishment\Presentation\Filament\Resources;
 
-use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
@@ -19,8 +18,6 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema as DbSchema;
 use Logistics\Replenishment\Application\Command\ApproveSupplyOrder\ApproveSupplyOrder;
 use Logistics\Replenishment\Application\Command\CancelSupplyOrder\CancelSupplyOrder;
 use Logistics\Replenishment\Application\Command\MarkSupplyOrderInTransit\MarkSupplyOrderInTransit;
@@ -29,8 +26,8 @@ use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Model\SupplyOrde
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\CreateSupplyOrder;
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\ListSupplyOrders;
 use Logistics\Replenishment\Presentation\Filament\Resources\SupplyOrderResource\Pages\ViewSupplyOrder;
+use Logistics\Replenishment\Presentation\Filament\Support\ReplenishmentReadNames;
 use Logistics\Shared\Application\Command\CommandBus;
-use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 
@@ -261,68 +258,30 @@ final class SupplyOrderResource extends Resource
     }
 
     /**
-     * Opciones de nodos de la red, por nombre legible (nunca el UUID).
+     * Opciones de nodos de la red, por nombre legible (nunca el UUID). Mapa cacheado (una query, compartida).
      *
      * @return array<string, string>
      */
     private static function nodeOptions(): array
     {
-        if (!DbSchema::hasTable('network_nodes')) {
-            return [];
-        }
-
-        $options = [];
-        foreach (DB::table('network_nodes')->orderBy('name')->get(['id', 'name', 'code']) as $node) {
-            $options[(string) $node->id] = (string) $node->name.' ('.(string) $node->code.')';
-        }
-
-        return $options;
+        return ReplenishmentReadNames::nodeMap();
     }
 
     /**
-     * Etiqueta legible de un nodo por su id (nombre + código); si no resuelve, cae al propio valor.
+     * Etiqueta legible de un nodo por su id (nombre + código). Resuelve contra el mapa cacheado por-página
+     * (sin una query por fila); si no resuelve, cae al propio valor.
      */
     private static function nodeLabel(string $nodeId): string
     {
-        $nodeId = trim($nodeId);
-        if ($nodeId === '' || !DbSchema::hasTable('network_nodes')) {
-            return $nodeId;
-        }
-        $node = DB::table('network_nodes')->where('id', $nodeId)->first(['name', 'code']);
-        if ($node === null) {
-            return $nodeId;
-        }
-
-        return (string) $node->name.' ('.(string) $node->code.')';
+        return ReplenishmentReadNames::nodeLabel($nodeId);
     }
 
     /**
-     * Etiqueta legible de un producto: "Nombre · SKU". Enriquece por el catálogo (QueryBus) si está
-     * disponible; si no resuelve, cae al SKU. Nunca muestra "bulto" ni vacío.
+     * Etiqueta legible de un producto: "Nombre · SKU". Cacheada por SKU (nunca "bulto" ni vacío).
      */
     private static function productLabel(string $sku): string
     {
-        $sku = trim($sku);
-        if ($sku === '') {
-            return __('Product');
-        }
-
-        if (class_exists(GetProductBySku::class)) {
-            try {
-                $view = app(QueryBus::class)->ask(new GetProductBySku($sku));
-                if (is_object($view) && method_exists($view, 'toArray')) {
-                    $data = $view->toArray();
-                    $name = is_array($data) && isset($data['name']) ? (string) $data['name'] : '';
-                    if ($name !== '') {
-                        return $name.' · '.$sku;
-                    }
-                }
-            } catch (\Throwable) {
-                // Catálogo no disponible o SKU inexistente: se cae al SKU.
-            }
-        }
-
-        return $sku;
+        return ReplenishmentReadNames::productLabel($sku);
     }
 
     private static function statusColor(string $state): string

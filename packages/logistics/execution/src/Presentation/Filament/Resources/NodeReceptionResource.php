@@ -221,29 +221,29 @@ final class NodeReceptionResource extends Resource
                     ->formatStateUsing(static fn (?string $state): string => NodeNames::label($state) ?? '—'),
                 // Los productos se listan por su etiqueta legible (pedido + índice de producto/pieza), nunca
                 // por el UUID crudo: cada id se resuelve con UnitNames por badge.
+                // Cada conjunto de bultos resuelve sus etiquetas legibles en UN solo WHERE IN (UnitNames::
+                // labelsFor), no por-badge: evita el N+1 al pintar listas de unidades potencialmente grandes.
+                // Siempre nombre + SKU (o "Producto"), nunca el UUID crudo ni vacío.
                 TextEntry::make('expected_unit_ids')
                     ->label(__('Expected units'))
+                    ->state(static fn (NodeReceptionRecord $record): array => array_values(UnitNames::labelsFor($record->expected_unit_ids)))
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => UnitNames::label($state))
                     ->placeholder('—'),
                 TextEntry::make('received_unit_ids')
                     ->label(__('Received units'))
-                    ->state(static fn (NodeReceptionRecord $record): array => self::receivedUnitIds($record))
+                    ->state(static fn (NodeReceptionRecord $record): array => array_values(UnitNames::labelsFor(self::receivedUnitIds($record))))
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => UnitNames::label($state))
                     ->placeholder('—'),
                 TextEntry::make('missing_unit_ids')
                     ->label(__('Missing units'))
-                    ->state(static fn (NodeReceptionRecord $record): array => self::missingUnitIds($record))
+                    ->state(static fn (NodeReceptionRecord $record): array => array_values(UnitNames::labelsFor(self::missingUnitIds($record))))
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => UnitNames::label($state))
                     ->color('danger')
                     ->placeholder('—'),
                 TextEntry::make('surplus_unit_ids')
                     ->label(__('Surplus units'))
-                    ->state(static fn (NodeReceptionRecord $record): array => self::surplusUnitIds($record))
+                    ->state(static fn (NodeReceptionRecord $record): array => array_values(UnitNames::labelsFor(self::surplusUnitIds($record))))
                     ->badge()
-                    ->formatStateUsing(static fn (string $state): string => UnitNames::label($state))
                     ->color('warning')
                     ->placeholder('—'),
                 TextEntry::make('opened_at')->label(__('Opened at'))->dateTime(),

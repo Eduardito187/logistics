@@ -25,7 +25,7 @@ function fakeLogicalStore(array $rows): StockQueryStore
         /** @param list<array{sku: string, on_hand: int, reserved: int, available: int}> $rows */
         public function __construct(private array $rows) {}
 
-        public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array
+        public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array
         {
             return $this->rows;
         }
@@ -59,6 +59,16 @@ function fakeLogicalStore(array $rows): StockQueryStore
         {
             return [];
         }
+
+        public function dailyOutflow(string $sku, ?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to): array
+        {
+            return [];
+        }
+
+        public function inventorySummary(?string $warehouseId = null): array
+        {
+            return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
+        }
     };
 }
 
@@ -88,4 +98,69 @@ it('devuelve lista vacía cuando el almacén no tiene stock', function (): void 
     $handler = new ListLogicalOnHandByWarehouseHandler(fakeLogicalStore([]));
 
     expect($handler->handle(new ListLogicalOnHandByWarehouse(warehouseId: 'wh-vacio')))->toBe([]);
+});
+
+it('reenvía al read store el cursor keyset (afterSku) y el tamaño de página', function (): void {
+    // Store espía: captura los argumentos con que el handler invoca la paginación por keyset.
+    $spy = new class implements StockQueryStore
+    {
+        public ?string $seenAfterSku = null;
+
+        public int $seenLimit = 0;
+
+        public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array
+        {
+            $this->seenLimit = $limit;
+            $this->seenAfterSku = $afterSku;
+
+            return [];
+        }
+
+        public function onHandByOwner(string $warehouseId, string $sku, ?string $ownerPartyId = null, ?string $fulfillmentMode = null): array
+        {
+            return [];
+        }
+
+        public function lots(?string $warehouseId = null, ?string $sku = null, ?string $ownerPartyId = null, ?string $fulfillmentMode = null, int $limit = 100, int $offset = 0): array
+        {
+            return [];
+        }
+
+        public function countLots(?string $warehouseId = null, ?string $sku = null, ?string $ownerPartyId = null, ?string $fulfillmentMode = null): int
+        {
+            return 0;
+        }
+
+        public function availableToPromise(string $warehouseId, string $sku, ?string $ownerPartyId = null): int
+        {
+            return 0;
+        }
+
+        public function lotsForPicking(string $warehouseId, string $sku, string $strategy = 'fefo', ?string $ownerPartyId = null, int $limit = 100): array
+        {
+            return [];
+        }
+
+        public function velocity(?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to, int $limit = 500): array
+        {
+            return [];
+        }
+
+        public function dailyOutflow(string $sku, ?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to): array
+        {
+            return [];
+        }
+
+        public function inventorySummary(?string $warehouseId = null): array
+        {
+            return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
+        }
+    };
+
+    (new ListLogicalOnHandByWarehouseHandler($spy))->handle(
+        new ListLogicalOnHandByWarehouse(warehouseId: 'wh-central', limit: 250, afterSku: 'DIS-9'),
+    );
+
+    expect($spy->seenLimit)->toBe(250)
+        ->and($spy->seenAfterSku)->toBe('DIS-9');
 });

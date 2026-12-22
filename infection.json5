@@ -1,0 +1,32 @@
+// Mutation testing (K2). Mide la CALIDAD de las aserciones, no solo la cobertura de líneas: Infection
+// introduce "mutantes" (cambia un > por >=, un + por -, etc.) y falla si los tests NO lo detectan.
+//
+// Acotado A PROPÓSITO a los contextos NÚCLEO del dominio (lógica de negocio pura, alto valor): correrlo
+// sobre todo el monolito sería lentísimo y ruidoso. Ampliar contexto por contexto a medida que suba el MSI.
+//
+// Uso (en el container, lo corre el dueño):
+//   docker compose exec -T app php -d memory_limit=-1 ./vendor/bin/infection --threads=max --show-mutations
+// Requiere cobertura (pcov/xdebug) y la suite verde. No corre en CI por defecto (es un gate de DX, no de PR).
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": [
+            "packages/logistics/inventory/src/Domain",
+            "packages/logistics/replenishment/src/Domain",
+            "packages/logistics/shipments/src/Domain",
+            "packages/logistics/execution/src/Domain"
+        ]
+    },
+    "mutators": {
+        "@default": true
+    },
+    "testFramework": "pest",
+    "testFrameworkOptions": "--filter=Unit",
+    "minMsi": 60,
+    "minCoveredMsi": 70,
+    "logs": {
+        "text": "storage/logs/infection.log",
+        "summary": "storage/logs/infection-summary.log"
+    },
+    "tmpDir": "storage/framework/testing"
+}

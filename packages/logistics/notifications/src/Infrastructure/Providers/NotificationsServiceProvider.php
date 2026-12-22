@@ -20,6 +20,8 @@ use Logistics\Notifications\Application\Command\QueueNotification\QueueNotificat
 use Logistics\Notifications\Application\Command\QueueNotification\QueueNotificationHandler;
 use Logistics\Notifications\Application\Command\ResetMessageTypeRule\ResetMessageTypeRule;
 use Logistics\Notifications\Application\Command\ResetMessageTypeRule\ResetMessageTypeRuleHandler;
+use Logistics\Notifications\Application\Command\SetChannelPreference\SetChannelPreference;
+use Logistics\Notifications\Application\Command\SetChannelPreference\SetChannelPreferenceHandler;
 use Logistics\Notifications\Application\Command\SetMessageTypeRule\SetMessageTypeRule;
 use Logistics\Notifications\Application\Command\SetMessageTypeRule\SetMessageTypeRuleHandler;
 use Logistics\Notifications\Application\Command\SuppressNotification\SuppressNotification;
@@ -32,6 +34,10 @@ use Logistics\Notifications\Application\Contract\NotificationInboxReader;
 use Logistics\Notifications\Application\Contract\NotificationRulesProvider;
 use Logistics\Notifications\Application\Query\CountUnreadNotifications\CountUnreadNotifications;
 use Logistics\Notifications\Application\Query\CountUnreadNotifications\CountUnreadNotificationsHandler;
+use Logistics\Notifications\Application\Query\GetActionableDrift\GetActionableDrift;
+use Logistics\Notifications\Application\Query\GetActionableDrift\GetActionableDriftHandler;
+use Logistics\Notifications\Application\Query\GetChannelPreferences\GetChannelPreferences;
+use Logistics\Notifications\Application\Query\GetChannelPreferences\GetChannelPreferencesHandler;
 use Logistics\Notifications\Application\Query\GetMessageTemplate\GetMessageTemplate;
 use Logistics\Notifications\Application\Query\GetMessageTemplate\GetMessageTemplateHandler;
 use Logistics\Notifications\Application\Query\GetNotification\GetNotification;
@@ -46,9 +52,11 @@ use Logistics\Notifications\Application\Query\ListNotifications\ListNotification
 use Logistics\Notifications\Application\Query\ListNotifications\ListNotificationsHandler;
 use Logistics\Notifications\Application\Query\ListNotificationsByShipment\ListNotificationsByShipment;
 use Logistics\Notifications\Application\Query\ListNotificationsByShipment\ListNotificationsByShipmentHandler;
+use Logistics\Notifications\Domain\Contract\ChannelPreferenceRepository;
 use Logistics\Notifications\Domain\Contract\ChannelSender;
 use Logistics\Notifications\Domain\Contract\CollageImageBuilder;
 use Logistics\Notifications\Domain\Contract\CollageImageStore;
+use Logistics\Notifications\Domain\Contract\DriftObservationRepository;
 use Logistics\Notifications\Domain\Contract\MessageTemplateRepository;
 use Logistics\Notifications\Domain\Contract\MessageTypeRuleRepository;
 use Logistics\Notifications\Domain\Contract\NotificationReadStateRepository;
@@ -56,6 +64,7 @@ use Logistics\Notifications\Domain\Contract\NotificationRepository;
 use Logistics\Notifications\Domain\Contract\NotificationVariableProvider;
 use Logistics\Notifications\Domain\Contract\ProductImageResolver;
 use Logistics\Notifications\Domain\Contract\SmsBudgetRepository;
+use Logistics\Notifications\Domain\Service\DriftClassifier;
 use Logistics\Notifications\Domain\ValueObject\Channel;
 use Logistics\Notifications\Infrastructure\Cache\CachingMessageTemplateRepository;
 use Logistics\Notifications\Infrastructure\Cache\CachingMessageTypeRuleRepository;
@@ -66,18 +75,25 @@ use Logistics\Notifications\Infrastructure\Channel\RoutingChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\SmsChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\TelegramChannelSender;
 use Logistics\Notifications\Infrastructure\Channel\WhatsAppChannelSender;
+use Logistics\Notifications\Infrastructure\Dispatch\ActionableDriftAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\AlertSupervisorOnDispatchWithoutLabels;
 use Logistics\Notifications\Infrastructure\Dispatch\CommerceEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\CustomsDeadlineExpiryNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\DomainEventNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\FleetDocumentExpiryNotificationDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\FuelAnomaliesAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\NotificationChannelDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\OpsHealthAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\ReorderRunCompletedAlertDispatcher;
+use Logistics\Notifications\Infrastructure\Dispatch\StockDriftAlertDispatcher;
 use Logistics\Notifications\Infrastructure\Dispatch\VehicleIncidentNotificationDispatcher;
 use Logistics\Notifications\Infrastructure\Fcm\FcmAccessToken;
 use Logistics\Notifications\Infrastructure\Image\FilesystemCollageImageStore;
 use Logistics\Notifications\Infrastructure\Image\GdCollageImageBuilder;
 use Logistics\Notifications\Infrastructure\Image\NullCollageImageBuilder;
 use Logistics\Notifications\Infrastructure\Image\PushImageResolver;
+use Logistics\Notifications\Infrastructure\Persistence\Eloquent\EloquentChannelPreferenceRepository;
+use Logistics\Notifications\Infrastructure\Persistence\Eloquent\EloquentDriftObservationRepository;
 use Logistics\Notifications\Infrastructure\Persistence\Eloquent\EloquentMessageTemplateRepository;
 use Logistics\Notifications\Infrastructure\Persistence\Eloquent\EloquentMessageTypeRuleRepository;
 use Logistics\Notifications\Infrastructure\Persistence\Eloquent\EloquentNotificationInboxReader;
@@ -120,6 +136,10 @@ final class NotificationsServiceProvider extends ServiceProvider
         SetMessageTypeRule::class => SetMessageTypeRuleHandler::class,
         ResetMessageTypeRule::class => ResetMessageTypeRuleHandler::class,
         UpsertMessageTemplate::class => UpsertMessageTemplateHandler::class,
+        // Preferencias de canal por cliente (I4) y panel de drift accionable (B4).
+        SetChannelPreference::class => SetChannelPreferenceHandler::class,
+        GetChannelPreferences::class => GetChannelPreferencesHandler::class,
+        GetActionableDrift::class => GetActionableDriftHandler::class,
         ListNotificationsByShipment::class => ListNotificationsByShipmentHandler::class,
         ListNotifications::class => ListNotificationsHandler::class,
         GetNotification::class => GetNotificationHandler::class,
@@ -158,6 +178,12 @@ final class NotificationsServiceProvider extends ServiceProvider
             );
         });
         $this->app->bind(SmsBudgetRepository::class, EloquentSmsBudgetRepository::class);
+
+        // Preferencias de canal por cliente (I4): opt-out por canal. Sin filas → cascada sin podar.
+        $this->app->bind(ChannelPreferenceRepository::class, EloquentChannelPreferenceRepository::class);
+
+        // Resumen observacional de drift de stock para el panel (B4).
+        $this->app->bind(DriftObservationRepository::class, EloquentDriftObservationRepository::class);
 
         // Estado de lectura por usuario: escritura (Domain) y lectura de la bandeja (Application). El
         // DatabaseManager (alias 'db') implementa ConnectionResolverInterface; no está aliado por defecto.
@@ -290,6 +316,7 @@ final class NotificationsServiceProvider extends ServiceProvider
                 $app->make(MessageTemplateRepository::class),
                 $app->make(NotificationVariableProvider::class),
                 (string) $app['config']->get('logistics-notifications.default_locale', 'es'),
+                (bool) $app['config']->get('logistics-notifications.templates.append_eta_to_defaults', false),
             );
         });
 
@@ -317,6 +344,72 @@ final class NotificationsServiceProvider extends ServiceProvider
                 $email,
                 $phone,
                 $app->make(QueryBus::class),
+            );
+        });
+
+        // Alertas internas de operaciones (B4/B6): divergencia de stock, cierre de corrida de reposición y
+        // latido de salud no-sano. Mismo molde que AlertSupervisorOnDispatchWithoutLabels (QueueNotification
+        // + de-dup por el repo de notificaciones + fail-open), con los contactos de supervisor de la config.
+        $this->app->bind(StockDriftAlertDispatcher::class, function ($app): StockDriftAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new StockDriftAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        // B4: reactor de drift que REGISTRA toda divergencia (panel) y ALERTA solo la accionable (umbrales
+        // configurables). Reemplaza a StockDriftAlertDispatcher en la ruta del outbox (ver README/outbox).
+        $this->app->bind(ActionableDriftAlertDispatcher::class, function ($app): ActionableDriftAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+            $config = $app->make('config');
+
+            return new ActionableDriftAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(DriftObservationRepository::class),
+                new DriftClassifier(
+                    (int) $config->get('logistics-notifications.drift.actionable_min_discrepancies', 1),
+                    (float) $config->get('logistics-notifications.drift.actionable_min_ratio', 0.0),
+                ),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        $this->app->bind(ReorderRunCompletedAlertDispatcher::class, function ($app): ReorderRunCompletedAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new ReorderRunCompletedAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        $this->app->bind(OpsHealthAlertDispatcher::class, function ($app): OpsHealthAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new OpsHealthAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
+            );
+        });
+
+        $this->app->bind(FuelAnomaliesAlertDispatcher::class, function ($app): FuelAnomaliesAlertDispatcher {
+            [$email, $phone] = $this->supervisorContacts($app);
+
+            return new FuelAnomaliesAlertDispatcher(
+                $app->make(NotificationRepository::class),
+                $app->make(CommandBus::class),
+                $email,
+                $phone,
             );
         });
 

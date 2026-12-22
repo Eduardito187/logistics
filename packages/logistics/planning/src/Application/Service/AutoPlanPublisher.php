@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Logistics\Planning\Application\Service;
 
 use Logistics\Planning\Application\Command\PublishPlan\PublishPlan;
+use Logistics\Planning\Application\Contract\AutoPublishDecisionJournal;
+use Logistics\Planning\Application\ReadModel\AutoPublishDecisionEntry;
 use Logistics\Planning\Application\ReadModel\AutoPublishResult;
 use Logistics\Planning\Domain\Contract\FleetAvailabilityProvider;
 use Logistics\Planning\Domain\Contract\PlanRepository;
@@ -17,6 +19,8 @@ use Logistics\Planning\Domain\ValueObject\PlanStatus;
 use Logistics\Planning\Domain\ValueObject\PublishDecision;
 use Logistics\Planning\Domain\ValueObject\PublishThresholds;
 use Logistics\Shared\Application\Command\CommandBus;
+use Logistics\Shared\Domain\Clock\Clock;
+use Throwable;
 
 /**
  * Orquestación de la AUTO-PUBLICACIÓN diaria (Fase 3.2): toma los planes PROPUESTOS del día, evalúa cada
@@ -39,6 +43,8 @@ final readonly class AutoPlanPublisher
         private RouteLoadProfileProvider $loadProfiles,
         private PublishGate $gate,
         private CommandBus $commandBus,
+        private AutoPublishDecisionJournal $journal,
+        private Clock $clock,
     ) {}
 
     /**
@@ -60,6 +66,24 @@ final readonly class AutoPlanPublisher
             $evaluated++;
 
             $decision = $this->evaluate($plan, $availableVehicleIds, $thresholds);
+
+            // Registrar la decisión (telemetría B1): auto-publicado vs retenido, con confianza y señales.
+            // Tolerante: si el asiento falla, no frena la publicación (es medición, no la decisión).
+            try {
+                $this->journal->record(new AutoPublishDecisionEntry(
+                    planId: $plan->id()->toString(),
+                    planDate: $date->toString(),
+                    vehicleId: $plan->vehicleId(),
+                    published: $decision->publishable,
+                    confidence: $decision->confidence,
+                    minConfidence: $thresholds->minConfidence,
+                    components: $decision->components,
+                    reasons: $decision->reasons,
+                    decidedAt: $this->clock->now(),
+                ));
+            } catch (Throwable) {
+                // La bitácora es telemetría: un fallo al asentarla no debe impedir publicar el plan.
+            }
 
             if ($decision->publishable) {
                 $this->commandBus->dispatch(new PublishPlan($plan->id()->toString()));

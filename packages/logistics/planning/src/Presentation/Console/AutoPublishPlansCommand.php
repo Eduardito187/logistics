@@ -117,6 +117,9 @@ final class AutoPublishPlansCommand extends Command
             (float) $config->get('logistics-planning.auto_publish.max_occupancy', 1.0),
             (float) $config->get('logistics-planning.auto_publish.min_occupancy', 0.0),
             (bool) $config->get('logistics-planning.auto_publish.require_vehicle_available', true),
+            (float) $config->get('logistics-planning.auto_publish.min_confidence', 1.01),
+            (float) $config->get('logistics-planning.auto_publish.ideal_occupancy', 0.85),
+            (float) $config->get('logistics-planning.auto_publish.unknown_occupancy_confidence', 0.5),
         );
     }
 }

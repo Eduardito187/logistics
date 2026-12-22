@@ -210,12 +210,24 @@ final class EloquentStockQueryStore implements StockQueryStore
         return $result;
     }
 
-    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array
     {
         // On-hand lógico por sku en el almacén, sumando TODOS los dueños (propio + consignación). Agrega en
         // SQL apoyado en el índice por (warehouse_id, sku, ...); no carga lotes en memoria.
-        $rows = DB::table('inventory_lots')
-            ->where('warehouse_id', $warehouseId)
+        //
+        // Paginación por KEYSET (no por limit fijo que truncaba en silencio la reconciliación): el SKU es la
+        // clave de orden, así que la página siguiente filtra `sku > cursor` (usa el índice por warehouse+sku)
+        // en vez de topar en `limit`. El `limit` es el TAMAÑO de página; el coordinador sigue pidiendo con el
+        // último `sku` devuelto como `afterSku` hasta recibir menos de `limit` filas. Igual que
+        // `physicalOnHandByNode` en warehouse (W-026/W-027).
+        $query = DB::table('inventory_lots')
+            ->where('warehouse_id', $warehouseId);
+
+        if ($afterSku !== null && $afterSku !== '') {
+            $query->where('sku', '>', $afterSku);
+        }
+
+        $rows = $query
             ->groupBy('sku')
             ->orderBy('sku')
             ->limit(max(1, $limit))
@@ -275,5 +287,80 @@ final class EloquentStockQueryStore implements StockQueryStore
         }
 
         return $result;
+    }
+
+    public function dailyOutflow(
+        string $sku,
+        ?string $warehouseId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array {
+        // Serie diaria de salidas reales ('picked') de un SKU: un bucket por día. El literal de date_trunc es
+        // fijo (sin concatenar variables → seguro para PHPStan); el rango y el sku van por bindings. Se apoya
+        // en el índice (sku, occurred_at).
+        $query = DB::table('inventory_movements')
+            ->where('movement_type', 'picked')
+            ->where('sku', $sku)
+            ->where('occurred_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('occurred_at', '<=', $to->format('Y-m-d H:i:s'));
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $rows = $query
+            ->groupByRaw("date_trunc('day', occurred_at)")
+            ->orderByRaw("date_trunc('day', occurred_at) ASC")
+            ->get([
+                DB::raw("date_trunc('day', occurred_at) AS day"),
+                DB::raw('SUM(quantity) AS qty'),
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'day' => (string) $row->day,
+                'qty' => (int) $row->qty,
+            ];
+        }
+
+        return $result;
+    }
+
+    public function inventorySummary(?string $warehouseId = null): array
+    {
+        $query = DB::table('inventory_lots');
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        // Una sola query agregada (sin cargar lotes en memoria): on-hand = disponible + reservado; el valor
+        // es SUM(on_hand * costo unitario) en centavos. La moneda representativa sale con MAX(currency) (el
+        // inventario es monomoneda en datos reales). COALESCE evita null cuando no hay lotes.
+        /** @var \stdClass|null $row */
+        $row = $query->first([
+            DB::raw('COUNT(DISTINCT sku) AS skus'),
+            DB::raw('COALESCE(SUM(available_quantity + reserved_quantity), 0) AS on_hand'),
+            DB::raw('COALESCE(SUM(reserved_quantity), 0) AS reserved'),
+            DB::raw('COALESCE(SUM(available_quantity), 0) AS available'),
+            DB::raw('COALESCE(SUM((available_quantity + reserved_quantity) * unit_cost_cents), 0) AS value_cents'),
+            DB::raw('MAX(currency) AS currency'),
+        ]);
+
+        if ($row === null) {
+            return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
+        }
+
+        $currency = $row->currency;
+
+        return [
+            'skus' => (int) $row->skus,
+            'on_hand' => (int) $row->on_hand,
+            'reserved' => (int) $row->reserved,
+            'available' => (int) $row->available,
+            'value_cents' => (int) $row->value_cents,
+            'currency' => $currency !== null && (string) $currency !== '' ? (string) $currency : 'BOB',
+        ];
     }
 }

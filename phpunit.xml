@@ -8,10 +8,12 @@
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
             <directory>packages/logistics/*/tests/Unit</directory>
+            <directory>packages/commerce/*/tests/Unit</directory>
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
             <directory>packages/logistics/*/tests/Feature</directory>
+            <directory>packages/commerce/*/tests/Feature</directory>
         </testsuite>
     </testsuites>
     <source>
