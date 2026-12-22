@@ -29,6 +29,9 @@ registros, con procesos transaccionales en simultáneo**, construido con **DDD +
 - **Ejecución**: por **olas de agentes en paralelo**, territorios disjuntos por package, el coordinador integra
   lo compartido (es.json, openapi, rutas, config) y corre gates acotados; el dueño corre la suite completa. Ver
   skill `agent-backlog-waves` y memoria `parallel-agents-coordination`.
+- **Detalle aterrizado (estado real dic 2026)**: `roadmap-detallado-2026.md` baja cada track a estado
+  verificado → entregable → dependencias → esfuerzo → riesgo → aceptación, y agrega el **Track M (commerce
+  fase 0→1)**. Empezar por ahí para elegir y ejecutar la próxima ola.
 - **Relación con roadmaps existentes** (se mantienen como el detalle de su track):
   `roadmap-alta-disponibilidad-escala`, `roadmap-estructura-escalabilidad`, `roadmap-almacenes-importaciones`,
   `roadmap-3d-maps-graphics`, `roadmap-ecommerce-b2b-b2c-c2c`, `roadmap-modelo-operativo-fulfillment`,

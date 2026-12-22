@@ -10,6 +10,27 @@
         </div>
     </div>
 
+    {{-- Ahorro MEDIDO del lazo cerrado (B2): metros al frente de picking de los reslots ya aplicados en el nodo.
+         Solo aparece cuando hay nodo y al menos un movimiento aplicado (evidencia: ganancia > 0). --}}
+    @if ($hasNode && $savings['moves_applied'] > 0)
+        <x-filament::section>
+            <div class="flex flex-wrap items-center gap-6">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Meters saved') }}</p>
+                    <p class="text-2xl font-semibold text-success-600 dark:text-success-400">{{ $savings['meters_saved'] }}<span class="ml-1 text-base font-normal text-gray-500 dark:text-gray-400">m</span></p>
+                </div>
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Moves applied') }}</p>
+                    <p class="text-2xl font-semibold text-gray-950 dark:text-white">{{ $savings['moves_applied'] }}</p>
+                </div>
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">{{ __('Units moved') }}</p>
+                    <p class="text-2xl font-semibold text-gray-950 dark:text-white">{{ $savings['units_moved'] }}</p>
+                </div>
+            </div>
+        </x-filament::section>
+    @endif
+
     @if (! $hasNode)
         <x-filament::section>
             <div class="flex flex-col items-center gap-2 py-8 text-center">
@@ -70,6 +91,9 @@
                                 @endif
                                 <span class="rounded-full bg-success-50 px-2 py-0.5 text-xs font-semibold text-success-700 dark:bg-success-400/10 dark:text-success-400">
                                     {{ __('saves :gain m', ['gain' => $move['gain_m']]) }}
+                                </span>
+                                <span class="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-semibold text-primary-700 dark:bg-primary-400/10 dark:text-primary-400">
+                                    {{ __(':percent% confidence', ['percent' => (int) round($move['confidence'] * 100)]) }}
                                 </span>
                             </div>
 

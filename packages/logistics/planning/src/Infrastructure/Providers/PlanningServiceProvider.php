@@ -38,6 +38,7 @@ use Logistics\Planning\Application\Command\SetShipmentRequirement\SetShipmentReq
 use Logistics\Planning\Application\Command\SetShipmentRequirement\SetShipmentRequirementHandler;
 use Logistics\Planning\Application\Command\SetVehicleRestrictions\SetVehicleRestrictions;
 use Logistics\Planning\Application\Command\SetVehicleRestrictions\SetVehicleRestrictionsHandler;
+use Logistics\Planning\Application\Contract\AutoPublishDecisionJournal;
 use Logistics\Planning\Application\Contract\PlanCrewLabels;
 use Logistics\Planning\Application\Contract\PlanExecutionStatusReader;
 use Logistics\Planning\Application\Contract\RouteOriginLocator;
@@ -103,6 +104,7 @@ use Logistics\Planning\Infrastructure\Adapter\ShipmentLoadReader;
 use Logistics\Planning\Infrastructure\Adapter\VehicleHomeBaseOriginLocator;
 use Logistics\Planning\Infrastructure\Outbox\VehicleIncidentReplanningDispatcher;
 use Logistics\Planning\Infrastructure\Persistence\Eloquent\BroadcastingAutoPlanRunRepository;
+use Logistics\Planning\Infrastructure\Persistence\Eloquent\EloquentAutoPublishDecisionJournal;
 use Logistics\Planning\Infrastructure\Persistence\Eloquent\BroadcastingPlanRepository;
 use Logistics\Planning\Infrastructure\Persistence\Eloquent\DbRoutingConstraintRepository;
 use Logistics\Planning\Infrastructure\Persistence\Eloquent\EloquentAutoPlanRunRepository;
@@ -129,6 +131,7 @@ use Logistics\Planning\Presentation\Console\AutoPublishPlansCommand;
 use Logistics\Planning\Presentation\Console\BackfillPlanGeometryCommand;
 use Logistics\Shared\Application\HandlerRegistry;
 use Logistics\Shared\Application\Query\QueryBus;
+use Psr\Log\LoggerInterface;
 
 /**
  * Registro del bounded context Planificación: propuesta pedido→camión, secuencia, ETA y plan de carga.
@@ -337,6 +340,10 @@ final class PlanningServiceProvider extends ServiceProvider
         $this->app->bind(PublishGate::class);
         $this->app->bind(AutoPlanPublisher::class);
 
+        // Bitácora de decisiones de auto-publicación (B1): registro consultable auto-publicado vs retenido,
+        // con confianza y señales, para medir la autonomía del auto-planner. Append-only (upsert por día).
+        $this->app->bind(AutoPublishDecisionJournal::class, EloquentAutoPublishDecisionJournal::class);
+
         // Optimizador de ORDEN por camión (contrato RouteOptimizer, usado por la propuesta manual). Se
         // elige por el mismo backend configurado: builtin (matriz + 2-opt), osrm_trip (OSRM /trip) o, para
         // vroom, el builtin (VROOM resuelve el VRP completo, no el orden de un solo camión suelto).
@@ -442,8 +449,11 @@ final class PlanningServiceProvider extends ServiceProvider
             $app->make(RouteGeometryProvider::class),
             $app->make(DepartmentRouteGrouping::class),
             $this->builtinRoutingBackend($app),
+            $app->make(LoggerInterface::class),
             is_string($vroomUrl) ? $vroomUrl : null,
             (int) $config->get('logistics-planning.osrm_timeout', 5),
+            (bool) $config->get('logistics-planning.routing.vroom.time_windows', true),
+            (bool) $config->get('logistics-planning.routing.vroom.capacity', true),
         );
     }
 

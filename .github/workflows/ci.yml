@@ -47,6 +47,15 @@ jobs:
       - name: PHPStan
         run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
+      # J1 — Barrido ESTÁTICO de fugas de PII en los schemas públicos del contrato (config/security.php).
+      # Falla el pipeline si un schema público expone una propiedad nueva que parece PII y no está allowlisteada.
+      # Solo lee openapi/v1.yaml + config; necesita APP_KEY para bootear artisan, sin DB ni servicios.
+      - name: PII scan (contrato público)
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan logistics:security:pii-scan
+
   test:
     name: Tests (Pest)
     runs-on: ubuntu-latest

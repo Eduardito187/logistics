@@ -71,6 +71,7 @@ final class IntegrationsHub extends SectionHubPage
             ['class' => SapNotificationResource::class, 'label' => __('SAP notifications'), 'description' => __('Messages exchanged with SAP.'), 'icon' => 'heroicon-o-bell-alert'],
             ['class' => StockTransferResource::class, 'label' => __('Stock transfers'), 'description' => __('Stock movements synced with SAP.'), 'icon' => 'heroicon-o-truck'],
             ['class' => OutboxMessageResource::class, 'label' => __('Outbox messages'), 'description' => __('The transactional outbox: queued, retried and dead-lettered events.'), 'icon' => 'heroicon-o-inbox-arrow-down'],
+            ['class' => EventLog::class, 'label' => __('Event log'), 'description' => __('The immutable event timeline of any entity, for support and compliance.'), 'icon' => 'heroicon-o-clock'],
             ['class' => AppOutboxFailureResource::class, 'label' => __('Rejected app actions'), 'description' => __('Offline actions from the mobile app the server rejected for good.'), 'icon' => 'heroicon-o-signal-slash'],
             ['class' => SettingVersionResource::class, 'label' => __('Setting versions'), 'description' => __('The change history of platform configuration.'), 'icon' => 'heroicon-o-adjustments-horizontal'],
         ]);

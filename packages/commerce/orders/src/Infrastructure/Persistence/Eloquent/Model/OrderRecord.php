@@ -21,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property string                                                                                                 $source
  * @property string|null                                                                                            $order_reference
  * @property string                                                                                                 $currency
+ * @property int                                                                                                    $discount_cents
  * @property bool                                                                                                   $shipment_requested
  * @property string                                                                                                 $financing
  * @property bool                                                                                                   $contract_signed
@@ -49,6 +50,7 @@ final class OrderRecord extends Model
     protected $casts = [
         'ship_to' => 'array',
         'lines' => 'array',
+        'discount_cents' => 'integer',
         'shipment_requested' => 'boolean',
         'contract_signed' => 'boolean',
         'initial_paid' => 'boolean',

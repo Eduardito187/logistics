@@ -10,6 +10,7 @@ use Commerce\Promotions\Domain\ValueObject\PromotionId;
 use Commerce\Promotions\Domain\ValueObject\PromotionStatus;
 use Commerce\Promotions\Infrastructure\Persistence\Eloquent\Mapper\PromotionMapper;
 use Commerce\Promotions\Infrastructure\Persistence\Eloquent\Model\PromotionRecord;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Implementación Eloquent del repositorio de promociones. `save` es un upsert por id (las condiciones
@@ -63,5 +64,42 @@ final readonly class EloquentPromotionRepository implements PromotionRepository
             ->get()
             ->map(fn (PromotionRecord $record): Promotion => $this->mapper->toDomain($record))
             ->all());
+    }
+
+    public function filter(?PromotionStatus $status, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status)->orderBy('name');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
+            ->get()
+            ->map(fn (PromotionRecord $record): Promotion => $this->mapper->toDomain($record))
+            ->all());
+    }
+
+    public function countFilter(?PromotionStatus $status): int
+    {
+        return $this->filtered($status)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<PromotionRecord>
+     */
+    private function filtered(?PromotionStatus $status): Builder
+    {
+        $query = PromotionRecord::query();
+        if ($status !== null) {
+            $query->where('status', $status->value);
+        }
+
+        return $query;
     }
 }

@@ -50,6 +50,7 @@
         "logistics/promise": "^0.1",
         "logistics/replenishment": "^0.1",
         "logistics/returns": "^0.1",
+        "logistics/rules": "^0.1",
         "logistics/sap-connector": "^0.1",
         "logistics/sellerportal": "^0.1",
         "logistics/sellers": "^0.1",
@@ -70,6 +71,7 @@
     "require-dev": {
         "fakerphp/faker": "^1.23",
         "hotmeteor/spectator": "^3.0",
+        "infection/infection": "^0.29",
         "larastan/larastan": "^3.0",
         "laravel/pail": "^1.2.5",
         "laravel/pint": "^1.27",
@@ -238,6 +240,7 @@
                 "logistics/promise",
                 "logistics/replenishment",
                 "logistics/returns",
+                "logistics/rules",
                 "logistics/sap-connector",
                 "logistics/sellerportal",
                 "logistics/sellers",

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Logistics\Execution\Presentation\Filament\Support;
 
 use App\Models\User;
-use Illuminate\Support\Facades\Cache;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve el NOMBRE legible de un usuario a partir de su id (`users.id`) para la capa Filament de
@@ -21,9 +21,6 @@ use Illuminate\Support\Facades\Cache;
  */
 final class UserNames
 {
-    /** Vida del caché del mapa de nombres (segundos); los nombres casi no cambian, 60s sobra. */
-    private const MAP_TTL_SECONDS = 60;
-
     /**
      * Nombre de un usuario por su id; si no se resuelve (p. ej. un código de operador que no es un
      * usuario de la plataforma), devuelve el valor original tal cual SIEMPRE QUE no sea un UUID. Un id
@@ -52,9 +49,8 @@ final class UserNames
      */
     private static function map(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:user-names',
-            self::MAP_TTL_SECONDS,
             static function (): array {
                 $map = [];
                 foreach (User::query()->get(['id', 'name']) as $user) {

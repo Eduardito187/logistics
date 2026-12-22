@@ -15,12 +15,12 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Logistics\Inventory\Infrastructure\Persistence\Eloquent\Model\InventoryLotRecord;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ListStockOnHand;
 use Logistics\Inventory\Presentation\Filament\Resources\StockOnHandResource\Pages\ViewStockLot;
 use Logistics\Inventory\Presentation\Filament\Support\InventoryProductNames;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 
@@ -48,8 +48,6 @@ final class StockOnHandResource extends Resource
      * worker vive entre requests y esa estática serviría nombres viejos indefinidamente además de
      * crecer en memoria; el caché con TTL se refresca solo (staleness ≤60s, aceptable para nombres).
      */
-    private const NAMES_TTL = 60;
-
     protected static ?string $model = InventoryLotRecord::class;
 
     protected static ?string $recordTitleAttribute = 'sku';
@@ -255,9 +253,8 @@ final class StockOnHandResource extends Resource
      */
     private static function warehouseNames(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:stock-warehouse-names',
-            self::NAMES_TTL,
             static fn (): array => self::loadNames('network_nodes', 'name'),
         );
     }
@@ -296,11 +293,13 @@ final class StockOnHandResource extends Resource
             return [];
         }
 
+        $cache = app(NameCache::class);
+
         $names = [];
         $missing = [];
         foreach (array_keys($wanted) as $id) {
-            $cached = Cache::get('admin:seller-name:'.$id);
-            if (is_string($cached)) {
+            $cached = $cache->cachedString('admin:seller-name:'.$id);
+            if ($cached !== null) {
                 $names[$id] = $cached;
             } else {
                 $missing[] = $id;
@@ -312,7 +311,7 @@ final class StockOnHandResource extends Resource
             foreach ($missing as $id) {
                 // Cachea también el "no encontrado" (cadena vacía) para no reconsultar en cada render.
                 $name = $resolved[$id] ?? '';
-                Cache::put('admin:seller-name:'.$id, $name, self::NAMES_TTL);
+                $cache->putString('admin:seller-name:'.$id, $name);
                 $names[$id] = $name;
             }
         }

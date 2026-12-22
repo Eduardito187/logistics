@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\Inventory\Presentation\Filament\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 use Throwable;
 
 /**
@@ -24,9 +24,6 @@ use Throwable;
  */
 final class InventoryProductNames
 {
-    /** Vida del caché del nombre por SKU (segundos). Staleness ≤60s, aceptable para nombres. */
-    private const TTL = 60;
-
     /** Prefijo de la clave de caché del nombre crudo de UN sku. */
     private const CACHE_PREFIX = 'admin:inventory-product-name:';
 
@@ -73,11 +70,14 @@ final class InventoryProductNames
         // WHERE IN compare contra la columna de texto y las etiquetas tengan clave string.
         $skuList = array_map(strval(...), array_keys($wanted));
 
+        // Caché de 2 niveles (memo por-request + Valkey con TTL): nunca una estática que fugue bajo Octane.
+        $cache = app(NameCache::class);
+
         $names = [];
         $missing = [];
         foreach ($skuList as $sku) {
-            $cached = Cache::get(self::CACHE_PREFIX.$sku);
-            if (is_string($cached)) {
+            $cached = $cache->cachedString(self::CACHE_PREFIX.$sku);
+            if ($cached !== null) {
                 $names[$sku] = $cached;
             } else {
                 $missing[] = $sku;
@@ -89,7 +89,7 @@ final class InventoryProductNames
             foreach ($missing as $sku) {
                 // Cachea también el "no encontrado" (cadena vacía) para no reconsultar en cada render.
                 $name = $resolved[$sku] ?? '';
-                Cache::put(self::CACHE_PREFIX.$sku, $name, self::TTL);
+                $cache->putString(self::CACHE_PREFIX.$sku, $name);
                 $names[$sku] = $name;
             }
         }

@@ -87,6 +87,11 @@ function putAwayBarcodeStore(?string $sku): WarehouseQueryStore
             return [];
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return 0;
+        }
+
         public function inventoryByLocation(string $locationId): array
         {
             return [];

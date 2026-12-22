@@ -289,6 +289,44 @@ final class EloquentStockQueryStore implements StockQueryStore
         return $result;
     }
 
+    public function dailyOutflow(
+        string $sku,
+        ?string $warehouseId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array {
+        // Serie diaria de salidas reales ('picked') de un SKU: un bucket por día. El literal de date_trunc es
+        // fijo (sin concatenar variables → seguro para PHPStan); el rango y el sku van por bindings. Se apoya
+        // en el índice (sku, occurred_at).
+        $query = DB::table('inventory_movements')
+            ->where('movement_type', 'picked')
+            ->where('sku', $sku)
+            ->where('occurred_at', '>=', $from->format('Y-m-d H:i:s'))
+            ->where('occurred_at', '<=', $to->format('Y-m-d H:i:s'));
+
+        if ($warehouseId !== null) {
+            $query->where('warehouse_id', $warehouseId);
+        }
+
+        $rows = $query
+            ->groupByRaw("date_trunc('day', occurred_at)")
+            ->orderByRaw("date_trunc('day', occurred_at) ASC")
+            ->get([
+                DB::raw("date_trunc('day', occurred_at) AS day"),
+                DB::raw('SUM(quantity) AS qty'),
+            ]);
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[] = [
+                'day' => (string) $row->day,
+                'qty' => (int) $row->qty,
+            ];
+        }
+
+        return $result;
+    }
+
     public function inventorySummary(?string $warehouseId = null): array
     {
         $query = DB::table('inventory_lots');

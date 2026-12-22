@@ -28,11 +28,12 @@ final class CartMapper
                 static fn (array $line): CartLine => CartLine::fromArray($line),
                 $record->lines,
             )),
+            $record->coupon_code,
         );
     }
 
     /**
-     * @return array{id: string, customer_id: ?string, session_id: string, status: string, currency: string, lines: list<array{sku: string, product_name: string, unit_price_cents: int, qty: int, subtotal_cents: int}>}
+     * @return array{id: string, customer_id: ?string, session_id: string, status: string, currency: string, coupon_code: ?string, lines: list<array{sku: string, product_name: string, unit_price_cents: int, qty: int, subtotal_cents: int}>}
      */
     public function toRow(Cart $cart): array
     {
@@ -42,6 +43,7 @@ final class CartMapper
             'session_id' => $cart->sessionId(),
             'status' => $cart->status()->value,
             'currency' => $cart->currency(),
+            'coupon_code' => $cart->couponCode(),
             'lines' => array_values(array_map(
                 static fn (CartLine $line): array => $line->toArray(),
                 $cart->lines(),

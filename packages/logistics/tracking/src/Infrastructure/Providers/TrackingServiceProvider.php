@@ -40,6 +40,7 @@ use Logistics\Tracking\Application\Contract\CustomerEmailBackfill;
 use Logistics\Tracking\Application\Contract\DeliveredAtBackfill;
 use Logistics\Tracking\Application\Contract\PublicLinkTtl;
 use Logistics\Tracking\Application\Contract\PublicTrackingLocator;
+use Logistics\Tracking\Application\Contract\PublicEtaReader;
 use Logistics\Tracking\Application\Contract\PublicTrackingReader;
 use Logistics\Tracking\Application\Contract\RatingRequestStore;
 use Logistics\Tracking\Application\Contract\ReturnCoverageReader;
@@ -70,6 +71,7 @@ use Logistics\Tracking\Application\Query\GetTrackingStateFlow\GetTrackingStateFl
 use Logistics\Tracking\Application\Query\ListDeliveredAwaitingRating\ListDeliveredAwaitingRating;
 use Logistics\Tracking\Application\Query\ListDeliveredAwaitingRating\ListDeliveredAwaitingRatingHandler;
 use Logistics\Tracking\Application\Service\LivePublicTrackingReader;
+use Logistics\Tracking\Application\Service\NullPublicEtaReader;
 use Logistics\Tracking\Domain\Contract\SatisfactionSurveyRepository;
 use Logistics\Tracking\Domain\Contract\TrackingRepository;
 use Logistics\Tracking\Domain\Contract\UnitTrackingRepository;
@@ -233,6 +235,11 @@ final class TrackingServiceProvider extends ServiceProvider
                 $app->make(PublicTrackingCache::class),
             ),
         );
+
+        // ETA predictiva (C3) para el read-side público (L1): por defecto el null-object (sin ETA, fail-open),
+        // así la plataforma funciona en cualquier entorno. El composition root lo sustituye por el adaptador
+        // real respaldado por telemetry cuando el flag de ETA está encendido.
+        $this->app->bind(PublicEtaReader::class, NullPublicEtaReader::class);
 
         $this->app->bind(
             PublicTrackingReader::class,

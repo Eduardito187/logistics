@@ -35,6 +35,7 @@ use Logistics\Procurement\Infrastructure\Providers\ProcurementServiceProvider;
 use Logistics\Promise\Infrastructure\Providers\PromiseServiceProvider;
 use Logistics\Replenishment\Infrastructure\Providers\ReplenishmentServiceProvider;
 use Logistics\Returns\Infrastructure\Providers\ReturnsServiceProvider;
+use Logistics\Rules\Infrastructure\Providers\RulesServiceProvider;
 use Logistics\SapConnector\Infrastructure\Providers\SapConnectorServiceProvider;
 use Logistics\SellerPortal\Infrastructure\Providers\SellerPortalServiceProvider;
 use Logistics\Sellers\Infrastructure\Providers\SellersServiceProvider;
@@ -97,6 +98,10 @@ return [
     // Compensación por problemas de entrega (vales/cupones de un solo uso). Se alimenta de execution.* y
     // tracking.* por reactores del outbox (ver logistics-outbox.php).
     CompensationServiceProvider::class,
+
+    // Motor de reglas de negocio (B7, scaffolding): observa el outbox y SIMULA «cuando X entonces Y»
+    // (dry-run + auditoría append-only). Ejecución APAGADA (flag RULES_ENGINE_EXECUTE). Depende de shared+outbox.
+    RulesServiceProvider::class,
 
     // Fase 2 — Prometer: cupos, promesa, conector SAP y transportistas
     CapacityServiceProvider::class,

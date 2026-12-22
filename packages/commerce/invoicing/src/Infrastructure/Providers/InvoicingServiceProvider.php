@@ -16,6 +16,7 @@ use Commerce\Invoicing\Application\Query\ListInvoices\ListInvoices;
 use Commerce\Invoicing\Application\Query\ListInvoices\ListInvoicesHandler;
 use Commerce\Invoicing\Domain\Contract\InvoiceRepository;
 use Commerce\Invoicing\Domain\Contract\TaxDocumentGateway;
+use Commerce\Invoicing\Infrastructure\Gateway\SandboxTaxDocumentGateway;
 use Commerce\Invoicing\Infrastructure\Gateway\StubTaxDocumentGateway;
 use Commerce\Invoicing\Infrastructure\Persistence\Eloquent\Repository\EloquentInvoiceRepository;
 use Illuminate\Support\ServiceProvider;
@@ -50,6 +51,7 @@ final class InvoicingServiceProvider extends ServiceProvider
      */
     private const GATEWAYS = [
         'stub' => StubTaxDocumentGateway::class,
+        'sandbox' => SandboxTaxDocumentGateway::class,
     ];
 
     public function register(): void

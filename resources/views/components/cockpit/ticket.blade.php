@@ -1,5 +1,5 @@
 {{-- Tarjeta de un ítem en el pipeline. `tone`: late|warn|done|agent. `ref` arriba, `title` legible, `meta` abajo.
-     Renderiza como <button> (acción Livewire) o <a> si se pasa href. NUNCA mostrar UUID: usar ref legible. --}}
+     Renderiza como un botón (acción Livewire) o un enlace si se pasa href. NUNCA mostrar UUID: usar ref legible. --}}
 @props(['ref' => null, 'title' => null, 'meta' => null, 'tone' => null, 'href' => null])
 @php $cls = ['ck-ticket', 'ck-ticket--'.$tone => $tone]; @endphp
 @if ($href)

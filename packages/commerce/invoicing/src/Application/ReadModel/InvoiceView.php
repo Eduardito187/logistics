@@ -23,6 +23,8 @@ final readonly class InvoiceView
         public string $id,
         public string $orderId,
         public ?string $number,
+        public ?string $cuf,
+        public ?string $cufd,
         public string $customerName,
         public ?string $customerTaxId,
         public string $currency,
@@ -40,6 +42,8 @@ final readonly class InvoiceView
             $invoice->id()->toString(),
             $invoice->orderId()->value,
             $invoice->number(),
+            $invoice->cuf(),
+            $invoice->cufd(),
             $invoice->customerName(),
             $invoice->customerTaxId(),
             $invoice->currency(),
@@ -56,7 +60,7 @@ final readonly class InvoiceView
     }
 
     /**
-     * @return array{id: string, order_id: string, number: ?string, customer_name: string, customer_tax_id: ?string, currency: string, lines: list<array{description: string, quantity: int, unit_price_cents: int, line_total_cents: int}>, net_cents: int, iva_cents: int, total_cents: int, status: string, issued_at: ?string}
+     * @return array{id: string, order_id: string, number: ?string, cuf: ?string, cufd: ?string, customer_name: string, customer_tax_id: ?string, currency: string, lines: list<array{description: string, quantity: int, unit_price_cents: int, line_total_cents: int}>, net_cents: int, iva_cents: int, total_cents: int, status: string, issued_at: ?string}
      */
     public function toArray(): array
     {
@@ -64,6 +68,8 @@ final readonly class InvoiceView
             'id' => $this->id,
             'order_id' => $this->orderId,
             'number' => $this->number,
+            'cuf' => $this->cuf,
+            'cufd' => $this->cufd,
             'customer_name' => $this->customerName,
             'customer_tax_id' => $this->customerTaxId,
             'currency' => $this->currency,

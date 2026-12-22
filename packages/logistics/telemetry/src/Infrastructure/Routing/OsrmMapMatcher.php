@@ -85,13 +85,14 @@ final readonly class OsrmMapMatcher implements MapMatcher
         }
 
         $hour = $this->hourOf($timestampsSec);
+        $dayOfWeek = $this->dayOfWeekOf($timestampsSec);
 
         $segments = [];
         foreach ($matchings as $matching) {
             if (!is_array($matching)) {
                 continue;
             }
-            foreach ($this->segmentsOf($matching, $hour) as $segment) {
+            foreach ($this->segmentsOf($matching, $hour, $dayOfWeek) as $segment) {
                 $segments[] = $segment;
             }
         }
@@ -109,7 +110,7 @@ final readonly class OsrmMapMatcher implements MapMatcher
      * @param  array<array-key, mixed> $matching
      * @return list<MatchedSegment>
      */
-    private function segmentsOf(array $matching, int $hour): array
+    private function segmentsOf(array $matching, int $hour, int $dayOfWeek): array
     {
         $geometry = $matching['geometry'] ?? null;
         $rawCoords = is_array($geometry) ? ($geometry['coordinates'] ?? null) : null;
@@ -179,6 +180,7 @@ final readonly class OsrmMapMatcher implements MapMatcher
                 round($speedMps * 3.6, 2),
                 $seconds,
                 $hour,
+                $dayOfWeek,
             );
         }
 
@@ -217,5 +219,20 @@ final readonly class OsrmMapMatcher implements MapMatcher
         }
 
         return (int) date('G', $timestampsSec[0]);
+    }
+
+    /**
+     * Día de la semana (0=domingo … 6=sábado) representativo de la traza: el del primer punto, en la misma
+     * zona horaria por defecto que `hourOf` (`date`), para que (día, hora) salgan del mismo instante.
+     *
+     * @param list<int> $timestampsSec
+     */
+    private function dayOfWeekOf(array $timestampsSec): int
+    {
+        if ($timestampsSec === []) {
+            return 0;
+        }
+
+        return (int) date('w', $timestampsSec[0]);
     }
 }

@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  * @property string                                                                                        $id
  * @property string                                                                                        $order_id
  * @property string|null                                                                                   $number
+ * @property string|null                                                                                   $cuf
+ * @property string|null                                                                                   $cufd
  * @property string                                                                                        $customer_name
  * @property string|null                                                                                   $customer_tax_id
  * @property string                                                                                        $currency

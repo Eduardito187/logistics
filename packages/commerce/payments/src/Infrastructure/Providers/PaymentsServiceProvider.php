@@ -20,9 +20,12 @@ use Commerce\Payments\Application\Query\ListPayments\ListPayments;
 use Commerce\Payments\Application\Query\ListPayments\ListPaymentsHandler;
 use Commerce\Payments\Domain\Contract\PaymentGateway;
 use Commerce\Payments\Domain\Contract\PaymentRepository;
+use Commerce\Payments\Domain\Contract\WebhookSignatureVerifier;
 use Commerce\Payments\Infrastructure\Gateway\QrBcbPaymentGateway;
+use Commerce\Payments\Infrastructure\Gateway\SandboxPaymentGateway;
 use Commerce\Payments\Infrastructure\Gateway\StubPaymentGateway;
 use Commerce\Payments\Infrastructure\Persistence\Eloquent\Repository\EloquentPaymentRepository;
+use Commerce\Payments\Infrastructure\Webhook\HmacWebhookSignatureVerifier;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Shared\Application\HandlerRegistry;
 
@@ -56,6 +59,7 @@ final class PaymentsServiceProvider extends ServiceProvider
      */
     private const GATEWAYS = [
         'stub' => StubPaymentGateway::class,
+        'sandbox' => SandboxPaymentGateway::class,
         'qr_bcb' => QrBcbPaymentGateway::class,
     ];
 
@@ -65,10 +69,32 @@ final class PaymentsServiceProvider extends ServiceProvider
 
         $this->app->bind(PaymentRepository::class, EloquentPaymentRepository::class);
 
+        // El sandbox toma sus parámetros de config (no se autoresuelven solos): binding explícito. Es el
+        // simulador determinista del checkout; nunca hace I/O externo.
+        $this->app->bind(SandboxPaymentGateway::class, static function (): SandboxPaymentGateway {
+            $outcome = config('commerce_payments.sandbox.default_outcome');
+            $decline = config('commerce_payments.sandbox.decline_amount_cents');
+            $checkout = config('commerce_payments.sandbox.checkout_base_url');
+
+            return new SandboxPaymentGateway(
+                defaultOutcome: $outcome === 'decline' ? 'decline' : 'authorize',
+                declineAmountCents: is_numeric($decline) ? (int) $decline : null,
+                checkoutBaseUrl: is_string($checkout) && $checkout !== '' ? $checkout : 'https://sandbox.payments.local/checkout',
+            );
+        });
+
         // El binding de la pasarela se elige por config (que lee PAYMENTS_GATEWAY); default: Stub
         // (open-source, sin servicios de pago). env() solo vive en el archivo de config (regla del proyecto).
         $key = is_string($gateway = config('commerce_payments.gateway', 'stub')) ? $gateway : 'stub';
         $this->app->bind(PaymentGateway::class, self::GATEWAYS[$key] ?? StubPaymentGateway::class);
+
+        // Verificador de firma del webhook entrante: HMAC-SHA256 con el secreto de config (compartido con
+        // el proveedor). Sin secreto el webhook queda cerrado (falla segura en el propio verificador).
+        $this->app->bind(WebhookSignatureVerifier::class, static function (): HmacWebhookSignatureVerifier {
+            $secret = config('commerce_payments.webhook.secret');
+
+            return new HmacWebhookSignatureVerifier(is_string($secret) ? $secret : '');
+        });
     }
 
     public function boot(): void

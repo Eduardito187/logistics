@@ -7,7 +7,7 @@ namespace Commerce\Payments\Domain\ValueObject;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
- * Intención de cobro que se entrega al puerto `PaymentGateway::charge()`.
+ * Intención de cobro que se entrega al puerto `PaymentGateway::initiate()`.
  *
  * Es un value object inmutable con lo mínimo que una pasarela necesita para intentar el cobro: a qué
  * pago y orden corresponde, cuánto, con qué método y, opcionalmente, a dónde volver tras el flujo del

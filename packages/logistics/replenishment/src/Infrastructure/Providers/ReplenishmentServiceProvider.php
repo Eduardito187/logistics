@@ -33,15 +33,20 @@ use Logistics\Replenishment\Application\Query\GetSupplyOrder\GetSupplyOrder;
 use Logistics\Replenishment\Application\Query\GetSupplyOrder\GetSupplyOrderHandler;
 use Logistics\Replenishment\Application\Query\ListCollectionOrders\ListCollectionOrders;
 use Logistics\Replenishment\Application\Query\ListCollectionOrders\ListCollectionOrdersHandler;
+use Logistics\Replenishment\Application\Query\ListDemandForecasts\ListDemandForecasts;
+use Logistics\Replenishment\Application\Query\ListDemandForecasts\ListDemandForecastsHandler;
 use Logistics\Replenishment\Application\Query\ListSupplyOrders\ListSupplyOrders;
 use Logistics\Replenishment\Application\Query\ListSupplyOrders\ListSupplyOrdersHandler;
 use Logistics\Replenishment\Domain\Contract\CollectionOrderRepository;
+use Logistics\Replenishment\Domain\Contract\DemandForecastStore;
 use Logistics\Replenishment\Domain\Contract\ReorderRuleRepository;
 use Logistics\Replenishment\Domain\Contract\SupplyOrderRepository;
+use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\ReadStore\EloquentDemandForecastStore;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentCollectionOrderRepository;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentReorderRuleRepository;
 use Logistics\Replenishment\Infrastructure\Persistence\Eloquent\Repository\EloquentSupplyOrderRepository;
 use Logistics\Replenishment\Presentation\Console\AutoReorderCommand;
+use Logistics\Replenishment\Presentation\Console\RecomputeDemandForecastsCommand;
 use Logistics\Shared\Application\HandlerRegistry;
 
 /**
@@ -76,6 +81,9 @@ final class ReplenishmentServiceProvider extends ServiceProvider
         CancelCollectionOrder::class => CancelCollectionOrderHandler::class,
         GetCollectionOrder::class => GetCollectionOrderHandler::class,
         ListCollectionOrders::class => ListCollectionOrdersHandler::class,
+
+        // Track C (C2-evo): lectura del read model de pronóstico de demanda persistido (para el admin).
+        ListDemandForecasts::class => ListDemandForecastsHandler::class,
     ];
 
     public function register(): void
@@ -85,6 +93,7 @@ final class ReplenishmentServiceProvider extends ServiceProvider
         $this->app->bind(SupplyOrderRepository::class, EloquentSupplyOrderRepository::class);
         $this->app->bind(CollectionOrderRepository::class, EloquentCollectionOrderRepository::class);
         $this->app->bind(ReorderRuleRepository::class, EloquentReorderRuleRepository::class);
+        $this->app->bind(DemandForecastStore::class, EloquentDemandForecastStore::class);
     }
 
     public function boot(): void
@@ -97,7 +106,10 @@ final class ReplenishmentServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AutoReorderCommand::class]);
+            $this->commands([
+                AutoReorderCommand::class,
+                RecomputeDemandForecastsCommand::class,
+            ]);
         }
     }
 }

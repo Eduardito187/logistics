@@ -16,6 +16,12 @@ use Logistics\Planning\Domain\ValueObject\PublishThresholds;
  *
  * La decisión es conservadora: cualquier motivo que no se cumpla RETIENE el plan (ADR 012: el auto-planner
  * asiste, no reemplaza al humano). Acumula TODOS los motivos para que la alerta sea accionable de una vez.
+ *
+ * CONFIANZA (B1): además de los cortes duros, la puerta calcula un SCORE de confianza del plan (0..1) a
+ * partir de las señales ya disponibles y solo auto-publica si alcanza `minConfidence`. El score es
+ * determinista y está documentado en {@see confidence()}: es el MÍNIMO entre las sub-señales (la dimensión
+ * más débil gobierna), criterio deliberadamente conservador. El score y su desglose viajan en la
+ * PublishDecision para poder registrarse y medir auto vs manual.
  */
 final readonly class PublishGate
 {
@@ -41,7 +47,8 @@ final readonly class PublishGate
             $reasons[] = 'el plan no tiene paradas asignadas';
         }
 
-        if ($thresholds->requireVehicleAvailable && !$vehicleAvailable) {
+        $vehicleOk = !$thresholds->requireVehicleAvailable || $vehicleAvailable;
+        if (!$vehicleOk) {
             $reasons[] = 'el vehículo del plan ya no está disponible o apto para la fecha';
         }
 
@@ -63,7 +70,90 @@ final readonly class PublishGate
             }
         }
 
-        return $reasons === [] ? PublishDecision::publish() : PublishDecision::hold($reasons);
+        // Score de confianza y su desglose (determinista). Se calcula SIEMPRE, incluso cuando hay cortes
+        // duros, para poder registrar la señal de calidad del plan.
+        $components = $this->components($stopCount, $occupancy, $vehicleOk, $thresholds);
+        $confidence = min($components['stops'], $components['vehicle'], $components['occupancy']);
+
+        // Corte por confianza: aunque no haya ningún motivo duro, el plan solo se auto-publica si el score
+        // alcanza el mínimo configurado (por defecto inalcanzable → auto-publish conservador).
+        if ($confidence < $thresholds->minConfidence) {
+            $reasons[] = sprintf(
+                'la confianza del plan (%.0f %%) no alcanza el mínimo para auto-publicar (%.0f %%)',
+                $confidence * 100,
+                $thresholds->minConfidence * 100,
+            );
+        }
+
+        return $reasons === []
+            ? PublishDecision::publish($confidence, $components)
+            : PublishDecision::hold($reasons, $confidence, $components);
+    }
+
+    /**
+     * Desglose de confianza por dimensión, cada una en [0, 1]:
+     *
+     * - `stops`: 1.0 si el plan tiene al menos una parada asignada; 0.0 si no.
+     * - `vehicle`: 1.0 si el vehículo está apto (o la regla no lo exige); 0.0 si se exige y no lo está.
+     * - `occupancy`: calidad del llenado del camión (ver {@see occupancyConfidence()}).
+     *
+     * @return array{stops: float, vehicle: float, occupancy: float}
+     */
+    private function components(
+        int $stopCount,
+        ?float $occupancy,
+        bool $vehicleOk,
+        PublishThresholds $thresholds,
+    ): array {
+        return [
+            'stops' => $stopCount > 0 ? 1.0 : 0.0,
+            'vehicle' => $vehicleOk ? 1.0 : 0.0,
+            'occupancy' => $this->occupancyConfidence($occupancy, $thresholds),
+        ];
+    }
+
+    /**
+     * Confianza por OCUPACIÓN (ratio carga/capacidad), en [0, 1] y determinista:
+     *
+     * - Si no se conoce la capacidad (ocupación null): se usa `unknownOccupancyConfidence` (valor neutro
+     *   configurable), porque no se puede medir el llenado.
+     * - Si se conoce: rampa triangular dentro de la banda activa [lower, upper], con pico 1.0 en la
+     *   ocupación "ideal" (`idealOccupancy`, recortada a la banda) y caída lineal hacia cada borde:
+     *     · lower = minOccupancy si está activa (>0), si no 0.0.
+     *     · upper = maxOccupancy si está activa (>0), si no 1.0.
+     *   Un camión en el ideal da 1.0; muy vacío (hacia lower) o al borde de la sobrecarga (hacia upper)
+     *   da menos confianza; en o fuera de los bordes da 0.0. Así premia el llenado sano y desconfía de los
+     *   extremos, de forma transparente y tuneable por configuración.
+     */
+    private function occupancyConfidence(?float $occupancy, PublishThresholds $thresholds): float
+    {
+        if ($occupancy === null) {
+            return $thresholds->unknownOccupancyConfidence;
+        }
+
+        $lower = $thresholds->minOccupancy > 0.0 ? $thresholds->minOccupancy : 0.0;
+        $upper = $thresholds->maxOccupancy > 0.0 ? $thresholds->maxOccupancy : 1.0;
+
+        // Banda degenerada (no hay rango útil): no se puede discriminar, confianza plena por ocupación.
+        if ($upper <= $lower) {
+            return 1.0;
+        }
+
+        if ($occupancy <= $lower || $occupancy >= $upper) {
+            return 0.0;
+        }
+
+        $ideal = max($lower, min($upper, $thresholds->idealOccupancy));
+
+        if ($occupancy <= $ideal) {
+            $span = $ideal - $lower;
+
+            return $span > 0.0 ? ($occupancy - $lower) / $span : 1.0;
+        }
+
+        $span = $upper - $ideal;
+
+        return $span > 0.0 ? ($upper - $occupancy) / $span : 1.0;
     }
 
     /**

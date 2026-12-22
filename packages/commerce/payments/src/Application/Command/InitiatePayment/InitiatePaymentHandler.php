@@ -16,12 +16,12 @@ use Logistics\Shared\Application\Command\CommandHandler;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
 /**
- * Crea el pago, intenta el cobro contra la pasarela y persiste el resultado publicando eventos al outbox.
+ * Crea el pago, ARRANCA el cobro contra la pasarela y persiste el resultado publicando eventos al outbox.
  *
- * Según lo que devuelva la pasarela, el pago queda Authorized (aprobación online, p. ej. tarjeta) o
- * sigue Pending (flujos async como QR BCB, que se capturan después por webbook). Nunca falla el pago
- * acá: el rechazo explícito llega por el comando FailPayment. El save y el append al outbox corren en la
- * misma transacción que abre el decorador transaccional del CommandBus (Infrastructure).
+ * Según las instrucciones que devuelva la pasarela, el pago queda Authorized (aprobación online, p. ej.
+ * tarjeta) o sigue Pending (flujos async como QR BCB, que se capturan después por webhook, o un rechazo
+ * en el acto). Nunca falla el pago acá: el rechazo explícito llega por el comando FailPayment. El save y
+ * el append al outbox corren en la misma transacción que abre el decorador transaccional del CommandBus.
  *
  * @implements CommandHandler<InitiatePayment>
  */
@@ -43,15 +43,17 @@ final readonly class InitiatePaymentHandler implements CommandHandler
 
         $payment = Payment::initiate($this->payments->nextIdentity(), $orderId, $amount, $method);
 
-        $result = $this->gateway->charge(PaymentIntent::of(
+        $instruction = $this->gateway->initiate(PaymentIntent::of(
             $payment->id(),
             $orderId,
             $amount,
             $method,
         ));
 
-        if ($result->approved && $result->gatewayRef !== null) {
-            $payment->markAuthorized($result->gatewayRef);
+        // Solo la autorización en línea mueve el estado acá (→ Authorized). Pendiente (async) o rechazo en
+        // el acto dejan el pago en Pending: el desenlace llega por el webhook (CapturePayment/FailPayment).
+        if (!$instruction->isDeclined() && !$instruction->asyncConfirmation) {
+            $payment->markAuthorized($instruction->reference);
         }
 
         $this->payments->save($payment);

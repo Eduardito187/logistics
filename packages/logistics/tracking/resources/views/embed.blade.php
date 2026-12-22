@@ -2,7 +2,7 @@
 {{-- del cliente. Autónoma y liviana (sin SPA). Copy en español (cliente boliviano), sin PII. Mapa con --}}
 {{-- Leaflet auto-hospedado (CERO CDN). Se refresca sola por polling cada ~27 s al endpoint de estado. --}}
 @php
-    /** @var array{status:string,remaining_stops:int,route_position:?int,eta:?string,last_position:?array{lat:float,lng:float,reported_at:string},position_is_live:?bool,stops_message:string,at_store_at:?string,ready_for_pickup:bool} $tracking */
+    /** @var array{status:string,status_label:string,remaining_stops:int,route_position:?int,eta:?string,eta_window:?array{from:string,to:string},eta_source:?string,last_position:?array{lat:float,lng:float,reported_at:string},position_is_live:?bool,stops_message:string,at_store_at:?string,ready_for_pickup:bool} $tracking */
     /** @var string $reference */
 
     // Etapas del camino feliz para la barra de progreso.
@@ -122,6 +122,22 @@
 
         function byId(id) { return document.getElementById(id); }
 
+        // Formatea un instante ISO a hora local (HH:MM); ante error devuelve el texto crudo.
+        function fmtTime(iso) {
+            try {
+                return new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+            } catch (e) { return iso; }
+        }
+
+        // Formatea un instante ISO a fecha y hora local corta; ante error devuelve el texto crudo.
+        function fmtDateTime(iso) {
+            try {
+                return new Date(iso).toLocaleString('es-BO', {
+                    hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short',
+                });
+            } catch (e) { return iso; }
+        }
+
         function render(t) {
             if (!t) { return; }
             var status = t.status;
@@ -135,12 +151,16 @@
             // Titular ("a N paradas") y ETA.
             byId('headline').textContent = t.stops_message || '';
             var etaLine = byId('eta-line');
-            if (t.eta) {
-                try {
-                    byId('eta').textContent = new Date(t.eta).toLocaleString('es-BO', {
-                        hour: '2-digit', minute: '2-digit', day: '2-digit', month: 'short',
-                    });
-                } catch (e) { byId('eta').textContent = t.eta; }
+            // Ventana de llegada (L1, ETA predictiva de C3) cuando viene: "HH:MM–HH:MM". Si no hay ventana
+            // se cae a la hora puntual `eta`; sin ninguna de las dos, se oculta la línea (fail-open).
+            var etaText = '';
+            if (t.eta_window && t.eta_window.from && t.eta_window.to) {
+                etaText = fmtTime(t.eta_window.from) + '–' + fmtTime(t.eta_window.to);
+            } else if (t.eta) {
+                etaText = fmtDateTime(t.eta);
+            }
+            if (etaText) {
+                byId('eta').textContent = etaText;
                 etaLine.style.display = '';
             } else {
                 etaLine.style.display = 'none';

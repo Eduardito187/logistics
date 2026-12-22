@@ -22,10 +22,14 @@ interface CartSnapshotReader
      * en el checkout los aporta el cuerpo del request. Las líneas vienen con la cantidad bajo `quantity`
      * (forma que consume `orders`), no `qty` (forma de `cart`).
      *
+     * `coupon_code` viaja para que el checkout evalúe promociones con el mismo cupón que tenía el carrito
+     * (null = sin cupón; solo promociones automáticas).
+     *
      * @return array{
      *     lines: list<array{sku: string, product_name: string, unit_price_cents: int, quantity: int}>,
      *     currency: string,
      *     customer_id: ?string,
+     *     coupon_code: ?string,
      *     ship_to: ?array{customer_name: string, address_text: string, reference: ?string, phone: ?string, email: ?string}
      * }|null
      */

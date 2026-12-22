@@ -39,6 +39,10 @@ final class Cart extends AggregateRoot
         private CartStatus $status,
         private readonly string $currency,
         private array $lines,
+        // Código de cupón aplicado al carrito (null = sin cupón; solo promociones automáticas). El
+        // DESCUENTO no se guarda en el carrito: se re-evalúa en cada lectura (precio dinámico). El monto
+        // solo se congela al crear la orden en el checkout (ver orders).
+        private ?string $couponCode = null,
     ) {}
 
     /**
@@ -59,7 +63,7 @@ final class Cart extends AggregateRoot
             throw CartException::because('La moneda del carrito no puede estar vacía.');
         }
 
-        $cart = new self($id, $customerId, $sessionId, CartStatus::Open, $currency, []);
+        $cart = new self($id, $customerId, $sessionId, CartStatus::Open, $currency, [], null);
         $cart->recordEvent(new CartOpened($id->toString(), $customerId?->value, $sessionId, $currency));
 
         return $cart;
@@ -77,8 +81,22 @@ final class Cart extends AggregateRoot
         CartStatus $status,
         string $currency,
         array $lines,
+        ?string $couponCode = null,
     ): self {
-        return new self($id, $customerId, $sessionId, $status, $currency, $lines);
+        return new self($id, $customerId, $sessionId, $status, $currency, $lines, self::normalizeCoupon($couponCode));
+    }
+
+    /**
+     * Aplica (o limpia) el código de cupón del carrito. Un string se normaliza a mayúsculas sin espacios
+     * externos; un string vacío o null limpia el cupón. Idempotente: aplicar el mismo código no cambia
+     * nada. No graba evento (como removeItem/clear): el cupón solo afecta la evaluación de descuento, que
+     * es de lectura, y se congela recién en la orden.
+     */
+    public function applyCoupon(?string $code): void
+    {
+        $this->ensureOpen();
+
+        $this->couponCode = self::normalizeCoupon($code);
     }
 
     /**
@@ -239,11 +257,32 @@ final class Cart extends AggregateRoot
     }
 
     /**
+     * Código de cupón aplicado, o null si el carrito no tiene cupón.
+     */
+    public function couponCode(): ?string
+    {
+        return $this->couponCode;
+    }
+
+    /**
      * @return list<CartLine>
      */
     public function lines(): array
     {
         return $this->lines;
+    }
+
+    /**
+     * Normaliza el código de cupón: recorta y pasa a mayúsculas; el vacío o null queda null (sin cupón).
+     */
+    private static function normalizeCoupon(?string $code): ?string
+    {
+        if ($code === null) {
+            return null;
+        }
+        $code = strtoupper(trim($code));
+
+        return $code === '' ? null : $code;
     }
 
     /**

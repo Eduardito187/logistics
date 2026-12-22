@@ -60,6 +60,11 @@ function fakeLogicalStore(array $rows): StockQueryStore
             return [];
         }
 
+        public function dailyOutflow(string $sku, ?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to): array
+        {
+            return [];
+        }
+
         public function inventorySummary(?string $warehouseId = null): array
         {
             return ['skus' => 0, 'on_hand' => 0, 'reserved' => 0, 'available' => 0, 'value_cents' => 0, 'currency' => 'BOB'];
@@ -137,6 +142,11 @@ it('reenvía al read store el cursor keyset (afterSku) y el tamaño de página',
         }
 
         public function velocity(?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to, int $limit = 500): array
+        {
+            return [];
+        }
+
+        public function dailyOutflow(string $sku, ?string $warehouseId, DateTimeImmutable $from, DateTimeImmutable $to): array
         {
             return [];
         }

@@ -153,6 +153,22 @@ return [
         // TTL (segundos) de la geometría del reruteo cacheada (posición actual → próxima parada, calculada con
         // OSRM por el scheduler). Corto, pero mayor que el minuto del scheduler para quedar caliente entre pasadas.
         'reroute_geometry_ttl_seconds' => (int) env('TELEMETRY_ETA_REROUTE_GEOMETRY_TTL_SECONDS', 90),
+
+        // ETA con TRÁFICO (Track C / C3, 100% in-house sobre OSRM/OSM): cuando está encendido, el estimador
+        // vial ajusta la duración de OSRM con el histórico propio de velocidades por calle y hora
+        // (telemetry_street_stats.speed_by_hour). Apagado por defecto → comportamiento idéntico al actual
+        // (duraciones de OSRM sin tráfico). Solo afecta al comando programado `telemetry:refresh-etas`.
+        'traffic_aware' => (bool) env('TELEMETRY_ETA_TRAFFIC_AWARE', false),
+        // Tope del factor de tráfico (dilatación máxima de la duración); se clampea además a un mínimo de 0.5
+        // para no disparar ETAs absurdas por un histórico ruidoso.
+        'traffic_factor_max' => (float) env('TELEMETRY_ETA_TRAFFIC_FACTOR_MAX', 3.0),
+        // Sub-opción del tráfico (C3-evo): afina el factor al DÍA-DE-SEMANA además de la hora
+        // (telemetry_street_stats.speed_by_dow_hour). Solo tiene efecto si `traffic_aware` también está on.
+        // Apagado por defecto → el estimador usa el factor solo-hora actual (C3). Cuando está on, por cada
+        // tramo intenta el factor por (día, hora); si esa celda no tiene muestras suficientes
+        // (`streets.min_samples`, naturalmente más exigente al repartir las muestras en 7 días) cae al factor
+        // solo-hora, y si tampoco, al neutro 1.0. Mismo clampeo que el tráfico por hora.
+        'dow_aware' => (bool) env('TELEMETRY_ETA_DOW_AWARE', false),
     ],
 
     // Horario laboral: movimiento fuera de esta franja → alerta de uso fuera de horario (posible mal uso).

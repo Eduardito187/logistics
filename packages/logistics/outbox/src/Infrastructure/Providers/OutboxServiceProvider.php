@@ -18,23 +18,30 @@ use Logistics\Outbox\Application\Contract\OutboxObserver;
 use Logistics\Outbox\Application\EnqueueOutbox\EnqueueOutboxBatch;
 use Logistics\Outbox\Application\Query\GetOutboxMessage\GetOutboxMessageHandler;
 use Logistics\Outbox\Application\Query\GetOutboxMessage\GetOutboxMessageQuery;
+use Logistics\Outbox\Application\Query\GetEntityTimeline\GetEntityTimelineHandler;
+use Logistics\Outbox\Application\Query\GetEntityTimeline\GetEntityTimelineQuery;
 use Logistics\Outbox\Application\Query\GetOutboxStats\GetOutboxStatsHandler;
 use Logistics\Outbox\Application\Query\GetOutboxStats\GetOutboxStatsQuery;
 use Logistics\Outbox\Application\Query\ListOutboxMessages\ListOutboxMessagesHandler;
 use Logistics\Outbox\Application\Query\ListOutboxMessages\ListOutboxMessagesQuery;
 use Logistics\Outbox\Application\RelayOutbox\ProcessOutboxMessage;
 use Logistics\Outbox\Application\RelayOutbox\RelayOutboxBatch;
+use Logistics\Outbox\Domain\Contract\OutboxEventLogReader;
 use Logistics\Outbox\Domain\Contract\OutboxMessageFinder;
 use Logistics\Outbox\Domain\Contract\OutboxReader;
 use Logistics\Outbox\Domain\Contract\OutboxStore;
+use Logistics\Outbox\Domain\Contract\StuckMessageGateway;
 use Logistics\Outbox\Infrastructure\Dispatch\FanOutMessageDispatcher;
 use Logistics\Outbox\Infrastructure\Dispatch\RoutingMessageDispatcher;
+use Logistics\Outbox\Infrastructure\Persistence\Eloquent\EloquentOutboxEventLogReader;
 use Logistics\Outbox\Infrastructure\Persistence\Eloquent\EloquentOutboxReader;
 use Logistics\Outbox\Infrastructure\Persistence\Eloquent\EloquentOutboxStore;
+use Logistics\Outbox\Infrastructure\Persistence\Eloquent\EloquentStuckMessageGateway;
 use Logistics\Outbox\Infrastructure\Queue\LaravelOutboxMessageQueue;
 use Logistics\Outbox\Presentation\Console\PruneOutboxCommand;
 use Logistics\Outbox\Presentation\Console\PumpOutboxCommand;
 use Logistics\Outbox\Presentation\Console\RelayOutboxCommand;
+use Logistics\Outbox\Presentation\Console\WatchdogOutboxCommand;
 use Logistics\Shared\Application\HandlerRegistry;
 use Logistics\Shared\Domain\Clock\Clock;
 use Psr\Log\LoggerInterface;
@@ -65,6 +72,13 @@ final class OutboxServiceProvider extends ServiceProvider
 
         // Puerto de lectura (lado query de CQRS): consultas sin bloqueo para panel y API.
         $this->app->bind(OutboxReader::class, EloquentOutboxReader::class);
+
+        // Puerto de lectura del event log (D4): timeline inmutable por entidad, solo observa (sin lease).
+        $this->app->bind(OutboxEventLogReader::class, EloquentOutboxEventLogReader::class);
+
+        // Puerto del watchdog (B5): detecta y re-disponibiliza mensajes atascados con FOR UPDATE SKIP
+        // LOCKED. Autowiring de su único puerto (ConnectionResolverInterface).
+        $this->app->bind(StuckMessageGateway::class, EloquentStuckMessageGateway::class);
 
         // Lookup puntual por id: lo resuelve el mismo store Eloquent (comparte lease_seconds).
         $this->app->bind(OutboxMessageFinder::class, static function (Container $app): EloquentOutboxStore {
@@ -228,9 +242,15 @@ final class OutboxServiceProvider extends ServiceProvider
         $registry->register(ListOutboxMessagesQuery::class, ListOutboxMessagesHandler::class);
         $registry->register(GetOutboxMessageQuery::class, GetOutboxMessageHandler::class);
         $registry->register(GetOutboxStatsQuery::class, GetOutboxStatsHandler::class);
+        $registry->register(GetEntityTimelineQuery::class, GetEntityTimelineHandler::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([RelayOutboxCommand::class, PumpOutboxCommand::class, PruneOutboxCommand::class]);
+            $this->commands([
+                RelayOutboxCommand::class,
+                PumpOutboxCommand::class,
+                PruneOutboxCommand::class,
+                WatchdogOutboxCommand::class,
+            ]);
         }
     }
 }

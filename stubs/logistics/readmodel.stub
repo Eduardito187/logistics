@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Application\ReadModel;
+
+/**
+ * TODO: describir la proyección {{ name }}View (lado LECTURA de CQRS).
+ *
+ * Solo primitivos: NO expone objetos de dominio. `toArray()` devuelve la forma primitiva estable que
+ * consumen la API y la caché (se cachea el array, nunca el objeto).
+ */
+final readonly class {{ name }}View
+{
+    public function __construct(
+        public string $id,
+    ) {}
+
+    /**
+     * @return array{id: string}
+     */
+    public function toArray(): array
+    {
+        return [
+            'id' => $this->id,
+        ];
+    }
+}

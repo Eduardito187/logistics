@@ -131,11 +131,11 @@ Schedule::command('logistics:planning:auto-plan')
 | VACUUM/ANALYZE de las tablas más transaccionales para mantener frescas las
 | estadísticas del planner y recuperar espacio muerto a escala. No borra datos.
 |
-| NOTA: la RETENCIÓN/purga de logs (logistics:access:prune-audit-log,
-| logistics:outbox:prune, logistics:telemetry:prune-pings) NO se programa aquí
-| todavía. Son borrados reales (--force); el dueño debe habilitarlos explícitamente
-| tras revisar las ventanas de retención (ver docs/perf y .env.example). Para
-| auditar qué borrarían sin borrar nada, correrlos sin --force (dry-run por defecto).
+| RETENCIÓN/purga de tablas calientes (A3): programada abajo pero GATEADA por
+| config('retention.enabled') (RETENTION_ENABLED, APAGADA por defecto). Son borrados
+| reales (--force); naciendo apagada el sistema se comporta igual que hoy. El dueño la
+| enciende tras revisar las ventanas (ver .env.example) y confirmar que el backup diario
+| verificado corre. Para auditar qué borrarían sin borrar nada: correrlos sin --force.
 |
 */
 
@@ -151,6 +151,40 @@ Schedule::command('logistics:db:maintain --analyze-only')
     ->hourly()
     ->onOneServer()
     ->withoutOverlapping(55)
+    ->runInBackground();
+
+// Retención programada de tablas calientes (A3). GATEADA por config('retention.enabled') (APAGADA por
+// defecto): naciendo apagada, estas podas NO corren y el sistema se comporta igual que hoy. Encendida,
+// borran (--force) las filas más viejas que la ventana de cada contexto (de su propia config/env), en
+// horario valle (tras el backup de las 03:00 y el VACUUM de las 03:30), escalonadas y en un solo nodo.
+$retentionEnabled = static fn (): bool => (bool) config('retention.enabled', false);
+
+Schedule::command('logistics:outbox:prune --force')
+    ->dailyAt('04:40')
+    ->when($retentionEnabled)
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+Schedule::command('logistics:telemetry:prune-pings --force')
+    ->dailyAt('04:45')
+    ->when($retentionEnabled)
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+Schedule::command('logistics:execution:prune-scan-events --force')
+    ->dailyAt('04:50')
+    ->when($retentionEnabled)
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+Schedule::command('logistics:access:prune-audit-log --force')
+    ->dailyAt('04:55')
+    ->when($retentionEnabled)
+    ->onOneServer()
+    ->withoutOverlapping()
     ->runInBackground();
 
 // Digest diario de operaciones (Fase 5 — reportes): compone el resumen del día (entregas, efectividad,
@@ -291,6 +325,16 @@ Schedule::command('outbox:health')
     ->onOneServer()
     ->withoutOverlapping();
 
+// Watchdog de self-healing del outbox (B5): detecta mensajes ATASCADOS (despachables, sin despachar, con el
+// lease vencido hace rato: un worker los leaseó y murió, o el backlog dejó de avanzar) y, si
+// OUTBOX_WATCHDOG_AUTO_REDRIVE está encendido, los re-disponibiliza para que el pump los vuelva a drenar
+// (preservando status/attempts, nunca reinicia el backoff). Con el flag apagado (default) SOLO detecta y
+// alarma (exit != 0), como un health check. Toma candidatos con FOR UPDATE SKIP LOCKED: seguro junto al pump.
+Schedule::command('logistics:outbox:watchdog')
+    ->everyFiveMinutes()
+    ->onOneServer()
+    ->withoutOverlapping();
+
 /*
 |--------------------------------------------------------------------------
 | WMS (almacenes) — snapshots, salud y barrido de reservas (Olas 0-1)
@@ -310,6 +354,21 @@ Schedule::command('warehouse:health --json')
     ->everyThirtyMinutes()
     ->onOneServer()
     ->withoutOverlapping();
+
+// D2 — Presupuesto de error de SLO: alarma (exit !=0) si la quema acumulada supera el umbral o si el p95
+// de alguna clase excede su objetivo. Fail-open sin datos. Complementa (no reemplaza) al alerting por
+// ventana de Prometheus (rules.yml).
+Schedule::command('logistics:slo:budget')
+    ->everyFiveMinutes()
+    ->onOneServer()
+    ->withoutOverlapping();
+
+// J1 — Barrido periódico de PII del contrato público (red de seguridad además del gate de CI).
+Schedule::command('logistics:security:pii-scan')
+    ->dailyAt('06:30')
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
 
 // Barrido de reservas de pick vencidas (W-021): libera el disponible de las reservas cuyo TTL caducó.
 // Usa FOR UPDATE SKIP LOCKED, así que es seguro correrlo cada minuto y en paralelo.
@@ -339,6 +398,28 @@ Schedule::command('logistics:replenishment:auto-reorder --force')
     ->dailyAt((string) config('replenishment.auto_reorder.at', '06:00'))
     ->timezone(SCHEDULE_TIMEZONE)
     ->when(static fn (): bool => (bool) config('replenishment.auto_reorder.enabled', false))
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Recálculo y persistencia del read model de pronóstico de demanda (C2-evo): recalcula por SKU×nodo desde
+// las reglas de reorden activas y upserta la proyección para que el admin la consulte sin recomputar. GATEADO
+// por el flag forecast (APAGADO por defecto); idempotente (upsert por SKU×nodo); 05:30 (antes del auto-reorder).
+Schedule::command('logistics:replenishment:recompute-forecasts --force')
+    ->dailyAt((string) config('replenishment.forecast.recompute_at', '05:30'))
+    ->timezone(SCHEDULE_TIMEZONE)
+    ->when(static fn (): bool => (bool) config('replenishment.forecast.enabled', false))
+    ->onOneServer()
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Auto-apply del auto-slotting bajo umbral de confianza (B2): OPT-IN. Con WAREHOUSE_AUTO_SLOTTING_AUTOAPPLY
+// =false (default) el comando no mueve nada (devuelve 'disabled'); el gate aquí evita incluso invocarlo.
+// Mueve stock real → humano en el lazo por defecto. Madrugada, un solo nodo, sin solapamiento.
+Schedule::command('warehouse:slotting:auto-apply')
+    ->dailyAt('03:30')
+    ->timezone(SCHEDULE_TIMEZONE)
+    ->when(static fn (): bool => (bool) config('logistics-warehouse.auto_slotting.autoapply.enabled', false))
     ->onOneServer()
     ->withoutOverlapping()
     ->runInBackground();

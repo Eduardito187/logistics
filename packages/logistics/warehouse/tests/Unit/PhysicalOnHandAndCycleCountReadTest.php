@@ -39,6 +39,11 @@ function readFakeStore(array $onHand = [], array $counts = []): WarehouseQuerySt
             return [];
         }
 
+        public function countLocationsForSku(string $sku, ?string $nodeId = null, bool $withStockOnly = true): int
+        {
+            return 0;
+        }
+
         public function inventoryByLocation(string $locationId): array
         {
             return [];

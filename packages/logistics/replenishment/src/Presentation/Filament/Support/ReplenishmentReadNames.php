@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Logistics\Replenishment\Presentation\Filament\Support;
 
 use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema as DbSchema;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve NOMBRES legibles para la capa Filament de reabastecimiento (NUNCA UUID a la vista): nodos de la
@@ -22,9 +22,6 @@ use Logistics\Shared\Application\Query\QueryBus;
  */
 final class ReplenishmentReadNames
 {
-    /** Vida del caché de los mapas (segundos); estos maestros casi no cambian, 60s de staleness es aceptable. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Mapa id→"nombre (código)" de todos los nodos de la red; una sola query, cacheada.
      *
@@ -32,7 +29,7 @@ final class ReplenishmentReadNames
      */
     public static function nodeMap(): array
     {
-        return Cache::remember('admin:replenishment:node-names', self::CACHE_TTL_SECONDS, static function (): array {
+        return app(NameCache::class)->remember('admin:replenishment:node-names', static function (): array {
             if (!DbSchema::hasTable('network_nodes')) {
                 return [];
             }
@@ -66,7 +63,7 @@ final class ReplenishmentReadNames
      */
     public static function vehicleMap(): array
     {
-        return Cache::remember('admin:replenishment:vehicle-plates', self::CACHE_TTL_SECONDS, static function (): array {
+        return app(NameCache::class)->remember('admin:replenishment:vehicle-plates', static function (): array {
             if (!DbSchema::hasTable('fleet_vehicles')) {
                 return [];
             }
@@ -105,7 +102,7 @@ final class ReplenishmentReadNames
             return __('Product');
         }
 
-        return Cache::remember('admin:replenishment:product-label:'.$sku, self::CACHE_TTL_SECONDS, static function () use ($sku): string {
+        return app(NameCache::class)->remember('admin:replenishment:product-label:'.$sku, static function () use ($sku): string {
             if (!class_exists(GetProductBySku::class)) {
                 return $sku;
             }
@@ -169,7 +166,7 @@ final class ReplenishmentReadNames
             return __('Product');
         }
 
-        return Cache::remember('admin:replenishment:product-option:'.$sku, self::CACHE_TTL_SECONDS, static function () use ($sku): string {
+        return app(NameCache::class)->remember('admin:replenishment:product-option:'.$sku, static function () use ($sku): string {
             if (!DbSchema::hasTable('commerce_products')) {
                 return $sku;
             }

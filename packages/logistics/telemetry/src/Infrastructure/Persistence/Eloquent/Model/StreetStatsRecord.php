@@ -24,6 +24,8 @@ use Logistics\Telemetry\Infrastructure\Persistence\Eloquent\Factory\StreetStatsF
  * @property int                                 $total_seconds
  * @property Carbon|null                         $last_sampled_at
  * @property list<int>                           $hour_histogram
+ * @property list<array{samples: int, sum_speed_kph: float}>|null $speed_by_hour
+ * @property list<list<array{samples: int, sum_speed_kph: float}>>|null $speed_by_dow_hour
  */
 final class StreetStatsRecord extends Model
 {
@@ -54,6 +56,8 @@ final class StreetStatsRecord extends Model
         return [
             'geometry' => 'array',
             'hour_histogram' => 'array',
+            'speed_by_hour' => 'array',
+            'speed_by_dow_hour' => 'array',
             'sample_count' => 'integer',
             'total_seconds' => 'integer',
             'avg_speed_kph' => 'float',

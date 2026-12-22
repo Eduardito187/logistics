@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Logistics\Replenishment\Presentation\Console;
 
 use Illuminate\Console\Command;
+use Logistics\Inventory\Application\Query\ForecastSkuDemand\ForecastSkuDemand;
 use Logistics\Inventory\Application\Query\GetAvailableToPromise\GetAvailableToPromise;
 use Logistics\Inventory\Application\ReadModel\AvailableToPromiseView;
+use Logistics\Inventory\Application\ReadModel\SkuDemandForecastView;
 use Logistics\Outbox\Application\RecordDomainEvents;
 use Logistics\Replenishment\Application\Command\CreateSupplyOrder\CreateSupplyOrder;
 use Logistics\Replenishment\Domain\Contract\ReorderRuleRepository;
@@ -26,6 +28,10 @@ use Logistics\Shared\Domain\ValueObject\Uuid;
  *
  * Simulación por defecto (dry-run): solo `--force` ejecuta de verdad. `--node=` acota a un nodo destino.
  * Idempotente: no genera un segundo borrador del mismo SKU al mismo destino el mismo día.
+ *
+ * Track C (C2): cuando `replenishment.forecast.enabled` está encendido Y el pronóstico de demanda del SKU
+ * tiene CONFIANZA ALTA, el punto de reorden se deriva al vuelo de la demanda diaria estimada (cobertura del
+ * lead time) en vez del umbral estático de la regla. Riesgo cero: ante fallo o confianza baja, umbral estático.
  */
 final class AutoReorderCommand extends Command
 {
@@ -54,6 +60,9 @@ final class AutoReorderCommand extends Command
         $defaultOrigin = config('replenishment.default_origin_node_id');
         $defaultOrigin = is_string($defaultOrigin) && trim($defaultOrigin) !== '' ? trim($defaultOrigin) : null;
 
+        // Track C (C2): ajustes del punto de reorden por PRONÓSTICO; null = apagado (umbral estático de siempre).
+        $forecast = $this->forecastSettings();
+
         $active = $rules->activeRules($node);
         if ($active === []) {
             $this->info('No hay reglas de reorden activas: nada que evaluar.');
@@ -72,7 +81,10 @@ final class AutoReorderCommand extends Command
             $atp = $queries->ask(new GetAvailableToPromise($rule->nodeId, $rule->sku));
             $available = $atp instanceof AvailableToPromiseView ? $atp->availableToPromise : 0;
 
-            $decision = $gate->evaluate($rule, $available);
+            // Regla efectiva: dinámica por forecast (si está encendido y con confianza alta) o la estática.
+            $effectiveRule = $forecast !== null ? $this->forecastRule($rule, $queries, $forecast) : $rule;
+
+            $decision = $gate->evaluate($effectiveRule, $available);
             if (!$decision->shouldReorder) {
                 continue;
             }
@@ -87,7 +99,7 @@ final class AutoReorderCommand extends Command
                 continue;
             }
 
-            $this->renderSuggestion($rule, $available, $decision->suggestedQuantity, $apply);
+            $this->renderSuggestion($effectiveRule, $available, $decision->suggestedQuantity, $apply);
 
             if ($apply) {
                 $commands->dispatch(new CreateSupplyOrder(
@@ -114,6 +126,66 @@ final class AutoReorderCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Lee los ajustes del punto de reorden por PRONÓSTICO (Track C / C2). Devuelve null cuando está apagado
+     * (comportamiento actual, umbral estático). Valores saneados para que sean usables sin configurar fino.
+     *
+     * @return array{lead: int, review: int, window: int, alpha: float}|null
+     */
+    private function forecastSettings(): ?array
+    {
+        if ((bool) config('replenishment.forecast.enabled', false) === false) {
+            return null;
+        }
+
+        return [
+            'lead' => max(1, (int) config('replenishment.forecast.lead_time_days', 7)),
+            'review' => max(0, (int) config('replenishment.forecast.review_days', 7)),
+            'window' => max(1, (int) config('replenishment.forecast.window_days', 60)),
+            'alpha' => (float) config('replenishment.forecast.alpha', 0.3),
+        ];
+    }
+
+    /**
+     * Construye la regla de reorden DINÁMICA a partir del pronóstico de demanda del SKU: el punto cubre el
+     * lead time y el objetivo el lead time más la cadencia de revisión. RIESGO CERO: ante cualquier fallo o
+     * confianza baja del pronóstico, devuelve la regla ESTÁTICA tal cual (comportamiento actual).
+     *
+     * @param array{lead: int, review: int, window: int, alpha: float} $forecast
+     */
+    private function forecastRule(ReorderRule $rule, QueryBus $queries, array $forecast): ReorderRule
+    {
+        try {
+            $view = $queries->ask(new ForecastSkuDemand($rule->sku, $rule->nodeId, $forecast['window'], $forecast['alpha']));
+            if (!$view instanceof SkuDemandForecastView || $view->confidence !== 'high') {
+                return $rule;
+            }
+
+            $lead = $forecast['lead'];
+            $review = $forecast['review'];
+
+            // Punto = cobertura del lead time; objetivo = cobertura de lead time + revisión. Si el redondeo
+            // deja objetivo ≤ punto, se fuerza +1 para respetar la invariante de ReorderRule (upTo > point).
+            $reorderPoint = (int) ceil($view->avgDailyDemand * $lead);
+            $reorderUpTo = (int) ceil($view->avgDailyDemand * ($lead + $review));
+            if ($reorderUpTo <= $reorderPoint) {
+                $reorderUpTo = $reorderPoint + 1;
+            }
+
+            return ReorderRule::of(
+                $rule->sku,
+                $rule->nodeId,
+                $reorderPoint,
+                $reorderUpTo,
+                $rule->originNodeId,
+                $rule->active,
+            );
+        } catch (\Throwable) {
+            // Fallback riesgo cero: el forecast nunca rompe la reposición; se usa el umbral estático.
+            return $rule;
+        }
     }
 
     /**

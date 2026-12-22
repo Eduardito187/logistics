@@ -128,6 +128,27 @@ final class EloquentWarehouseQueryStore implements WarehouseQueryStore
         return $result;
     }
 
+    public function countLocationsForSku(
+        string $sku,
+        ?string $nodeId = null,
+        bool $withStockOnly = true,
+    ): int {
+        // Mismo FROM/JOIN y WHERE que `locationsForSku` (para que el total coincida EXACTO con las filas que
+        // esa consulta pagina): SKU, nodo opcional y stock > 0 si corresponde. No se recorta (es el total real).
+        $query = DB::table('warehouse_location_inventory AS inv')
+            ->join('warehouse_locations AS loc', 'loc.id', '=', 'inv.location_id')
+            ->where('inv.sku', trim($sku));
+
+        if ($nodeId !== null) {
+            $query->where('inv.node_id', $nodeId);
+        }
+        if ($withStockOnly) {
+            $query->where('inv.quantity', '>', 0);
+        }
+
+        return $query->count();
+    }
+
     public function warehouseLayout(string $nodeId): array
     {
         // Envolvente del nodo (una fila o ninguna).

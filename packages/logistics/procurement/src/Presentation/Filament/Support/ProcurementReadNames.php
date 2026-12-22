@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Logistics\Procurement\Presentation\Filament\Support;
 
 use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
-use Illuminate\Support\Facades\Cache;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve NOMBRES legibles para la capa Filament de compras (NUNCA "bulto" ni vacío): etiqueta de producto
@@ -18,9 +18,6 @@ use Logistics\Shared\Application\Query\QueryBus;
  */
 final class ProcurementReadNames
 {
-    /** Vida del caché de la etiqueta de producto (segundos); el nombre del catálogo casi no cambia. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Etiqueta legible de un producto: "Nombre · SKU". Enriquece por el catálogo (QueryBus) y cachea el
      * resultado por SKU. Si no resuelve, cae al SKU. NUNCA muestra "bulto" ni vacío.
@@ -32,7 +29,7 @@ final class ProcurementReadNames
             return __('Product');
         }
 
-        return Cache::remember('admin:procurement:product-label:'.$sku, self::CACHE_TTL_SECONDS, static function () use ($sku): string {
+        return app(NameCache::class)->remember('admin:procurement:product-label:'.$sku, static function () use ($sku): string {
             if (!class_exists(GetProductBySku::class)) {
                 return $sku;
             }

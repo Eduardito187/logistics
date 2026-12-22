@@ -64,34 +64,35 @@
         </div>
 
         {{-- ===== KPI STRIP ===== --}}
+        {{-- Cada tile es un enlace que baja a su cola (drilldown en la misma pantalla), sin recargar. --}}
         <div class="ck-grid ck-grid--4" style="margin-top:1.1rem">
-            <div class="ck-stat {{ $stuck['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}">
+            <a href="#queue-stuck" class="ck-stat {{ $stuck['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}" style="text-decoration:none">
                 <div class="ck-stat__label">Envíos atascados</div>
                 <div class="ck-stat__value">{{ $stuck['count'] }}</div>
                 <div class="ck-stat__hint">fecha comprometida vencida</div>
-            </div>
-            <div class="ck-stat {{ $failed['count'] > 0 ? 'ck-stat--danger' : 'ck-stat--positive' }}">
+            </a>
+            <a href="#queue-failed" class="ck-stat {{ $failed['count'] > 0 ? 'ck-stat--danger' : 'ck-stat--positive' }}" style="text-decoration:none">
                 <div class="ck-stat__label">Entregas fallidas</div>
                 <div class="ck-stat__value">{{ $failed['count'] }}</div>
                 <div class="ck-stat__hint">sin reprogramar</div>
-            </div>
-            <div class="ck-stat {{ $paid['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}">
+            </a>
+            <a href="#queue-paid" class="ck-stat {{ $paid['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}" style="text-decoration:none">
                 <div class="ck-stat__label">Pagados sin envío</div>
                 <div class="ck-stat__value">{{ $paid['count'] }}</div>
                 <div class="ck-stat__hint">el envío no se generó</div>
-            </div>
-            <div class="ck-stat {{ $docs['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}">
+            </a>
+            <a href="#queue-docs" class="ck-stat {{ $docs['count'] > 0 ? 'ck-stat--warning' : 'ck-stat--positive' }}" style="text-decoration:none">
                 <div class="ck-stat__label">Documentos</div>
                 <div class="ck-stat__value">{{ $docs['count'] }}</div>
                 <div class="ck-stat__hint">vencidos o por vencer</div>
-            </div>
+            </a>
         </div>
 
         {{-- ===== COLAS ===== --}}
         <div class="ck-grid ck-grid--2 ck-section">
 
             {{-- Envíos atascados --}}
-            <div class="ck-card">
+            <div class="ck-card" id="queue-stuck">
                 <div class="ck-card__eyebrow">Envíos atascados · {{ $stuck['count'] }}</div>
                 <div class="ck-events" style="margin-top:.6rem">
                     @forelse($stuck['items'] as $it)
@@ -114,7 +115,7 @@
             </div>
 
             {{-- Entregas fallidas sin reprogramar --}}
-            <div class="ck-card">
+            <div class="ck-card" id="queue-failed">
                 <div class="ck-card__eyebrow">Entregas fallidas sin reprogramar · {{ $failed['count'] }}</div>
                 <div class="ck-events" style="margin-top:.6rem">
                     @forelse($failed['items'] as $it)
@@ -136,7 +137,7 @@
             </div>
 
             {{-- Pedidos pagados sin envío --}}
-            <div class="ck-card">
+            <div class="ck-card" id="queue-paid">
                 <div class="ck-card__eyebrow">Pedidos pagados sin envío · {{ $paid['count'] }}</div>
                 <div class="ck-events" style="margin-top:.6rem">
                     @forelse($paid['items'] as $it)
@@ -158,7 +159,7 @@
             </div>
 
             {{-- Documentos vencidos / por vencer --}}
-            <div class="ck-card">
+            <div class="ck-card" id="queue-docs">
                 <div class="ck-card__eyebrow">Documentos vencidos o por vencer · {{ $docs['count'] }}</div>
                 <div class="ck-events" style="margin-top:.6rem">
                     @forelse($docs['items'] as $it)

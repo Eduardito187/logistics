@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\Execution\Presentation\Filament\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve una ETIQUETA LEGIBLE de un producto a partir del identificador de su unidad física
@@ -24,8 +24,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class UnitNames
 {
-    /** Vida del caché por unidad (segundos); el producto de una unidad casi no cambia, 60s sobra. */
-    private const CACHE_TTL_SECONDS = 60;
+    /** Prefijo estable de la clave de caché de la etiqueta de UNA unidad física. */
+    private const CACHE_PREFIX = 'admin:unit-name:';
 
     /**
      * Etiqueta legible de un producto por el `unit_id` de su unidad física:
@@ -45,10 +45,10 @@ final class UnitNames
             return $unitId;
         }
 
-        // Solo los UUID consultan la base; se cachean por id con TTL corto (nunca acumula en el proceso).
-        return Cache::remember(
-            'admin:unit-name:'.$unitId,
-            self::CACHE_TTL_SECONDS,
+        // Solo los UUID consultan la base; se cachean por id con la caché de 2 niveles (memo por-request +
+        // Valkey con TTL) — nunca una estática que acumule en el proceso bajo Octane.
+        return app(NameCache::class)->remember(
+            self::CACHE_PREFIX.$unitId,
             static fn (): string => self::resolve($unitId),
         );
     }
@@ -92,6 +92,8 @@ final class UnitNames
                 'shipment_units.piece_total',
             ]);
 
+        $cache = app(NameCache::class);
+
         $resolved = [];
         foreach ($rows as $row) {
             /** @var object{id: int|string, product_name: string|null, sku: string|null, unit_index: int|string|null, unit_total: int|string|null, piece_index: int|string|null, piece_total: int|string|null} $row */
@@ -99,14 +101,14 @@ final class UnitNames
             $label = self::format($row);
             $resolved[$id] = true;
             $labels[$id] = $label;
-            Cache::put('admin:unit-name:'.$id, $label, self::CACHE_TTL_SECONDS);
+            $cache->putString(self::CACHE_PREFIX.$id, $label);
         }
 
         // Un UUID pedido que no existe en shipment_units: etiqueta genérica, cacheada para no re-consultarlo.
         foreach ($missing as $uuid) {
             if (!isset($resolved[$uuid])) {
                 $labels[$uuid] = 'Producto';
-                Cache::put('admin:unit-name:'.$uuid, 'Producto', self::CACHE_TTL_SECONDS);
+                $cache->putString(self::CACHE_PREFIX.$uuid, 'Producto');
             }
         }
 
@@ -151,10 +153,12 @@ final class UnitNames
      */
     private static function fillFromCache(array $uuids, array &$labels): array
     {
+        $cache = app(NameCache::class);
+
         $missing = [];
         foreach ($uuids as $uuid) {
-            $cached = Cache::get('admin:unit-name:'.$uuid);
-            if (is_string($cached)) {
+            $cached = $cache->cachedString(self::CACHE_PREFIX.$uuid);
+            if ($cached !== null) {
                 $labels[$uuid] = $cached;
             } else {
                 $missing[] = $uuid;

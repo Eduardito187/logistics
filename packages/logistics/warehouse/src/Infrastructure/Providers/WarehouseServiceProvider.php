@@ -15,8 +15,10 @@ use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocation;
 use Logistics\Warehouse\Application\Command\ActivateLocation\ActivateLocationHandler;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventory;
 use Logistics\Warehouse\Application\Command\AdjustLocationInventory\AdjustLocationInventoryHandler;
+use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMove;
 use Logistics\Warehouse\Application\Command\ApplySlottingMove\ApplySlottingMoveHandler;
+use Logistics\Warehouse\Application\Command\ApproveSlottingMoves\ApproveSlottingMovesHandler;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBins;
 use Logistics\Warehouse\Application\Command\AutoLayoutNodeBins\AutoLayoutNodeBinsHandler;
 use Logistics\Warehouse\Application\Command\BuildWarehouseFromBlueprint\BuildWarehouseFromBlueprint;
@@ -58,6 +60,9 @@ use Logistics\Warehouse\Application\Command\TransferStock\TransferStockHandler;
 use Logistics\Warehouse\Application\Contract\LocationNodeReader;
 use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlan;
 use Logistics\Warehouse\Application\Query\GetAutoSlottingPlan\GetAutoSlottingPlanHandler;
+use Logistics\Warehouse\Application\Query\GetSlottingSavings\GetSlottingSavings;
+use Logistics\Warehouse\Application\Query\GetSlottingSavings\GetSlottingSavingsHandler;
+use Logistics\Warehouse\Application\Service\AutoSlottingAutoApplier;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventory;
 use Logistics\Warehouse\Application\Query\GetLocationInventory\GetLocationInventoryHandler;
 use Logistics\Warehouse\Application\Query\GetLocationNode\GetLocationNode;
@@ -102,12 +107,15 @@ use Logistics\Warehouse\Domain\Contract\NodeLayoutRepository;
 use Logistics\Warehouse\Domain\Contract\PickReservationRepository;
 use Logistics\Warehouse\Domain\Contract\ProductBarcodeRepository;
 use Logistics\Warehouse\Domain\Contract\SkuProfileProvider;
+use Logistics\Warehouse\Domain\Contract\SlottingApplicationLedger;
+use Logistics\Warehouse\Domain\Contract\SlottingSavingsReader;
 use Logistics\Warehouse\Domain\Contract\StockTransferRepository;
 use Logistics\Warehouse\Domain\Contract\ValuationFactorCatalog;
 use Logistics\Warehouse\Domain\Contract\ValuedReentryRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLiquidationRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseLocationRepository;
 use Logistics\Warehouse\Domain\Contract\WarehouseQueryStore;
+use Logistics\Warehouse\Infrastructure\Console\AutoApplySlottingCommand;
 use Logistics\Warehouse\Infrastructure\Console\BackfillWarehouseStockSnapshotsCommand;
 use Logistics\Warehouse\Infrastructure\Console\BuildWarehouseStockSnapshotsCommand;
 use Logistics\Warehouse\Infrastructure\Dispatch\BarcodeMappingReconciler;
@@ -122,6 +130,7 @@ use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentL
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentNodeLayoutRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentPickReservationRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentProductBarcodeRepository;
+use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentSlottingApplicationLedger;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentStockTransferRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentValuedReentryRepository;
 use Logistics\Warehouse\Infrastructure\Persistence\Eloquent\Repository\EloquentWarehouseLiquidationRepository;
@@ -185,6 +194,10 @@ final class WarehouseServiceProvider extends ServiceProvider
         // Cierre del lazo del auto-slotting (AI-001): aplica un movimiento sugerido (reslot) moviendo stock
         // del bin origen al destino con motivo `reslotting`. Stateless, sobre el mismo inventario del put-away.
         ApplySlottingMove::class => ApplySlottingMoveHandler::class,
+        // Ahorro MEDIDO del auto-slotting de un nodo (B2): metros al frente de picking de los reslots aplicados.
+        // El lote de aprobación (ApproveSlottingMoves) NO va en este mapa: se invoca directo (la página y el
+        // comando de consola resuelven su handler) para no anidar transacciones y leer sus contadores.
+        GetSlottingSavings::class => GetSlottingSavingsHandler::class,
         GetWarehouseAnomalies::class => GetWarehouseAnomaliesHandler::class,
         SimulateAisleCongestion::class => SimulateAisleCongestionHandler::class,
         GetWarehouseNarration::class => GetWarehouseNarrationHandler::class,
@@ -208,6 +221,10 @@ final class WarehouseServiceProvider extends ServiceProvider
 
     public function register(): void
     {
+        // Config del contexto (solo las claves que mapean env; el resto cae a defaults inline). Aporta el flag
+        // opt-in del auto-apply de slotting (B2) y sus umbrales.
+        $this->mergeConfigFrom(__DIR__.'/../../../config/logistics-warehouse.php', 'logistics-warehouse');
+
         $this->app->bind(WarehouseLocationRepository::class, EloquentWarehouseLocationRepository::class);
         $this->app->bind(LocationStockRepository::class, EloquentLocationStockRepository::class);
         $this->app->bind(CycleCountRepository::class, EloquentCycleCountRepository::class);
@@ -271,6 +288,28 @@ final class WarehouseServiceProvider extends ServiceProvider
         $this->app->bind(LocationNodeReader::class, function ($app): LocationNodeReader {
             return new DbLocationNodeReader($app->make(ConnectionInterface::class));
         });
+
+        // Cierre del lazo del auto-slotting (B2): el registro de aplicaciones da la IDEMPOTENCIA por `move_key`
+        // (escritura) y la MEDICIÓN del ahorro por nodo (lectura). Una sola instancia cubre ambos puertos.
+        $this->app->singleton(EloquentSlottingApplicationLedger::class);
+        $this->app->bind(SlottingApplicationLedger::class, EloquentSlottingApplicationLedger::class);
+        $this->app->bind(SlottingSavingsReader::class, EloquentSlottingApplicationLedger::class);
+
+        // Auto-apply bajo umbral de confianza (B2): OPT-IN y por defecto APAGADO. Los umbrales llegan por
+        // constructor desde la config (la capa de aplicación no lee `config()`): octane-safe y testeable.
+        $this->app->bind(AutoSlottingAutoApplier::class, function ($app): AutoSlottingAutoApplier {
+            /** @var Config $config */
+            $config = $app->make(Config::class);
+
+            return new AutoSlottingAutoApplier(
+                $app->make(QueryBus::class),
+                $app->make(ApproveSlottingMovesHandler::class),
+                (bool) $config->get('logistics-warehouse.auto_slotting.autoapply.enabled', false),
+                (float) $config->get('logistics-warehouse.auto_slotting.autoapply.min_confidence', 0.75),
+                (float) $config->get('logistics-warehouse.auto_slotting.autoapply.min_gain_m', 5.0),
+                (int) $config->get('logistics-warehouse.auto_slotting.autoapply.max_moves', 10),
+            );
+        });
     }
 
     public function boot(): void
@@ -301,6 +340,9 @@ final class WarehouseServiceProvider extends ServiceProvider
             $this->commands([
                 BuildWarehouseStockSnapshotsCommand::class,
                 BackfillWarehouseStockSnapshotsCommand::class,
+                // Auto-apply del auto-slotting bajo umbral (B2): opt-in; el scheduler lo corre (snippet al
+                // coordinador para routes/console.php). Con el flag apagado (default) no mueve nada.
+                AutoApplySlottingCommand::class,
             ]);
         }
 

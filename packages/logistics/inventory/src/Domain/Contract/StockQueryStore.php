@@ -110,6 +110,24 @@ interface StockQueryStore
     ): array;
 
     /**
+     * Serie diaria de SALIDA real de un SKU en un rango: un bucket por día (`date_trunc('day', occurred_at)`)
+     * con la suma de cantidades de movimientos `picked`, ordenado por día ascendente. Es la señal cruda del
+     * PRONÓSTICO DE DEMANDA (C2): el suavizado y la densificación de días sin salida se hacen en el dominio.
+     *
+     * Los días sin salida pueden omitirse (no hay fila): el servicio de dominio los rellena con 0. El `day`
+     * viene como string (fecha o timestamp del inicio del día, según el driver) y la `qty` como entero.
+     * Opcionalmente acotado a un almacén (`warehouse_id ≡ node_id`).
+     *
+     * @return list<array{day: string, qty: int}>
+     */
+    public function dailyOutflow(
+        string $sku,
+        ?string $warehouseId,
+        \DateTimeImmutable $from,
+        \DateTimeImmutable $to,
+    ): array;
+
+    /**
      * Resumen agregado del inventario para los tiles de cabecera, opcionalmente acotado a un almacén.
      *
      * Devuelve, en UNA sola query agregada sobre `inventory_lots` (apoyada en los índices por almacén):

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Commerce\Cart\Presentation\Http\Controller\AddItemController;
+use Commerce\Cart\Presentation\Http\Controller\ApplyCouponController;
 use Commerce\Cart\Presentation\Http\Controller\OpenCartController;
 use Commerce\Cart\Presentation\Http\Controller\RemoveItemController;
 use Commerce\Cart\Presentation\Http\Controller\ShowCartController;
@@ -24,6 +25,7 @@ return [
             Route::post('{cart}/items', AddItemController::class)->name('items.add');
             Route::patch('{cart}/items/{sku}', UpdateItemQtyController::class)->name('items.update');
             Route::delete('{cart}/items/{sku}', RemoveItemController::class)->name('items.remove');
+            Route::post('{cart}/coupon', ApplyCouponController::class)->name('coupon');
         });
     },
 ];

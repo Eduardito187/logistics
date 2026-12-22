@@ -88,6 +88,7 @@ final class InboundSupplyHub extends SectionHubPage
             ['class' => SupplyOrderResource::class, 'label' => __('Supply orders'), 'description' => __('Moving stock between our own nodes.'), 'icon' => 'heroicon-o-arrows-right-left'],
             ['class' => BondedEntryResource::class, 'label' => __('Bonded entries'), 'description' => __('Goods held under customs until cleared.'), 'icon' => 'heroicon-o-lock-closed'],
             ['class' => ImportsCockpit::class, 'label' => __('Imports cockpit'), 'description' => __('Track imports through customs end to end.'), 'icon' => 'heroicon-o-globe-americas'],
+            ['class' => DemandForecasts::class, 'label' => __('Demand forecasts'), 'description' => __('Expected demand per SKU and node, to plan resupply.'), 'icon' => 'heroicon-o-presentation-chart-line'],
         ]);
     }
 }

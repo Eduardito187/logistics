@@ -35,6 +35,16 @@ final readonly class EloquentStreetStatsRepository implements StreetStatsReposit
         StreetStatsRecord::query()->updateOrCreate(['segment_key' => $row['segment_key']], $row);
     }
 
+    public function resetHourlySpeed(): void
+    {
+        // Un solo UPDATE: deja en null AMBAS franjas de velocidad (solo-hora y por día-de-semana+hora) en
+        // todas las filas, sin tocar el resto de columnas. El backfill las repuebla a las dos en una pasada.
+        StreetStatsRecord::query()->update([
+            'speed_by_hour' => null,
+            'speed_by_dow_hour' => null,
+        ]);
+    }
+
     public function allWithin(?array $bbox): array
     {
         $all = array_values(StreetStatsRecord::query()

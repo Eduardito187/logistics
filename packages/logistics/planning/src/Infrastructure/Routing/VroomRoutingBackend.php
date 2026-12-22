@@ -16,6 +16,7 @@ use Logistics\Planning\Domain\ValueObject\GeoPoint;
 use Logistics\Planning\Domain\ValueObject\PlannedRoute;
 use Logistics\Planning\Domain\ValueObject\RoutingResult;
 use Logistics\Planning\Domain\ValueObject\VehicleCapacitySpec;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Throwable;
 
@@ -26,7 +27,10 @@ use Throwable;
  *
  * Resuelve POR GRUPO (departamento, y franja en modo slots) con los mismos criterios de particionado que el
  * builtin: así cada ruta devuelta por VROOM es de un solo departamento (invariante inamovible). La
- * restricción de capacidad (kg/m3) se traslada a VROOM como capacidad del vehículo y demanda de cada job.
+ * restricción de capacidad (kg/m3) se traslada a VROOM como capacidad del vehículo y demanda de cada job,
+ * y la VENTANA horaria comprometida de cada parada como `time_windows` del job. Ambas restricciones se
+ * gatean por config (`routing.vroom.capacity` / `routing.vroom.time_windows`, ambas por defecto en true pero
+ * solo relevantes aquí, porque este backend ya es opt-in); un dato ausente omite SU restricción sin romper.
  * La geometría por calles se calcula igual que en los demás backends y se persiste con el plan.
  */
 final readonly class VroomRoutingBackend implements RoutingBackend
@@ -39,8 +43,13 @@ final readonly class VroomRoutingBackend implements RoutingBackend
         private RouteGeometryProvider $geometryProvider,
         private DepartmentRouteGrouping $grouping,
         private BuiltinRoutingBackend $fallback,
+        private LoggerInterface $logger,
         private ?string $vroomUrl,
         private int $timeout,
+        // Restricciones avanzadas del request a VROOM. Por defecto ambas prendidas (ver config); solo tienen
+        // efecto porque este backend ya es opt-in. Apagarlas NO toca al motor interno (builtin).
+        private bool $timeWindowsEnabled = true,
+        private bool $capacityEnabled = true,
     ) {}
 
     public function route(
@@ -127,14 +136,19 @@ final readonly class VroomRoutingBackend implements RoutingBackend
         foreach ($eligible as $index => $vehicle) {
             $vroomId = $index + 1;
             $vehicleById[$vroomId] = $vehicle;
-            $vehiclePayload[] = [
+            $entry = [
                 'id' => $vroomId,
                 'start' => [$depot->longitude, $depot->latitude],
-                'capacity' => [
+            ];
+            // La CAPACIDAD (kg/litros) solo se envía si la restricción está activa; sin ella VROOM reparte
+            // sin mirar carga. Debe quedar en la MISMA dimensión que el `delivery` de los jobs.
+            if ($this->capacityEnabled) {
+                $entry['capacity'] = [
                     (int) round($vehicle->capacityKg * $ratio),
                     (int) round($vehicle->capacityM3 * $ratio * self::VOLUME_SCALE),
-                ],
-            ];
+                ];
+            }
+            $vehiclePayload[] = $entry;
         }
 
         $jobPayload = [];
@@ -143,14 +157,32 @@ final readonly class VroomRoutingBackend implements RoutingBackend
         foreach ($group as $index => $candidate) {
             $jobId = $index + 1;
             $candidateByJob[$jobId] = $candidate;
-            $jobPayload[] = [
+            $entry = [
                 'id' => $jobId,
                 'location' => [$candidate->longitude, $candidate->latitude],
-                'delivery' => [
+            ];
+            // DEMANDA de la parada (kg/litros): misma dimensión que la capacidad del vehículo. Se omite con
+            // la capacidad apagada para no mandar un `delivery` sin su `capacity` correspondiente.
+            if ($this->capacityEnabled) {
+                $entry['delivery'] = [
                     (int) round($candidate->weightKg),
                     (int) round($candidate->volumeM3 * self::VOLUME_SCALE),
-                ],
-            ];
+                ];
+            }
+            // VENTANA horaria: la franja comprometida de la parada, en segundos desde la salida del depósito
+            // (el mismo reloj que usa VROOM). Solo si la restricción está activa Y la parada trae ventana; una
+            // parada sin ventana no limita su horario (se rutea solo por cercanía, comportamiento de siempre).
+            if ($this->timeWindowsEnabled) {
+                $window = $candidate->deliveryWindow($departAt);
+                if ($window !== null) {
+                    $latest = $window->latestSeconds ?? $window->earliestSeconds;
+                    $entry['time_windows'] = [[
+                        (int) round($window->earliestSeconds),
+                        (int) round($latest),
+                    ]];
+                }
+            }
+            $jobPayload[] = $entry;
         }
 
         $body = $this->callVroom($url, $vehiclePayload, $jobPayload);
@@ -257,6 +289,16 @@ final readonly class VroomRoutingBackend implements RoutingBackend
             if (!isset($servedJobs[$jobId])) {
                 $unassigned[] = $candidate;
             }
+        }
+
+        // Paradas que VROOM NO pudo encajar (típicamente por ventana horaria o capacidad). No se pierden en
+        // silencio: viajan en el RoutingResult (quedan sin asignar para el planificador) y se dejan en el log
+        // con sus envíos, para auditar por qué el solver las descartó.
+        if ($unassigned !== []) {
+            $this->logger->warning('VROOM dejó paradas sin asignar (ventana/capacidad)', [
+                'count' => count($unassigned),
+                'shipment_ids' => array_map(static fn (DeliveryCandidate $c): string => $c->shipmentId, $unassigned),
+            ]);
         }
 
         return [$routes, $unassigned, $usedVehicleIds];
