@@ -28158,18 +28158,6 @@ components:
           description: Promotions applied to the cart total (M3).
           items:
             $ref: '#/components/schemas/CommerceAppliedPromotion'
-    CommerceAppliedPromotion:
-      type: object
-      required: [promotion_id, name, discount_cents, free_shipping]
-      properties:
-        promotion_id:
-          type: string
-        name:
-          type: string
-        discount_cents:
-          type: integer
-        free_shipping:
-          type: boolean
     CommerceCartLine:
       type: object
       required: [sku, product_name, unit_price_cents, qty, subtotal_cents]
