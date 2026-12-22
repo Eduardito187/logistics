@@ -7,6 +7,7 @@ use Logistics\Service\Presentation\Http\Controller\GetServiceOrderController;
 use Logistics\Service\Presentation\Http\Controller\ListServiceOrdersController;
 use Logistics\Service\Presentation\Http\Controller\MarkServiceOnSiteController;
 use Logistics\Service\Presentation\Http\Controller\ResolveServiceOrderController;
+use Logistics\Service\Presentation\Http\Controller\UploadServiceOrderPhotoController;
 
 /*
  | Fragmento de rutas del contexto Service (servicio técnico amplio, OLA 5.1).
@@ -35,6 +36,15 @@ return [
                 Route::post('orders/{serviceOrderId}/resolve', ResolveServiceOrderController::class)
                     ->whereUuid('serviceOrderId')
                     ->name('orders.resolve');
+                // Sube una foto de evidencia y devuelve su URL (una orden de servicio puede no tener envío, así
+                // que el uploader de prueba de entrega —que exige shipment_id— no sirve). La URL va en resolve.
+                // Idempotente por Idempotency-Key en la puerta de almacenamiento (misma clave → misma
+                // referencia). Se excluye el middleware genérico `idempotency`: compara el cuerpo crudo y un
+                // multipart reintentado trae otro boundary, lo que respondería 409 en vez de la referencia.
+                Route::post('orders/{serviceOrderId}/photos', UploadServiceOrderPhotoController::class)
+                    ->whereUuid('serviceOrderId')
+                    ->withoutMiddleware('idempotency')
+                    ->name('orders.photos');
             });
         });
     },

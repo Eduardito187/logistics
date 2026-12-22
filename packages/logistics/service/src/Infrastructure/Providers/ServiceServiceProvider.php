@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Service\Infrastructure\Providers;
 
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Support\ServiceProvider;
 use Logistics\Service\Application\Command\AssignTechnician\AssignTechnician;
 use Logistics\Service\Application\Command\AssignTechnician\AssignTechnicianHandler;
@@ -17,12 +18,14 @@ use Logistics\Service\Application\Command\RescheduleServiceOrder\RescheduleServi
 use Logistics\Service\Application\Command\RescheduleServiceOrder\RescheduleServiceOrderHandler;
 use Logistics\Service\Application\Command\ResolveServiceOrder\ResolveServiceOrder;
 use Logistics\Service\Application\Command\ResolveServiceOrder\ResolveServiceOrderHandler;
+use Logistics\Service\Application\Contract\ServicePhotoStorage;
 use Logistics\Service\Application\Query\GetServiceOrder\GetServiceOrder;
 use Logistics\Service\Application\Query\GetServiceOrder\GetServiceOrderHandler;
 use Logistics\Service\Application\Query\ListServiceOrders\ListServiceOrders;
 use Logistics\Service\Application\Query\ListServiceOrders\ListServiceOrdersHandler;
 use Logistics\Service\Domain\Contract\ServiceOrderRepository;
 use Logistics\Service\Infrastructure\Persistence\Eloquent\Repository\EloquentServiceOrderRepository;
+use Logistics\Service\Infrastructure\Storage\FilesystemServicePhotoStorage;
 use Logistics\Shared\Application\HandlerRegistry;
 
 /**
@@ -53,6 +56,17 @@ final class ServiceServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(ServiceOrderRepository::class, EloquentServiceOrderRepository::class);
+
+        // Almacenamiento de fotos de órdenes de servicio: disco configurable (por defecto `public`, que siempre
+        // existe y da URL viewable en cualquier entorno) y reintentos para la red inestable del terreno.
+        $this->app->singleton(ServicePhotoStorage::class, function ($app): FilesystemServicePhotoStorage {
+            /** @var ConfigRepository $config */
+            $config = $app->make(ConfigRepository::class);
+            $disk = $config->get('logistics-service.photo_disk', 'public');
+            $attempts = (int) $config->get('logistics-service.photo_upload_attempts', 3);
+
+            return new FilesystemServicePhotoStorage(is_string($disk) && $disk !== '' ? $disk : 'public', $attempts);
+        });
     }
 
     public function boot(): void

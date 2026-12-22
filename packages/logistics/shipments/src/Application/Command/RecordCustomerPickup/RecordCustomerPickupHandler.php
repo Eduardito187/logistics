@@ -47,12 +47,15 @@ final class RecordCustomerPickupHandler implements CommandHandler
             throw ShipmentsException::because("tipo de prueba de retiro inválido: {$command->proofKind}");
         }
 
-        $evidence = CustomerPickupEvidence::of(
-            $kind,
-            $command->proofReference,
-            $command->capturedBy,
-            $this->occurredAtOf($command->occurredAt),
-        );
+        $reference = $command->proofReference !== null ? trim($command->proofReference) : '';
+        $occurredAt = $this->occurredAtOf($command->occurredAt);
+
+        // Cierre offline (igual que el POD asíncrono): sin referencia aún, pero con `hasPhoto` y tipo foto, se
+        // acepta la prueba como pendiente; el binario llega después por la cola de fotos del envío. En cualquier
+        // otro caso se exige la referencia (el VO lanza si viene vacía).
+        $evidence = $reference === '' && $command->hasPhoto && $kind === CustomerPickupProofKind::Photo
+            ? CustomerPickupEvidence::photoPending($command->capturedBy, $occurredAt)
+            : CustomerPickupEvidence::of($kind, $reference, $command->capturedBy, $occurredAt);
 
         $shipment->closeByCustomerPickup($evidence);
 

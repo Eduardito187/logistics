@@ -38,12 +38,43 @@ final readonly class CustomerPickupEvidence
             throw ShipmentsException::because('la prueba del retiro del cliente necesita una foto o firma (reference vacío)');
         }
 
+        return new self($kind, $reference, self::requireCapturedBy($capturedBy), $occurredAt ?? new DateTimeImmutable);
+    }
+
+    /**
+     * Prueba de retiro con FOTO PENDIENTE (offline-first, igual que el POD asíncrono): se registra el cierre
+     * sin la referencia porque la foto todavía no subió; el binario llega después por la cola de fotos del
+     * envío (POST /app/deliveries/photos con shipment_id) y se liga por su cuenta. `reference` queda vacío a
+     * propósito (lo marca {@see isPhotoPending()}); siempre es de tipo foto.
+     */
+    public static function photoPending(
+        string $capturedBy,
+        ?DateTimeImmutable $occurredAt = null,
+    ): self {
+        return new self(
+            CustomerPickupProofKind::Photo,
+            '',
+            self::requireCapturedBy($capturedBy),
+            $occurredAt ?? new DateTimeImmutable,
+        );
+    }
+
+    /**
+     * ¿La foto de la prueba todavía no llegó? (cierre offline: la referencia está vacía y llega async).
+     */
+    public function isPhotoPending(): bool
+    {
+        return $this->reference === '';
+    }
+
+    private static function requireCapturedBy(string $capturedBy): string
+    {
         $capturedBy = trim($capturedBy);
         if ($capturedBy === '') {
             throw ShipmentsException::because('la prueba del retiro necesita constar quién del cliente la dejó (captured_by vacío)');
         }
 
-        return new self($kind, $reference, $capturedBy, $occurredAt ?? new DateTimeImmutable);
+        return $capturedBy;
     }
 
     /**

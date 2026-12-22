@@ -23,14 +23,17 @@ it('Admin recibe el catálogo completo (all)', function (): void {
     expect(RoleCapabilities::for(Role::Admin))->toBe(RoleCapabilities::all());
 });
 
-it('una feature flag no agrega capacidades (no hay opcionales por ahora)', function (): void {
-    // La firma del POD se retiró, así que hoy ningún rol tiene capacidades opcionales: una bandera
-    // encendida (incluida la antigua `pod_signature`) no cambia el set base. El mecanismo sigue vivo
-    // para futuras capacidades.
+it('la bandera service_orders enciende service.view para el chofer (capacidad opcional)', function (): void {
+    // El técnico de servicio entra como chofer: la agenda de servicio es una capacidad OPCIONAL que solo
+    // aparece con la bandera `service_orders` encendida. Sin ella (o con cualquier otra bandera), el chofer
+    // mantiene exactamente su set base (cero regresión).
     $base = RoleCapabilities::for(Role::Chofer);
 
-    expect(RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]))->toBe($base)
-        ->and(RoleCapabilities::for(Role::Chofer, ['cualquier_flag' => true]))->toBe($base);
+    expect($base)->not->toContain(RoleCapabilities::SERVICE_VIEW)
+        ->and(RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]))->toBe($base)
+        ->and(RoleCapabilities::for(Role::Chofer, ['cualquier_flag' => true]))->toBe($base)
+        ->and(RoleCapabilities::for(Role::Chofer, ['service_orders' => true]))->toContain(RoleCapabilities::SERVICE_VIEW)
+        ->and(RoleCapabilities::for(Role::Chofer, ['service_orders' => false]))->toBe($base);
 });
 
 it('Almacenero expone las capacidades operativas de piso', function (): void {

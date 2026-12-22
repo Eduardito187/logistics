@@ -24,6 +24,11 @@ use Throwable;
  *
  * Body: proof_kind ('photo'|'signature'), proof_reference (url/path de la evidencia), captured_by (quién del
  * cliente retiró/firmó) y occurred_at opcional (ISO 8601; por defecto ahora).
+ *
+ * Offline-first (igual que el POD asíncrono): si no hay red al registrar, la foto todavía no subió y no hay
+ * `proof_reference`; en ese caso la app manda `has_photo: true` (con proof_kind=photo) y el binario llega
+ * después por la cola de fotos del envío (POST /app/deliveries/photos). Con red, la app sube la foto primero
+ * y manda `proof_reference` con el path real (el camino online cumple el contrato tal cual).
  */
 final class RecordCustomerPickupController
 {
@@ -38,18 +43,36 @@ final class RecordCustomerPickupController
     {
         $validated = $request->validate([
             'proof_kind' => ['required', 'string', 'in:photo,signature'],
-            'proof_reference' => ['required', 'string', 'max:2048'],
+            'proof_reference' => ['nullable', 'string', 'max:2048'],
+            'has_photo' => ['sometimes', 'boolean'],
             'captured_by' => ['required', 'string', 'max:255'],
             'occurred_at' => ['nullable', 'date'],
         ]);
 
+        $proofKind = (string) $validated['proof_kind'];
+        $proofReference = isset($validated['proof_reference']) && is_string($validated['proof_reference'])
+            ? trim($validated['proof_reference'])
+            : '';
+        $hasPhoto = $request->boolean('has_photo');
+
+        // Offline-first (igual que el POD): se acepta sin referencia SOLO si es una foto pendiente
+        // (has_photo=true y proof_kind=photo); el binario llega luego por POST /app/deliveries/photos. En
+        // cualquier otro caso la referencia es obligatoria.
+        if ($proofReference === '' && !($hasPhoto && $proofKind === 'photo')) {
+            return $this->error(
+                'la prueba del retiro necesita proof_reference (foto/firma subida) o has_photo=true con proof_kind=photo',
+                422,
+            );
+        }
+
         try {
             $this->commandBus->dispatch(new RecordCustomerPickup(
                 $shipment,
-                (string) $validated['proof_kind'],
-                (string) $validated['proof_reference'],
+                $proofKind,
+                $proofReference === '' ? null : $proofReference,
                 (string) $validated['captured_by'],
                 isset($validated['occurred_at']) ? (string) $validated['occurred_at'] : null,
+                $hasPhoto,
             ));
         } catch (ShipmentsException $e) {
             // Regla de dominio no cumplida (no existe, no es el modo, o ya está cerrado): 409 con el motivo.

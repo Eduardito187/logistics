@@ -51,6 +51,13 @@ final class RoleCapabilities
     /** Reportar un problema/incidente del vehículo. Menú "Ayuda" del chofer. */
     public const VEHICLE_INCIDENT = 'vehicle.incident';
 
+    /**
+     * Ver la agenda de órdenes de servicio técnico (OLA 5.1). Capacidad OPCIONAL del chofer: solo aparece
+     * cuando la bandera `service_orders` viene encendida (el técnico entra como chofer). Sin la bandera,
+     * ningún chofer la ve (cero regresión).
+     */
+    public const SERVICE_VIEW = 'service.view';
+
     // --- Preparador (preparación en el nodo) -------------------------------------------------------------
     /** Ver la worklist de pedidos "por preparar". */
     public const WORKLIST_VIEW = 'worklist.view';
@@ -195,6 +202,7 @@ final class RoleCapabilities
             self::DELIVERY_SKIP,
             self::ISSUE_REPORT,
             self::VEHICLE_INCIDENT,
+            self::SERVICE_VIEW,
             self::WORKLIST_VIEW,
             self::PICKING_SCAN,
             self::LABELS_PRINT,
@@ -307,9 +315,11 @@ final class RoleCapabilities
      */
     private static function optionalFor(Role $role): array
     {
-        // Sin capacidades opcionales por ahora (la firma del POD se retiró). El mecanismo se conserva para
-        // futuras capacidades que una feature flag pueda encender según el rol.
+        // La agenda de servicio técnico es OPCIONAL para el chofer: la enciende la bandera `service_orders`
+        // (por defecto apagada). Así el técnico —que entra como chofer— ve la agenda sin cambiar el set base
+        // del rol ni mostrarla a los demás choferes.
         return match ($role) {
+            Role::Chofer => [self::SERVICE_VIEW => 'service_orders'],
             default => [],
         };
     }
