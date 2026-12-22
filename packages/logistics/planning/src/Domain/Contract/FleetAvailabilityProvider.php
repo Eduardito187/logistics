@@ -17,7 +17,10 @@ interface FleetAvailabilityProvider
     /**
      * Camiones disponibles para la fecha dada.
      *
+     * El parámetro $department acota OPCIONALMENTE la flota a los camiones con base en ese departamento
+     * (código ya normalizado, p. ej. `la_paz`); null = todos (histórico, retrocompatible).
+     *
      * @return list<VehicleCapacitySpec>
      */
-    public function availableFor(PlanDate $date): array;
+    public function availableFor(PlanDate $date, ?string $department = null): array;
 }

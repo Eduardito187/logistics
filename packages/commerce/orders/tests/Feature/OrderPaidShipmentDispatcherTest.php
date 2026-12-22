@@ -25,7 +25,7 @@ use Logistics\Shipments\Application\Command\ReceiveShipment\ReceiveShipment;
  */
 
 /** Bus que captura los comandos despachados, para inspeccionarlos. */
-function capturingBus(): CommandBus
+function orderPaidCapturingBus(): CommandBus
 {
     return new class implements CommandBus
     {
@@ -101,7 +101,7 @@ it('reparte una orden a varios destinos en un envío por destino, bajo la misma 
     );
     $orderId = $order->id()->toString();
 
-    $bus = capturingBus();
+    $bus = orderPaidCapturingBus();
     (new OrderPaidShipmentDispatcher(repoReturning($order), $bus))->dispatch(orderPaidMessage($orderId));
 
     $received = array_values(array_filter($bus->dispatched, static fn (Command $c): bool => $c instanceof ReceiveShipment));
@@ -134,7 +134,7 @@ it('una orden de un solo destino produce un único envío con external_id = orde
     );
     $orderId = $order->id()->toString();
 
-    $bus = capturingBus();
+    $bus = orderPaidCapturingBus();
     (new OrderPaidShipmentDispatcher(repoReturning($order), $bus))->dispatch(orderPaidMessage($orderId));
 
     $received = array_values(array_filter($bus->dispatched, static fn (Command $c): bool => $c instanceof ReceiveShipment));
@@ -162,7 +162,7 @@ it('propaga la referencia externa legible del pedido como orderReference, nunca 
     );
     $orderId = $order->id()->toString();
 
-    $bus = capturingBus();
+    $bus = orderPaidCapturingBus();
     (new OrderPaidShipmentDispatcher(repoReturning($order), $bus))->dispatch(orderPaidMessage($orderId));
 
     $received = array_values(array_filter($bus->dispatched, static fn (Command $c): bool => $c instanceof ReceiveShipment));

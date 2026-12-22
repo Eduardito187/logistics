@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Application\Query\{{ name }};
+
+use {{ rootNamespace }}\Application\ReadModel\{{ name }}View;
+use Logistics\Shared\Application\Query\Query;
+use Logistics\Shared\Application\Query\QueryHandler;
+
+/**
+ * TODO: computar la consulta {{ name }} y devolver su read model {@see {{ name }}View}.
+ *
+ * Lectura: resolver desde un read store SQL optimizado (inyectado por constructor), nunca desde el dominio.
+ *
+ * @implements QueryHandler<{{ name }}, {{ name }}View>
+ */
+final readonly class {{ name }}Handler implements QueryHandler
+{
+    public function handle(Query $query): {{ name }}View
+    {
+        assert($query instanceof {{ name }});
+
+        // TODO: leer del read store y mapear a {{ name }}View.
+        return new {{ name }}View($query->id);
+    }
+}

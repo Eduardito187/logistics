@@ -65,6 +65,7 @@ final class NumbersHub extends SectionHubPage
             ['class' => Reports::class, 'label' => __('Reports'), 'description' => __('Download analytics with filters to CSV or print.'), 'icon' => 'heroicon-o-document-arrow-down'],
             ['class' => SettlementsCockpit::class, 'label' => __('Settlements'), 'description' => __('Carrier and seller settlements in one place.'), 'icon' => 'heroicon-o-document-currency-dollar'],
             ['class' => StockReconciliation::class, 'label' => __('Stock reconciliation'), 'description' => __('Physical versus logical stock by node.'), 'icon' => 'heroicon-o-scale'],
+            ['class' => StockDriftPanel::class, 'label' => __('Stock drift'), 'description' => __('Actionable physical-versus-logical discrepancies by node.'), 'icon' => 'heroicon-o-arrows-right-left'],
         ]);
     }
 }

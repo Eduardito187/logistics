@@ -87,9 +87,13 @@ interface StockQueryStore
      * `available = SUM(available_quantity)`; agrupado por sku y ordenado por sku. Agrega en SQL (no carga
      * lotes en memoria) para escalar a millones de lotes.
      *
+     * Paginación por KEYSET sobre el sku (igual que `physicalOnHandByNode` en warehouse): `$limit` es el
+     * TAMAÑO de página y `$afterSku` el cursor (último sku de la página previa; null = primera página). Así
+     * el coordinador recorre TODOS los SKUs sin que un límite fijo trunque en silencio la reconciliación.
+     *
      * @return list<array{sku: string, on_hand: int, reserved: int, available: int}>
      */
-    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000): array;
+    public function logicalOnHandByWarehouse(string $warehouseId, int $limit = 1000, ?string $afterSku = null): array;
 
     /**
      * Velocidad de salida por SKU en un rango: suma de cantidades de movimientos `picked` y número de
@@ -103,6 +107,24 @@ interface StockQueryStore
         \DateTimeImmutable $from,
         \DateTimeImmutable $to,
         int $limit = 500,
+    ): array;
+
+    /**
+     * Serie diaria de SALIDA real de un SKU en un rango: un bucket por día (`date_trunc('day', occurred_at)`)
+     * con la suma de cantidades de movimientos `picked`, ordenado por día ascendente. Es la señal cruda del
+     * PRONÓSTICO DE DEMANDA (C2): el suavizado y la densificación de días sin salida se hacen en el dominio.
+     *
+     * Los días sin salida pueden omitirse (no hay fila): el servicio de dominio los rellena con 0. El `day`
+     * viene como string (fecha o timestamp del inicio del día, según el driver) y la `qty` como entero.
+     * Opcionalmente acotado a un almacén (`warehouse_id ≡ node_id`).
+     *
+     * @return list<array{day: string, qty: int}>
+     */
+    public function dailyOutflow(
+        string $sku,
+        ?string $warehouseId,
+        \DateTimeImmutable $from,
+        \DateTimeImmutable $to,
     ): array;
 
     /**

@@ -33,6 +33,20 @@ interface PriceListRepository
     public function all(): array;
 
     /**
+     * Página de listas de precios (opcionalmente filtradas por canal) con el recorte bajado a SQL
+     * (LIMIT/OFFSET). Se usa al paginar (E-02): evita materializar toda la tabla en memoria.
+     *
+     * @return list<PriceList>
+     */
+    public function filter(?Channel $channel, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Total de listas que cumplen el filtro (COUNT(*) con el MISMO WHERE que `filter`), para la meta de
+     * paginación sin recorrer toda la tabla.
+     */
+    public function countFilter(?Channel $channel): int;
+
+    /**
      * Lista activa de un canal, o null si no hay ninguna activa para ese canal.
      */
     public function findActiveByChannel(Channel $channel): ?PriceList;
@@ -49,7 +63,16 @@ interface PriceListRepository
     public function findPrice(PriceListId $listId, Sku $sku): ?Money;
 
     /**
+     * Ítems (precios por SKU) de una lista. Con `limit` baja LIMIT/OFFSET a SQL para paginar (E-02) sin
+     * materializar todo el catálogo de precios (puede ser de millones de filas).
+     *
      * @return list<array{sku: string, gross_amount: Money}>
      */
-    public function listPrices(PriceListId $listId): array;
+    public function listPrices(PriceListId $listId, ?int $limit = null, ?int $offset = null): array;
+
+    /**
+     * Total de ítems de una lista (COUNT(*) con el MISMO WHERE que `listPrices`), para la meta de
+     * paginación sin recorrer toda la tabla.
+     */
+    public function countPrices(PriceListId $listId): int;
 }

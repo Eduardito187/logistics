@@ -18,6 +18,9 @@ use Logistics\Planning\Domain\Exception\PlanningException;
  * - capacitySlackRatio: holgura (0..1) que se reserva de la capacidad del camión (p. ej. 0.1 = usar
  *   solo el 90 % del kg/m3 nominal) para no planificar al límite.
  * - originNodeId: nodo CD de origen de las rutas (opcional; informativo para el plan).
+ * - department: alcance OPCIONAL de la corrida a un solo departamento (código ya normalizado:
+ *   `la_paz`, `santa_cruz`, …). null = sin acotar (planifica todos los departamentos, comportamiento
+ *   histórico). Acota tanto los pedidos pendientes como la flota disponible a ese departamento.
  */
 final readonly class AutoPlanParameters
 {
@@ -28,6 +31,7 @@ final readonly class AutoPlanParameters
         public float $defaultVolumeM3PerPackage,
         public float $capacitySlackRatio,
         public ?string $originNodeId = null,
+        public ?string $department = null,
     ) {
         if ($defaultWeightKgPerPackage <= 0.0) {
             throw PlanningException::because('el peso por producto por defecto debe ser mayor que cero');

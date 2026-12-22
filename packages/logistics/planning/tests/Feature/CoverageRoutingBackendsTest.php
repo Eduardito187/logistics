@@ -32,6 +32,8 @@ use Logistics\Planning\Infrastructure\Routing\OsrmRouteGeometryProvider;
 use Logistics\Planning\Infrastructure\Routing\OsrmRouteOptimizer;
 use Logistics\Planning\Infrastructure\Routing\OsrmTripRoutingBackend;
 use Logistics\Planning\Infrastructure\Routing\VroomRoutingBackend;
+use Psr\Log\AbstractLogger;
+use Psr\Log\NullLogger;
 
 // Ejercita los backends de ruteo y los proveedores OSRM/VROOM (Infrastructure) con Http::fake, sin red
 // real: se arman los adaptadores con el cliente HTTP y la caché del contenedor y se recorren tanto la
@@ -143,7 +145,7 @@ it('builtin deja sin asignar cuando ningún camión del departamento tiene tripu
 it('vroom delega al builtin cuando no hay VROOM_URL configurado', function (): void {
     Http::fake(['*' => Http::response(null, 500)]);
 
-    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), null, 2);
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, null, 2);
 
     $result = $vroom->route(
         new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
@@ -173,7 +175,7 @@ it('vroom resuelve el grupo con la solución del servidor VROOM', function (): v
         '*' => Http::response(null, 500),
     ]);
 
-    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), 'http://vroom.local', 2);
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, 'http://vroom.local', 2);
 
     $result = $vroom->route(
         new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
@@ -195,7 +197,7 @@ it('vroom cae al builtin cuando el servidor VROOM responde con error', function 
         '*' => Http::response(null, 500),
     ]);
 
-    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), 'http://vroom.local', 2);
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, 'http://vroom.local', 2);
 
     $result = $vroom->route(
         new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
@@ -207,6 +209,168 @@ it('vroom cae al builtin cuando el servidor VROOM responde con error', function 
 
     expect($result->trucksPlanned())->toBe(1)
         ->and($result->stopsPlanned())->toBe(2);
+});
+
+it('vroom envía time_windows por parada y capacity/delivery por vehículo cuando los datos existen', function (): void {
+    Http::fake([
+        '*vroom*' => Http::response([
+            'code' => 0,
+            'routes' => [[
+                'vehicle' => 1,
+                'steps' => [['type' => 'job', 'id' => 1, 'arrival' => 600]],
+            ]],
+        ], 200),
+        '*' => Http::response(null, 500),
+    ]);
+
+    // Parada con franja comprometida 09:00-11:00. Salida 07:30 ⇒ ventana en segundos [5400, 12600].
+    $candidate = DeliveryCandidate::of('shp-a', -16.51, -68.16, 8.0, 0.1, 'LP', 'LP', null, null, null, null, '09:00', '11:00');
+
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, 'http://vroom.local', 2);
+
+    $vroom->route(
+        new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
+        GeoPoint::of(-16.5, -68.15),
+        [$candidate],
+        [rbVehicle('veh-1', 'LP', kg: 2000.0, m3: 2000.0)],
+        rbParams(),
+    );
+
+    Http::assertSent(function ($request): bool {
+        if (!str_contains($request->url(), 'vroom')) {
+            return false;
+        }
+        $data = $request->data();
+        $vehicle = $data['vehicles'][0];
+        $job = $data['jobs'][0];
+
+        // Capacidad del vehículo (ratio 1.0): kg=2000, litros=2000*1000. Demanda de la parada: [8, 100].
+        expect($vehicle['capacity'])->toBe([2000, 2000000])
+            ->and($job['delivery'])->toBe([8, 100])
+            // Ventana horaria de la parada, en segundos desde la salida.
+            ->and($job['time_windows'])->toBe([[5400, 12600]]);
+
+        return true;
+    });
+});
+
+it('vroom omite time_windows, capacity y delivery cuando las restricciones están apagadas', function (): void {
+    Http::fake([
+        '*vroom*' => Http::response([
+            'code' => 0,
+            'routes' => [[
+                'vehicle' => 1,
+                'steps' => [['type' => 'job', 'id' => 1, 'arrival' => 600]],
+            ]],
+        ], 200),
+        '*' => Http::response(null, 500),
+    ]);
+
+    $candidate = DeliveryCandidate::of('shp-a', -16.51, -68.16, 8.0, 0.1, 'LP', 'LP', null, null, null, null, '09:00', '11:00');
+
+    // Ambos gates en false: el request no debe llevar ninguna de las restricciones avanzadas.
+    $vroom = new VroomRoutingBackend(
+        rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, 'http://vroom.local', 2, false, false,
+    );
+
+    $vroom->route(
+        new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
+        GeoPoint::of(-16.5, -68.15),
+        [$candidate],
+        [rbVehicle('veh-1', 'LP')],
+        rbParams(),
+    );
+
+    Http::assertSent(function ($request): bool {
+        if (!str_contains($request->url(), 'vroom')) {
+            return false;
+        }
+        $data = $request->data();
+
+        expect($data['vehicles'][0])->not->toHaveKey('capacity')
+            ->and($data['jobs'][0])->not->toHaveKey('delivery')
+            ->and($data['jobs'][0])->not->toHaveKey('time_windows');
+
+        return true;
+    });
+});
+
+it('vroom no manda time_windows para una parada sin franja comprometida', function (): void {
+    Http::fake([
+        '*vroom*' => Http::response([
+            'code' => 0,
+            'routes' => [[
+                'vehicle' => 1,
+                'steps' => [['type' => 'job', 'id' => 1, 'arrival' => 600]],
+            ]],
+        ], 200),
+        '*' => Http::response(null, 500),
+    ]);
+
+    // rbCandidate no trae ventana: la restricción se omite sin romper (comportamiento de siempre).
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), new NullLogger, 'http://vroom.local', 2);
+
+    $vroom->route(
+        new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
+        GeoPoint::of(-16.5, -68.15),
+        [rbCandidate('shp-a', 'LP')],
+        [rbVehicle('veh-1', 'LP')],
+        rbParams(),
+    );
+
+    Http::assertSent(function ($request): bool {
+        if (!str_contains($request->url(), 'vroom')) {
+            return false;
+        }
+
+        expect($request->data()['jobs'][0])->not->toHaveKey('time_windows');
+
+        return true;
+    });
+});
+
+it('vroom propaga y registra las paradas que el solver deja sin asignar', function (): void {
+    // VROOM sirve solo el job 1; el job 2 no entra (p. ej. por ventana/capacidad) y queda sin asignar.
+    Http::fake([
+        '*vroom*' => Http::response([
+            'code' => 0,
+            'routes' => [[
+                'vehicle' => 1,
+                'steps' => [['type' => 'job', 'id' => 1, 'arrival' => 600]],
+            ]],
+            'unassigned' => [['id' => 2]],
+        ], 200),
+        '*' => Http::response(null, 500),
+    ]);
+
+    // Logger de prueba que acumula lo que se registra, para verificar el aviso visible.
+    $logger = new class extends AbstractLogger
+    {
+        /** @var list<array{level: mixed, message: string, context: array<string, mixed>}> */
+        public array $records = [];
+
+        public function log($level, string | Stringable $message, array $context = []): void
+        {
+            $this->records[] = ['level' => $level, 'message' => (string) $message, 'context' => $context];
+        }
+    };
+
+    $vroom = new VroomRoutingBackend(rbHttp(), rbGeometry(), new DepartmentRouteGrouping, rbBuiltin(), $logger, 'http://vroom.local', 2);
+
+    $result = $vroom->route(
+        new DateTimeImmutable('2026-10-15T07:30:00+00:00'),
+        GeoPoint::of(-16.5, -68.15),
+        [rbCandidate('shp-a', 'LP'), rbCandidate('shp-b', 'LP', -16.52, -68.14)],
+        [rbVehicle('veh-1', 'LP')],
+        rbParams(),
+    );
+
+    expect($result->trucksPlanned())->toBe(1)
+        ->and($result->stopsPlanned())->toBe(1)
+        ->and($result->unassignedCount())->toBe(1)
+        ->and($logger->records)->toHaveCount(1)
+        ->and($logger->records[0]['context']['count'])->toBe(1)
+        ->and($logger->records[0]['context']['shipment_ids'])->toBe(['shp-b']);
 });
 
 it('geometry OSRM arma la polilínea por calles cuando el servicio /route responde Ok', function (): void {

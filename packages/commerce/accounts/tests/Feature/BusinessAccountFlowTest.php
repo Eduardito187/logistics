@@ -6,6 +6,7 @@ use Commerce\Accounts\Application\Command\RegisterAccount\RegisterAccount;
 use Commerce\Accounts\Application\Command\SetBusinessTerms\SetBusinessTerms;
 use Commerce\Accounts\Application\Query\GetAccount\GetAccount;
 use Commerce\Accounts\Application\Query\ListAccounts\ListAccounts;
+use Commerce\Accounts\Domain\Exception\AccountsException;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Domain\ValueObject\Uuid;
@@ -58,8 +59,12 @@ it('fijar condiciones B2B sobre una cuenta B2C (persona) falla', function (): vo
     $this->commands->dispatch(new RegisterAccount('person', Uuid::generate()->value, 'Juan Pérez'));
     $accountId = $this->queries->ask(new ListAccounts('person'))[0]->id;
 
+    // Hay que afirmar contra la excepción CONCRETA (`AccountsException`), no contra la interfaz `Throwable`:
+    // `toThrow` de Pest usa la cadena recibida como nombre de CLASE solo si existe como clase; con una
+    // interfaz degrada a comparar el MENSAJE (y falla aunque la excepción sí se lance). El agregado rechaza
+    // condiciones B2B sobre una cuenta B2C.
     expect(fn () => $this->commands->dispatch(new SetBusinessTerms($accountId, 'corporate', 'net_30', 'own_fleet')))
-        ->toThrow(Throwable::class);
+        ->toThrow(AccountsException::class);
 });
 
 it('una cuenta B2C expone is_business false y sin condiciones', function (): void {

@@ -110,11 +110,13 @@ it('expone volúmenes y forma primitiva de una clase de vehículo', function ():
 // --- PublishDecision ---
 
 it('describe la decisión de publicar o retener un plan', function (): void {
-    $publish = PublishDecision::publish();
+    $components = ['stops' => 1.0, 'vehicle' => 1.0, 'occupancy' => 1.0];
+
+    $publish = PublishDecision::publish(1.0, $components);
     expect($publish->publishable)->toBeTrue()
         ->and($publish->reasons)->toBe([]);
 
-    $hold = PublishDecision::hold(['sin ubicación', 'sobre capacidad']);
+    $hold = PublishDecision::hold(['sin ubicación', 'sobre capacidad'], 0.0, $components);
     expect($hold->publishable)->toBeFalse()
         ->and($hold->reasons)->toBe(['sin ubicación', 'sobre capacidad']);
 });

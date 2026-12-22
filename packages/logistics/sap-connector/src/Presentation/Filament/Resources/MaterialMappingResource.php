@@ -21,11 +21,11 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
 use Logistics\Access\Presentation\Filament\Concerns\AdminOnly;
 use Logistics\SapConnector\Infrastructure\Persistence\Eloquent\MaterialMappingRecord;
 use Logistics\SapConnector\Presentation\Filament\Resources\MaterialMappingResource\Pages;
 use Logistics\Sellers\Infrastructure\Persistence\Eloquent\Model\SellerRecord;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 use UnitEnum;
 
 /**
@@ -39,15 +39,6 @@ use UnitEnum;
 final class MaterialMappingResource extends Resource
 {
     use AdminOnly;
-
-    /**
-     * Vida del caché del mapa de sellers (segundos).
-     *
-     * Antes se memoizaba en una propiedad estática ("por request"), pero bajo Octane el worker vive
-     * entre requests y esa estática serviría nombres viejos indefinidamente además de crecer en memoria;
-     * el caché con TTL se refresca solo (staleness ≤60s, aceptable para razones sociales).
-     */
-    private const SELLER_NAMES_TTL = 60;
 
     protected static ?string $model = MaterialMappingRecord::class;
 
@@ -243,9 +234,8 @@ final class MaterialMappingResource extends Resource
      */
     private static function sellerNames(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:seller-names',
-            self::SELLER_NAMES_TTL,
             static function (): array {
                 try {
                     /** @var array<string, string> $names */

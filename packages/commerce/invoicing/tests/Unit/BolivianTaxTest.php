@@ -35,4 +35,4 @@ it('expone el value object con neto e iva', function (): void {
 
 it('rechaza un bruto negativo', function (): void {
     BolivianTax::fromGross(-1);
-})->toThrow(InvoicingException::class);
+})->throws(InvoicingException::class);

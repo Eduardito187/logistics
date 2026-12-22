@@ -213,14 +213,14 @@ it('DailyPlanRunner procesa una corrida encolada y la cierra con su resumen', fu
     // Puertos de lectura y backend falseados: una ruta con una parada para materializar un plan real.
     $pending = new class implements PendingDeliveryProvider
     {
-        public function pendingFor(PlanDate $date): array
+        public function pendingFor(PlanDate $date, ?string $department = null): array
         {
             return [];
         }
     };
     $fleet = new class implements FleetAvailabilityProvider
     {
-        public function availableFor(PlanDate $date): array
+        public function availableFor(PlanDate $date, ?string $department = null): array
         {
             return [];
         }

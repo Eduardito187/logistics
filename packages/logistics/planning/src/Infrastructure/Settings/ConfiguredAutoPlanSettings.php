@@ -30,7 +30,29 @@ final readonly class ConfiguredAutoPlanSettings implements AutoPlanSettingsProvi
             defaultVolumeM3PerPackage: $this->resolveFloat($overrides, 'default_volume_m3_per_package', 0.05),
             capacitySlackRatio: $this->resolveSlack($overrides),
             originNodeId: $this->resolveOrigin($overrides),
+            department: $this->resolveDepartment($overrides),
         );
+    }
+
+    /**
+     * Alcance por departamento de la corrida: código ya normalizado (`la_paz`, `santa_cruz`, …) o null si
+     * no se acota. Acepta tanto el código como el nombre de la ciudad y lo normaliza igual que el alcance
+     * por ciudad del admin (ver Logistics\Shared\...\ScopesToUserCity::userCitySlug): minúsculas, sin
+     * tildes y con guiones bajos, para que calce con la columna indexada del envío/nodo.
+     *
+     * @param array<string, mixed> $overrides
+     */
+    private function resolveDepartment(array $overrides): ?string
+    {
+        $override = $overrides['department'] ?? null;
+        if (!is_string($override) || trim($override) === '') {
+            return null;
+        }
+
+        $plain = strtr(mb_strtolower(trim($override)), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']);
+        $slug = trim((string) preg_replace('/[^a-z0-9]+/', '_', $plain), '_');
+
+        return $slug === '' ? null : $slug;
     }
 
     /**

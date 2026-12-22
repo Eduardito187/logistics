@@ -11,6 +11,7 @@ use Commerce\Catalog\Domain\ValueObject\ProductStatus;
 use Commerce\Catalog\Domain\ValueObject\Sku;
 use Commerce\Catalog\Infrastructure\Persistence\Eloquent\Mapper\ProductMapper;
 use Commerce\Catalog\Infrastructure\Persistence\Eloquent\Model\ProductRecord;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Implementación Eloquent del repositorio de productos. `save` es un upsert por id (variantes y medios
@@ -64,5 +65,42 @@ final readonly class EloquentProductRepository implements ProductRepository
             ->get()
             ->map(fn (ProductRecord $record): Product => $this->mapper->toDomain($record))
             ->all());
+    }
+
+    public function filter(?ProductStatus $status, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($status)->orderBy('name');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
+            ->get()
+            ->map(fn (ProductRecord $record): Product => $this->mapper->toDomain($record))
+            ->all());
+    }
+
+    public function countFilter(?ProductStatus $status): int
+    {
+        return $this->filtered($status)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<ProductRecord>
+     */
+    private function filtered(?ProductStatus $status): Builder
+    {
+        $query = ProductRecord::query();
+        if ($status !== null) {
+            $query->where('status', $status->value);
+        }
+
+        return $query;
     }
 }

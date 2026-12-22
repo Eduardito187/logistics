@@ -7,11 +7,12 @@ namespace Commerce\Payments\Domain\ValueObject;
 use Commerce\Payments\Domain\Exception\PaymentsException;
 
 /**
- * Resultado que devuelve el puerto `PaymentGateway::charge()`.
+ * Resultado simple de un cobro: aprobado con referencia del proveedor (`gatewayRef`) o rechazado con un
+ * motivo legible (`failureReason`).
  *
- * Es un value object inmutable: o bien aprobado con una referencia del proveedor (`gatewayRef`), o bien
- * rechazado con un motivo legible (`failureReason`). La referencia es el único dato del proveedor que
- * se persiste (PCI: nunca datos de tarjeta).
+ * VO auxiliar/legado: el puerto de pasarela expone hoy el ciclo completo con `initiate()` →
+ * {@see PaymentInstruction}. Este VO se conserva para adaptadores que modelen un cobro síncrono como un
+ * sí/no. La referencia es el único dato del proveedor que se persiste (PCI: nunca datos de tarjeta).
  */
 final readonly class PaymentResult
 {

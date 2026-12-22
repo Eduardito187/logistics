@@ -26,7 +26,7 @@ function innerPending(array $candidates): PendingDeliveryProvider
         /** @param list<DeliveryCandidate> $candidates */
         public function __construct(private readonly array $candidates) {}
 
-        public function pendingFor(PlanDate $date): array
+        public function pendingFor(PlanDate $date, ?string $department = null): array
         {
             return $this->candidates;
         }

@@ -36,6 +36,8 @@ use Logistics\FleetOps\Application\Command\RecordServiceDone\RecordServiceDone;
 use Logistics\FleetOps\Application\Command\RecordServiceDone\RecordServiceDoneHandler;
 use Logistics\FleetOps\Application\Command\RegisterDeparture\RegisterDeparture;
 use Logistics\FleetOps\Application\Command\RegisterDeparture\RegisterDepartureHandler;
+use Logistics\FleetOps\Application\Command\ScanFuelAnomalies\ScanFuelAnomalies;
+use Logistics\FleetOps\Application\Command\ScanFuelAnomalies\ScanFuelAnomaliesHandler;
 use Logistics\FleetOps\Application\Command\ScheduleMaintenance\ScheduleMaintenance;
 use Logistics\FleetOps\Application\Command\ScheduleMaintenance\ScheduleMaintenanceHandler;
 use Logistics\FleetOps\Application\Command\SetFuelPrice\SetFuelPrice;
@@ -58,6 +60,8 @@ use Logistics\FleetOps\Application\Query\GetDailyFuelSpend\GetDailyFuelSpend;
 use Logistics\FleetOps\Application\Query\GetDailyFuelSpend\GetDailyFuelSpendHandler;
 use Logistics\FleetOps\Application\Query\GetDeparture\GetDeparture;
 use Logistics\FleetOps\Application\Query\GetDeparture\GetDepartureHandler;
+use Logistics\FleetOps\Application\Query\GetFuelAnomalies\GetFuelAnomalies;
+use Logistics\FleetOps\Application\Query\GetFuelAnomalies\GetFuelAnomaliesHandler;
 use Logistics\FleetOps\Application\Query\GetFuelConsumption\GetFuelConsumption;
 use Logistics\FleetOps\Application\Query\GetFuelConsumption\GetFuelConsumptionHandler;
 use Logistics\FleetOps\Application\Query\GetMaintenanceCost\GetMaintenanceCost;
@@ -94,6 +98,7 @@ use Logistics\FleetOps\Application\Query\ListVehicleProfiles\ListVehicleProfiles
 use Logistics\FleetOps\Application\Query\ListVehicleProfiles\ListVehicleProfilesHandler;
 use Logistics\FleetOps\Domain\Contract\DepartureRepository;
 use Logistics\FleetOps\Domain\Contract\ExpenseRepository;
+use Logistics\FleetOps\Domain\Contract\FuelAnomalyReadStore;
 use Logistics\FleetOps\Domain\Contract\FuelPriceRepository;
 use Logistics\FleetOps\Domain\Contract\MaintenanceOrderRepository;
 use Logistics\FleetOps\Domain\Contract\MaintenancePlanRepository;
@@ -103,10 +108,12 @@ use Logistics\FleetOps\Domain\Contract\VehicleFitnessGate;
 use Logistics\FleetOps\Domain\Contract\VehiclePlateDirectory;
 use Logistics\FleetOps\Domain\Contract\VehicleProfileRepository;
 use Logistics\FleetOps\Infrastructure\Console\AlertDueMaintenanceCommand;
+use Logistics\FleetOps\Infrastructure\Console\ScanFuelAnomaliesCommand;
 use Logistics\FleetOps\Infrastructure\Fleet\FleetTableVehicleFitnessGate;
 use Logistics\FleetOps\Infrastructure\Fleet\FleetTableVehiclePlateDirectory;
 use Logistics\FleetOps\Infrastructure\Outbox\CloseDepartureOnRouteClosed;
 use Logistics\FleetOps\Infrastructure\Outbox\OpenDepartureOnRouteStarted;
+use Logistics\FleetOps\Infrastructure\Persistence\Eloquent\ReadStore\EloquentFuelAnomalyReadStore;
 use Logistics\FleetOps\Infrastructure\Persistence\Eloquent\Repository\EloquentDepartureRepository;
 use Logistics\FleetOps\Infrastructure\Persistence\Eloquent\Repository\EloquentExpenseRepository;
 use Logistics\FleetOps\Infrastructure\Persistence\Eloquent\Repository\EloquentFuelPriceRepository;
@@ -142,6 +149,9 @@ final class FleetOpsServiceProvider extends ServiceProvider
         ListRefuels::class => ListRefuelsHandler::class,
         GetFuelConsumption::class => GetFuelConsumptionHandler::class,
         GetDailyFuelSpend::class => GetDailyFuelSpendHandler::class,
+        // Detección de anomalías de combustible por regla (C4): consulta puntual/masiva + barrido detective.
+        GetFuelAnomalies::class => GetFuelAnomaliesHandler::class,
+        ScanFuelAnomalies::class => ScanFuelAnomaliesHandler::class,
 
         // Mantenimiento.
         ScheduleMaintenance::class => ScheduleMaintenanceHandler::class,
@@ -199,6 +209,8 @@ final class FleetOpsServiceProvider extends ServiceProvider
         OdometerRepository::class => EloquentOdometerRepository::class,
         VehicleProfileRepository::class => EloquentVehicleProfileRepository::class,
         ExpenseRepository::class => EloquentExpenseRepository::class,
+        // Read store de lectura de cargas para el detector de anomalías de combustible (C4).
+        FuelAnomalyReadStore::class => EloquentFuelAnomalyReadStore::class,
         // Aptitud para despachar que decide Flota (#27): lectura por valor, sin depender del package fleet.
         VehicleFitnessGate::class => FleetTableVehicleFitnessGate::class,
         // Placas legibles en lote para las proyecciones (#24: `vehicle_plate` en maintenance/due).
@@ -230,13 +242,25 @@ final class FleetOpsServiceProvider extends ServiceProvider
         }
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AlertDueMaintenanceCommand::class]);
+            $this->commands([
+                AlertDueMaintenanceCommand::class,
+                ScanFuelAnomaliesCommand::class,
+            ]);
 
-            // Alerta diaria de mantenimiento preventivo por vencer/vencido (→ outbox → supervisor).
+            // Barridos diarios programados (→ outbox → supervisor). Ambos son detective: solo detectan y
+            // avisan, no ajustan nada, así que van activos sin gate de comportamiento.
             $this->app->booted(function (): void {
                 $schedule = $this->app->make(Schedule::class);
+
+                // Mantenimiento preventivo por vencer/vencido.
                 $schedule->command('logistics:fleetops:maintenance-alerts')
                     ->dailyAt('07:30')
+                    ->withoutOverlapping();
+
+                // Anomalías de combustible por regla (C4).
+                $schedule->command('logistics:fleetops:scan-fuel-anomalies')
+                    ->dailyAt('07:45')
+                    ->onOneServer()
                     ->withoutOverlapping();
             });
         }

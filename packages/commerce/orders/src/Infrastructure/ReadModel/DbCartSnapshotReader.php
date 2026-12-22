@@ -33,7 +33,7 @@ final readonly class DbCartSnapshotReader implements CartSnapshotReader
         /** @var \stdClass|null $row */
         $row = $this->connection->table('commerce_carts')
             ->where('id', $cartId)
-            ->first(['customer_id', 'currency', 'lines']);
+            ->first(['customer_id', 'currency', 'coupon_code', 'lines']);
 
         if ($row === null) {
             return null;
@@ -43,6 +43,7 @@ final readonly class DbCartSnapshotReader implements CartSnapshotReader
             'lines' => $this->mapLines($row->lines),
             'currency' => is_string($row->currency) && $row->currency !== '' ? $row->currency : 'BOB',
             'customer_id' => $row->customer_id !== null ? (string) $row->customer_id : null,
+            'coupon_code' => is_string($row->coupon_code) && $row->coupon_code !== '' ? $row->coupon_code : null,
             'ship_to' => null,
         ];
     }

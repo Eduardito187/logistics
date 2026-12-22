@@ -59,4 +59,14 @@ return [
         // stale-while-revalidate (segundos): el borde puede servir el valor vencido mientras revalida.
         'stale_while_revalidate' => (int) env('TRACKING_PUBLIC_HTTP_SWR', 30),
     ],
+
+    // ETA predictiva en la página pública (L1). Aditivo y APAGADO por defecto: con `enabled=false` el
+    // payload trae `eta_window`/`eta_source` en null (el shape ya está publicado) y se usa el lector nulo;
+    // con `true`, el composition root liga el adaptador que LEE la ETA ya calculada por telemetry (C3,
+    // tabla telemetry_stop_etas) sin exponer PII ni el método interno. Nunca calcula ETAs acá.
+    'public_eta' => [
+        'enabled' => (bool) env('TRACKING_PUBLIC_ETA_ENABLED', false),
+        // Semi-ancho (± minutos) de la ventana de llegada alrededor de la hora estimada.
+        'window_minutes' => (int) env('TRACKING_PUBLIC_ETA_WINDOW_MINUTES', 15),
+    ],
 ];

@@ -13,5 +13,7 @@ final readonly class ListPrices implements Query
 {
     public function __construct(
         public string $priceListId,
+        public ?int $limit = null,
+        public ?int $offset = null,
     ) {}
 }

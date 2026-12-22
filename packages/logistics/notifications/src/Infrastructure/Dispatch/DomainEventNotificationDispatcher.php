@@ -101,6 +101,11 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
         $email = isset($payload['customer_email']) && is_string($payload['customer_email']) ? $payload['customer_email'] : null;
         $phone = isset($payload['customer_phone']) && is_string($payload['customer_phone']) ? $payload['customer_phone'] : null;
         $telegramChatId = isset($payload['telegram_chat_id']) && is_string($payload['telegram_chat_id']) ? $payload['telegram_chat_id'] : null;
+        // Clave del cliente para aplicar sus preferencias de canal (I4). Si el hecho no la trae, queda
+        // null y la cascada se resuelve sin podar (transparente).
+        $customerKey = isset($payload['customer_id']) && is_string($payload['customer_id']) && $payload['customer_id'] !== ''
+            ? $payload['customer_id']
+            : null;
 
         $this->commandBus->dispatch(new QueueNotification(
             $shipmentId,
@@ -108,6 +113,7 @@ final readonly class DomainEventNotificationDispatcher implements MessageDispatc
             $email,
             $phone,
             $telegramChatId,
+            $customerKey,
         ));
     }
 

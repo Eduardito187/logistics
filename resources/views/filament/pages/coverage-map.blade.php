@@ -25,8 +25,8 @@
                     </div>
 
                     <div>
-                        <label class="text-sm font-medium">{{ __('Zone name') }}</label>
-                        <input type="text" wire:model="name" class="fi-input mt-1 block w-full rounded-lg border-gray-300 text-sm dark:bg-white/5" placeholder="{{ __('e.g. South zone') }}">
+                        <label for="coverage-zone-name" class="text-sm font-medium">{{ __('Zone name') }}</label>
+                        <input id="coverage-zone-name" aria-label="{{ __('Zone name') }}" type="text" wire:model="name" class="fi-input mt-1 block w-full rounded-lg border-gray-300 text-sm dark:bg-white/5" placeholder="{{ __('e.g. South zone') }}">
                     </div>
 
                     <div>

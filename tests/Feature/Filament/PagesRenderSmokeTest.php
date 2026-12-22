@@ -10,9 +10,11 @@ use App\Filament\Pages\ControlTower;
 use App\Filament\Pages\CoverageMap;
 use App\Filament\Pages\CustomerCareHub;
 use App\Filament\Pages\CustomersDirectory;
+use App\Filament\Pages\DemandForecasts;
 use App\Filament\Pages\DispatchGuide;
 use App\Filament\Pages\DispatchHub;
 use App\Filament\Pages\DispatchTimeline;
+use App\Filament\Pages\EventLog;
 use App\Filament\Pages\FleetHub;
 use App\Filament\Pages\InboundSupplyHub;
 use App\Filament\Pages\IntegrationsHub;
@@ -30,6 +32,7 @@ use App\Filament\Pages\ReceiveGuide;
 use App\Filament\Pages\Reports;
 use App\Filament\Pages\SettlementsCockpit;
 use App\Filament\Pages\ShipmentPipeline;
+use App\Filament\Pages\StockDriftPanel;
 use App\Filament\Pages\StockReconciliation;
 use App\Filament\Pages\TransportManagement;
 use App\Filament\Pages\Truck3DLoad;
@@ -62,9 +65,11 @@ it('renderiza la página del admin sin romper', function (string $page): void {
     'CoverageMap' => CoverageMap::class,
     'CustomerCareHub' => CustomerCareHub::class,
     'CustomersDirectory' => CustomersDirectory::class,
+    'DemandForecasts' => DemandForecasts::class,
     'DispatchGuide' => DispatchGuide::class,
     'DispatchHub' => DispatchHub::class,
     'DispatchTimeline' => DispatchTimeline::class,
+    'EventLog' => EventLog::class,
     'FleetHub' => FleetHub::class,
     'InboundSupplyHub' => InboundSupplyHub::class,
     'IntegrationsHub' => IntegrationsHub::class,
@@ -82,6 +87,7 @@ it('renderiza la página del admin sin romper', function (string $page): void {
     'Reports' => Reports::class,
     'SettlementsCockpit' => SettlementsCockpit::class,
     'ShipmentPipeline' => ShipmentPipeline::class,
+    'StockDriftPanel' => StockDriftPanel::class,
     'StockReconciliation' => StockReconciliation::class,
     'TransportManagement' => TransportManagement::class,
     'Truck3DLoad' => Truck3DLoad::class,

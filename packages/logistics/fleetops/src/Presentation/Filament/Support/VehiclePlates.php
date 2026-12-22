@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Logistics\FleetOps\Presentation\Filament\Support;
 
-use Illuminate\Support\Facades\Cache;
 use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve la PLACA de un vehículo a partir de su id (UUID de `fleet_vehicles`) para la capa Filament.
@@ -19,9 +19,6 @@ use Logistics\Fleet\Infrastructure\Persistence\Eloquent\Model\VehicleModel;
  */
 final class VehiclePlates
 {
-    /** Vida del caché del mapa (segundos); las placas casi no cambian, 60s de staleness es aceptable. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Mapa id→placa de todos los vehículos de la flota (cacheado con TTL corto).
      *
@@ -29,9 +26,8 @@ final class VehiclePlates
      */
     public static function options(): array
     {
-        return Cache::remember(
+        return app(NameCache::class)->remember(
             'admin:vehicle-plates',
-            self::CACHE_TTL_SECONDS,
             static function (): array {
                 /** @var array<string, string> $map */
                 $map = VehicleModel::query()

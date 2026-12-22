@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Logistics\Customs\Presentation\Filament\Support;
 
 use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema as DbSchema;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Infrastructure\Cache\NameCache;
 
 /**
  * Resuelve NOMBRES legibles para la capa Filament de Aduanas (NUNCA UUID a la vista): nodos de la red
@@ -22,9 +22,6 @@ use Logistics\Shared\Application\Query\QueryBus;
  */
 final class CustomsReadNames
 {
-    /** Vida del caché de los mapas (segundos); estos maestros casi no cambian, 60s de staleness es aceptable. */
-    private const CACHE_TTL_SECONDS = 60;
-
     /**
      * Nombre legible de un nodo de la red (nombre + código), o el propio id si ya no resuelve.
      */
@@ -45,7 +42,7 @@ final class CustomsReadNames
      */
     public static function nodeMap(): array
     {
-        return Cache::remember('admin:customs:node-names', self::CACHE_TTL_SECONDS, static function (): array {
+        return app(NameCache::class)->remember('admin:customs:node-names', static function (): array {
             if (!DbSchema::hasTable('network_nodes')) {
                 return [];
             }
@@ -67,7 +64,7 @@ final class CustomsReadNames
      */
     public static function bondedNodeMap(): array
     {
-        return Cache::remember('admin:customs:bonded-node-names', self::CACHE_TTL_SECONDS, static function (): array {
+        return app(NameCache::class)->remember('admin:customs:bonded-node-names', static function (): array {
             if (!DbSchema::hasTable('network_nodes')) {
                 return [];
             }
@@ -106,7 +103,7 @@ final class CustomsReadNames
      */
     public static function supplierMap(): array
     {
-        return Cache::remember('admin:customs:supplier-names', self::CACHE_TTL_SECONDS, static function (): array {
+        return app(NameCache::class)->remember('admin:customs:supplier-names', static function (): array {
             if (!DbSchema::hasTable('procurement_suppliers')) {
                 return [];
             }
@@ -193,7 +190,7 @@ final class CustomsReadNames
             return __('Product');
         }
 
-        return Cache::remember('admin:customs:product-label:'.$sku, self::CACHE_TTL_SECONDS, static function () use ($sku): string {
+        return app(NameCache::class)->remember('admin:customs:product-label:'.$sku, static function () use ($sku): string {
             if (!class_exists(GetProductBySku::class)) {
                 return $sku;
             }

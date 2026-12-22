@@ -14,6 +14,7 @@ use Commerce\Pricing\Domain\ValueObject\Sku;
 use Commerce\Pricing\Infrastructure\Persistence\Eloquent\Mapper\PriceListMapper;
 use Commerce\Pricing\Infrastructure\Persistence\Eloquent\Model\PriceListItemRecord;
 use Commerce\Pricing\Infrastructure\Persistence\Eloquent\Model\PriceListRecord;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Implementación Eloquent del repositorio de listas de precios. `save` es un upsert por id de la cabecera
@@ -50,6 +51,43 @@ final readonly class EloquentPriceListRepository implements PriceListRepository
             ->get()
             ->map(fn (PriceListRecord $record): PriceList => $this->mapper->toDomain($record))
             ->all());
+    }
+
+    public function filter(?Channel $channel, ?int $limit = null, ?int $offset = null): array
+    {
+        $query = $this->filtered($channel)->orderBy('name');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
+            ->get()
+            ->map(fn (PriceListRecord $record): PriceList => $this->mapper->toDomain($record))
+            ->all());
+    }
+
+    public function countFilter(?Channel $channel): int
+    {
+        return $this->filtered($channel)->count();
+    }
+
+    /**
+     * Query builder con el filtro común de `filter`/`countFilter` (sin orden ni recorte).
+     *
+     * @return Builder<PriceListRecord>
+     */
+    private function filtered(?Channel $channel): Builder
+    {
+        $query = PriceListRecord::query();
+        if ($channel !== null) {
+            $query->where('channel', $channel->value);
+        }
+
+        return $query;
     }
 
     public function findActiveByChannel(Channel $channel): ?PriceList
@@ -101,16 +139,32 @@ final readonly class EloquentPriceListRepository implements PriceListRepository
             : null;
     }
 
-    public function listPrices(PriceListId $listId): array
+    public function listPrices(PriceListId $listId, ?int $limit = null, ?int $offset = null): array
     {
-        return array_values(PriceListItemRecord::query()
+        $query = PriceListItemRecord::query()
             ->where('price_list_id', $listId->toString())
-            ->orderBy('sku')
+            ->orderBy('sku');
+
+        if ($offset !== null) {
+            $query->offset($offset);
+        }
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return array_values($query
             ->get()
             ->map(static fn (PriceListItemRecord $record): array => [
                 'sku' => $record->sku,
                 'gross_amount' => Money::of($record->gross_amount_cents, $record->currency),
             ])
             ->all());
+    }
+
+    public function countPrices(PriceListId $listId): int
+    {
+        return PriceListItemRecord::query()
+            ->where('price_list_id', $listId->toString())
+            ->count();
     }
 }

@@ -18,7 +18,7 @@ Todo corre en Docker; nunca usar el PHP del host.
 > (si el host tiene poca RAM, corré por tramos de directorios, p. ej.
 > `... ./vendor/bin/pest packages/logistics/<context>`). NUNCA usar `--parallel`: las BD paralelas
 > `logistics_test_test_1..4` no tienen PostGIS y generan ~1000 fallas falsas. En CI el step de Pest
-> fija `php -d memory_limit=4G` por la misma razón.
+> fija `php -d memory_limit=8G` por la misma razón (el pico real es el reporte de cobertura de pcov).
 
 ## Arquitectura (resumen)
 

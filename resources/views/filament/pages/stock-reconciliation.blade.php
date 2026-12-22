@@ -10,6 +10,8 @@
 @endphp
 
 <x-filament-panels::page>
+    {{-- Señal viva: refresca el resumen y la tabla cada 60 s (el board va por caché, así que el poll es barato). --}}
+    <div wire:poll.60s class="hidden" aria-hidden="true"></div>
     <div class="distrack-cockpit">
         {{-- ─────────────── Selector de nodo ─────────────── --}}
         <div class="ck-card">

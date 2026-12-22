@@ -12,6 +12,7 @@ use Commerce\Invoicing\Domain\ValueObject\BolivianTax;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceId;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceLine;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceStatus;
+use Commerce\Invoicing\Domain\ValueObject\TaxDocument;
 use DateTimeImmutable;
 use Logistics\Shared\Domain\Aggregate\AggregateRoot;
 use Logistics\Shared\Domain\Clock\Clock;
@@ -37,6 +38,8 @@ final class Invoice extends AggregateRoot
         private readonly InvoiceId $id,
         private readonly Uuid $orderId,
         private ?string $number,
+        private ?string $cuf,
+        private ?string $cufd,
         private readonly string $customerName,
         private readonly ?string $customerTaxId,
         private readonly string $currency,
@@ -90,6 +93,8 @@ final class Invoice extends AggregateRoot
             $id,
             $orderId,
             null,
+            null,
+            null,
             $customerName,
             $customerTaxId,
             $currency,
@@ -121,6 +126,8 @@ final class Invoice extends AggregateRoot
         InvoiceId $id,
         Uuid $orderId,
         ?string $number,
+        ?string $cuf,
+        ?string $cufd,
         string $customerName,
         ?string $customerTaxId,
         string $currency,
@@ -135,6 +142,8 @@ final class Invoice extends AggregateRoot
             $id,
             $orderId,
             $number,
+            $cuf,
+            $cufd,
             $customerName,
             $customerTaxId,
             $currency,
@@ -148,12 +157,14 @@ final class Invoice extends AggregateRoot
     }
 
     /**
-     * Emite el documento fiscal: fija el número asignado por el sistema tributario y pasa a Issued.
+     * Emite el documento fiscal: fija el número y el CUF/CUFD asignados por el sistema tributario y pasa a
+     * Issued.
      *
      * Solo válido desde Draft → Issued. Idempotente: si ya está Issued no vuelve a grabar el evento (el
-     * outbox reentrega at-least-once). Desde Cancelled es una transición inválida.
+     * outbox reentrega at-least-once). Desde Cancelled es una transición inválida. El `TaxDocument` ya trae
+     * el número validado no vacío (lo garantiza su factory).
      */
-    public function issue(string $number, Clock $clock): void
+    public function issue(TaxDocument $document, Clock $clock): void
     {
         if ($this->status === InvoiceStatus::Issued) {
             return;
@@ -163,23 +174,23 @@ final class Invoice extends AggregateRoot
                 "No se puede emitir una factura en estado {$this->status->value}.",
             );
         }
-        $number = trim($number);
-        if ($number === '') {
-            throw InvoicingException::because('El número fiscal no puede estar vacío.');
-        }
 
         $this->status = InvoiceStatus::Issued;
-        $this->number = $number;
+        $this->number = $document->number;
+        $this->cuf = $document->cuf;
+        $this->cufd = $document->cufd;
         $this->issuedAt = $clock->now();
         $this->recordEvent(new InvoiceIssued(
             $this->id->toString(),
             $this->orderId->value,
-            $number,
+            $document->number,
             $this->subtotalCents,
             $this->taxCents,
             $this->totalCents,
             $this->currency,
             $this->issuedAt->format(DATE_ATOM),
+            $document->cuf,
+            $document->cufd,
         ));
     }
 
@@ -214,6 +225,22 @@ final class Invoice extends AggregateRoot
     public function number(): ?string
     {
         return $this->number;
+    }
+
+    /**
+     * Código Único de Factura (SFE del SIN). Nulo mientras no haya CUF asignado (stub / Draft).
+     */
+    public function cuf(): ?string
+    {
+        return $this->cuf;
+    }
+
+    /**
+     * Código Único de Facturación Diaria (SFE del SIN). Nulo mientras no haya CUFD asignado.
+     */
+    public function cufd(): ?string
+    {
+        return $this->cufd;
     }
 
     public function customerName(): string

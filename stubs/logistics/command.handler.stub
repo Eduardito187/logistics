@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {{ rootNamespace }}\Application\Command\{{ name }};
+
+use Logistics\Shared\Application\Command\Command;
+use Logistics\Shared\Application\Command\CommandHandler;
+
+/**
+ * TODO: ejecutar la intención {{ name }}: cargar el agregado por su repositorio, aplicar la operación,
+ * persistir el cambio y publicar los eventos de dominio al outbox EN LA MISMA transacción (nada de I/O
+ * externo síncrono). Ver {@see \Logistics\Outbox\Application\RecordDomainEvents}.
+ *
+ * @implements CommandHandler<{{ name }}>
+ */
+final readonly class {{ name }}Handler implements CommandHandler
+{
+    public function handle(Command $command): void
+    {
+        assert($command instanceof {{ name }});
+
+        // TODO: cargar el agregado, aplicar la operación, persistir y publicar los eventos (outbox).
+    }
+}

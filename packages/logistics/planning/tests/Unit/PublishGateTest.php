@@ -13,7 +13,9 @@ use Logistics\Planning\Domain\ValueObject\PublishThresholds;
 
 function pgThresholds(float $max = 1.0, float $min = 0.0, bool $requireAvailable = true): PublishThresholds
 {
-    return PublishThresholds::of($max, $min, $requireAvailable);
+    // minConfidence 0.0: estos casos verifican los CORTES DUROS de la puerta (estado, paradas, vehículo,
+    // ocupación), no el corte por confianza (B1), cuyo default es inalcanzable (1.01) y tiene sus propios tests.
+    return PublishThresholds::of($max, $min, $requireAvailable, minConfidence: 0.0);
 }
 
 it('publica un plan propuesto, con paradas, vehículo disponible y ocupación dentro del máximo', function (): void {

@@ -10,6 +10,7 @@ use Commerce\Invoicing\Domain\Model\Invoice;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceId;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceLine;
 use Commerce\Invoicing\Domain\ValueObject\InvoiceStatus;
+use Commerce\Invoicing\Domain\ValueObject\TaxDocument;
 use Logistics\Shared\Domain\Clock\Clock;
 use Logistics\Shared\Domain\ValueObject\Uuid;
 
@@ -81,10 +82,12 @@ it('emite asignando número, pasa a issued con issuedAt y graba invoicing.invoic
     $invoice = invoicingDraft($orderId);
     $invoice->releaseEvents();
 
-    $invoice->issue('FAC-20261029-ABCD1234', invoicingFixedClock());
+    $invoice->issue(TaxDocument::of('FAC-20261029-ABCD1234', 'CUF123', 'CUFD456'), invoicingFixedClock());
 
     expect($invoice->status())->toBe(InvoiceStatus::Issued)
         ->and($invoice->number())->toBe('FAC-20261029-ABCD1234')
+        ->and($invoice->cuf())->toBe('CUF123')
+        ->and($invoice->cufd())->toBe('CUFD456')
         ->and($invoice->issuedAt())->not->toBeNull();
 
     $events = $invoice->releaseEvents();
@@ -92,6 +95,8 @@ it('emite asignando número, pasa a issued con issuedAt y graba invoicing.invoic
         ->and($events[0])->toBeInstanceOf(InvoiceIssued::class)
         ->and($events[0]->eventName())->toBe('invoicing.invoice_issued')
         ->and($events[0]->payload()['number'])->toBe('FAC-20261029-ABCD1234')
+        ->and($events[0]->payload()['cuf'])->toBe('CUF123')
+        ->and($events[0]->payload()['cufd'])->toBe('CUFD456')
         ->and($events[0]->payload()['order_id'])->toBe($orderId->value);
 });
 
@@ -99,9 +104,9 @@ it('emitir dos veces es idempotente (no vuelve a grabar)', function (): void {
     $invoice = invoicingDraft();
     $invoice->releaseEvents();
 
-    $invoice->issue('FAC-1', invoicingFixedClock());
+    $invoice->issue(TaxDocument::of('FAC-1'), invoicingFixedClock());
     $invoice->releaseEvents();
-    $invoice->issue('FAC-2', invoicingFixedClock());
+    $invoice->issue(TaxDocument::of('FAC-2'), invoicingFixedClock());
 
     expect($invoice->number())->toBe('FAC-1')
         ->and($invoice->releaseEvents())->toBe([]);
@@ -135,15 +140,14 @@ it('no se puede emitir una factura cancelada', function (): void {
     $invoice = invoicingDraft();
     $invoice->cancel();
 
-    $invoice->issue('FAC-X', invoicingFixedClock());
-})->toThrow(InvoicingException::class);
+    $invoice->issue(TaxDocument::of('FAC-X'), invoicingFixedClock());
+})->throws(InvoicingException::class);
 
 it('no se puede crear una factura sin líneas', function (): void {
     Invoice::draft(InvoiceId::generate(), Uuid::generate(), 'Cliente', null, 'BOB', []);
-})->toThrow(InvoicingException::class);
+})->throws(InvoicingException::class);
 
 it('rechaza un número fiscal vacío al emitir', function (): void {
-    $invoice = invoicingDraft();
-
-    $invoice->issue('   ', invoicingFixedClock());
-})->toThrow(InvoicingException::class);
+    // El TaxDocument valida el número no vacío en su factory (antes de llegar al agregado).
+    TaxDocument::of('   ');
+})->throws(InvoicingException::class);

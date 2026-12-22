@@ -13,13 +13,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Logistics\Shared\Application\Query\QueryBus;
+use Logistics\Shared\Application\ReadModel\Page;
 
 /**
  * Puerta channels: lista los productos del catálogo, con filtro opcional por estado de publicación.
  *
  * Lee vía QueryBus (ListProducts → list<ProductView>). La validación es inline por ser un filtro simple
  * de query string. La paginación es opcional y aditiva (E-02): si el cliente la pide (`per_page`, `page`
- * o `cursor`), se trocea la colección devuelta y se adjunta `meta`; si no, se devuelve la lista completa.
+ * o `cursor`), el recorte baja a SQL (LIMIT/OFFSET + COUNT) y se adjunta `meta`; si no, se devuelve la
+ * lista completa sin `meta`.
  */
 final class ListProductsController extends ApiController
 {
@@ -40,17 +42,24 @@ final class ListProductsController extends ApiController
                 'status' => ['nullable', 'string', Rule::in($statuses)],
             ]);
 
-            /** @var list<ProductView> $views */
-            $views = $this->queries->ask(new ListProducts(
+            // Paginación opcional y aditiva (E-02): solo si el cliente la pide, el recorte baja a SQL
+            // (LIMIT/OFFSET + COUNT); si no, se devuelve la colección completa sin `meta`.
+            $paginated = ApiPagination::requested($request);
+
+            $result = $this->queries->ask(new ListProducts(
                 status: $filters['status'] ?? null,
+                limit: $paginated ? ApiPagination::limit($request) : null,
+                offset: $paginated ? ApiPagination::offset($request) : null,
             ));
 
-            $items = array_map(static fn (ProductView $view): array => $view->toArray(), $views);
+            if ($result instanceof Page) {
+                $items = array_map(static fn (ProductView $view): array => $view->toArray(), $result->items);
 
-            // Paginación opcional (E-02): solo se activa si el cliente la pide; si no, lista completa.
-            if (ApiPagination::requested($request)) {
-                return new JsonResponse(ApiPagination::paginate($items, $request));
+                return new JsonResponse(ApiPagination::envelope($items, $result->total, $request));
             }
+
+            /** @var list<ProductView> $result */
+            $items = array_map(static fn (ProductView $view): array => $view->toArray(), $result);
 
             return $this->data($items);
         });

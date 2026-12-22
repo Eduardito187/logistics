@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Logistics\Notifications\Presentation\Http\Controller\AdvanceCascadeController;
+use Logistics\Notifications\Presentation\Http\Controller\GetChannelPreferencesController;
 use Logistics\Notifications\Presentation\Http\Controller\GetNotificationController;
 use Logistics\Notifications\Presentation\Http\Controller\GetSmsBudgetController;
 use Logistics\Notifications\Presentation\Http\Controller\ListMessageTemplatesController;
@@ -13,6 +14,7 @@ use Logistics\Notifications\Presentation\Http\Controller\ListShipmentNotificatio
 use Logistics\Notifications\Presentation\Http\Controller\MarkAllNotificationsReadController;
 use Logistics\Notifications\Presentation\Http\Controller\MarkNotificationReadController;
 use Logistics\Notifications\Presentation\Http\Controller\QueueNotificationController;
+use Logistics\Notifications\Presentation\Http\Controller\SetChannelPreferenceController;
 use Logistics\Notifications\Presentation\Http\Controller\SetMessageTypeRuleController;
 use Logistics\Notifications\Presentation\Http\Controller\SuppressNotificationController;
 use Logistics\Notifications\Presentation\Http\Controller\UpsertMessageTemplateController;
@@ -60,6 +62,13 @@ return [
     'channels' => static function (): void {
         Route::get('shipments/{shipment}/notifications', ListShipmentNotificationsController::class)
             ->name('shipments.notifications.index');
+
+        // Preferencias de canal del cliente (I4): catálogo + opt-in/out. El customer_key sale del canal
+        // (X-Customer-Id), nunca del body.
+        Route::get('notification-preferences', GetChannelPreferencesController::class)
+            ->name('channels.notification-preferences.index');
+        Route::put('notification-preferences/{channel}', SetChannelPreferenceController::class)
+            ->name('channels.notification-preferences.set');
     },
 
     // Puerta integrations — SAP / transportistas / webhooks (credenciales de servicio).

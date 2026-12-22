@@ -122,8 +122,9 @@ final readonly class DailyPlanRunner
             $this->runs->save($run);
         }
 
-        $candidates = $this->pending->pendingFor($date);
-        $vehicles = $this->fleet->availableFor($date);
+        // Alcance opcional por departamento (null = todos): acota pendientes y flota con el mismo código.
+        $candidates = $this->pending->pendingFor($date, $params->department);
+        $vehicles = $this->fleet->availableFor($date, $params->department);
 
         // La salida nunca se planifica antes del inicio de turno permitido (si hay reglas de turno).
         $shiftWindow = $this->shiftRules->windowFor($date);

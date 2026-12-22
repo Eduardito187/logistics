@@ -39,6 +39,7 @@ use Logistics\Inventory\Presentation\Filament\Pages\StockVelocityDashboard;
 use Logistics\Labels\Presentation\Filament\Pages\LabelFormatSettings;
 use Logistics\Settings\Presentation\Filament\Pages\Configuration;
 use Logistics\Telemetry\Presentation\Filament\Pages\LiveFleetMap;
+use Logistics\Warehouse\Presentation\Filament\Pages\AutoSlottingPlanner;
 use Logistics\Warehouse\Presentation\Filament\Pages\CycleCount;
 use Logistics\Warehouse\Presentation\Filament\Pages\PickingWorklist;
 use Logistics\Warehouse\Presentation\Filament\Pages\PutAwayScan;
@@ -390,6 +391,8 @@ final class AdminPanelProvider extends PanelProvider
                 PickingWorklist::class,
                 // Cockpit de almacén (W-042): sala de operaciones con la salud del nodo (contexto Warehouse).
                 WarehouseCockpit::class,
+                // Plan de auto-slotting (AI-001): cierra el lazo, aplica los reslots sugeridos (contexto Warehouse).
+                AutoSlottingPlanner::class,
                 // Cockpit de importaciones (I-046): entradas en depósito por urgencia de plazo + landed cost
                 // estimado (contexto Customs).
                 ImportsCockpit::class,

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Logistics\Procurement\Presentation\Filament\Resources;
 
-use Commerce\Catalog\Application\Query\GetProductBySku\GetProductBySku;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
@@ -33,8 +32,8 @@ use Logistics\Procurement\Infrastructure\Persistence\Eloquent\Model\SupplierReco
 use Logistics\Procurement\Presentation\Filament\Resources\PurchaseOrderResource\Pages\CreatePurchaseOrder;
 use Logistics\Procurement\Presentation\Filament\Resources\PurchaseOrderResource\Pages\ListPurchaseOrders;
 use Logistics\Procurement\Presentation\Filament\Resources\PurchaseOrderResource\Pages\ViewPurchaseOrder;
+use Logistics\Procurement\Presentation\Filament\Support\ProcurementReadNames;
 use Logistics\Shared\Application\Command\CommandBus;
-use Logistics\Shared\Application\Query\QueryBus;
 use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 use Logistics\Shared\Presentation\Filament\Concerns\PlainNavigationLabel;
 
@@ -397,32 +396,12 @@ final class PurchaseOrderResource extends Resource
     }
 
     /**
-     * Etiqueta legible de un producto: "Nombre · SKU". Enriquece por el catálogo (QueryBus) si está
-     * disponible; si no resuelve, cae al SKU. Nunca muestra "bulto" ni vacío.
+     * Etiqueta legible de un producto: "Nombre · SKU". Cacheada por SKU para evitar el N+1 en infolists con
+     * muchas líneas (P1-12); si no resuelve, cae al SKU. Nunca muestra "bulto" ni vacío.
      */
     private static function productLabel(string $sku): string
     {
-        $sku = trim($sku);
-        if ($sku === '') {
-            return __('Product');
-        }
-
-        if (class_exists(GetProductBySku::class)) {
-            try {
-                $view = app(QueryBus::class)->ask(new GetProductBySku($sku));
-                if (is_object($view) && method_exists($view, 'toArray')) {
-                    $data = $view->toArray();
-                    $name = is_array($data) && isset($data['name']) ? (string) $data['name'] : '';
-                    if ($name !== '') {
-                        return $name.' · '.$sku;
-                    }
-                }
-            } catch (\Throwable) {
-                // Catálogo no disponible o SKU inexistente: se cae al SKU.
-            }
-        }
-
-        return $sku;
+        return ProcurementReadNames::productLabel($sku);
     }
 
     private static function statusColor(string $state): string
