@@ -119,15 +119,18 @@ jobs:
       # (pest --coverage --min=75). El umbral NO se baja: si un cambio reduce cobertura, se
       # agregan tests, no se afloja el gate.
       #
-      # P0.2 — Memoria: la suite completa (~5000 tests en 41 bounded contexts) corre en UN solo
+      # P0.2 — Memoria: la suite completa (~7000 tests en 41 bounded contexts) corre en UN solo
       # proceso PHP y acumula memoria; con el `memory_limit` por defecto hace fatal cerca del final
       # (no hay tests rotos, es acumulación del proceso único). NO se usa `--parallel`: las BD
       # paralelas (logistics_test_test_1..4) no tienen PostGIS y generan ~1000 fallas falsas.
-      # Solución mínima: subir el límite solo para este step vía `php -d memory_limit=4G`
-      # (ubuntu-latest tiene ~16 GB; Postgres/Valkey corren en contenedores aparte, así que 4G da
-      # amplio margen al proceso + pcov y aun protege al runner de un eventual leak sin cota).
+      # El pico NO está en los tests sino en el reporte final de cobertura de pcov (pest arma el
+      # mapa de líneas de TODO el código en memoria de una vez): con 4G hacía fatal justo ahí
+      # (Coverage.php intentaba reservar ~1,2G sobre los 4G ya usados). Solución mínima: subir el
+      # límite solo para este step a 8G (ubuntu-latest tiene ~16 GB; Postgres/Valkey corren en
+      # contenedores aparte, así que 8G da holgura al proceso + pcov y aun protege al runner de un
+      # leak sin cota). Si la suite sigue creciendo y vuelve a hacer fatal, subir este número.
       - name: Pest (con gate de cobertura --min=75)
-        run: php -d memory_limit=4G ./vendor/bin/pest --coverage --min=75
+        run: php -d memory_limit=8G ./vendor/bin/pest --coverage --min=75
 
   assets:
     name: Build admin theme
