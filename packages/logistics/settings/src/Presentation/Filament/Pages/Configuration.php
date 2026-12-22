@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Settings\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -30,6 +31,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 final class Configuration extends Page implements HasForms
 {
     use InteractsWithForms;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cog-6-tooth';
 

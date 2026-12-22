@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Inbound\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Pages\Page;
 use Logistics\Inbound\Application\Query\GetReceivingDockCalendar\GetReceivingDockCalendar;
@@ -21,6 +22,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 final class ReceivingCalendar extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-calendar';
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -54,6 +55,7 @@ final class PickingWorklist extends Page implements HasActions, HasForms, HasTab
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     /** Tope de resultados por búsqueda de un select server-side (no vuelca el maestro completo en memoria). */

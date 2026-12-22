@@ -26,15 +26,15 @@ it('featureFlags descarta config no-array y filtra claves/valores inválidos', f
     expect(appClientConfig()->featureFlags())->toBe([]);
 
     config()->set('app_client.feature_flags', [
-        'pod_signature' => true,
+        'beta_map' => true,
         'otra' => 'false',
         '' => true,          // clave vacía: descartada
         'basura' => 'xyz',   // valor no booleano: descartado
     ]);
 
     $flags = appClientConfig()->featureFlags();
-    expect($flags)->toHaveKey('pod_signature')
-        ->and($flags['pod_signature'])->toBeTrue()
+    expect($flags)->toHaveKey('beta_map')
+        ->and($flags['beta_map'])->toBeTrue()
         ->and($flags)->toHaveKey('otra')
         ->and($flags['otra'])->toBeFalse()
         ->and($flags)->not->toHaveKey('')

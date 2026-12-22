@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Filament\Resources\StoreUserResource;
 use BackedEnum;
 use Filament\Actions\Action;
@@ -41,6 +42,7 @@ final class PersonnelDirectory extends Page implements HasActions, HasForms, Has
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-users';
 

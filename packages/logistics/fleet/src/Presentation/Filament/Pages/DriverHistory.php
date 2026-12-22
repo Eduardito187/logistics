@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Fleet\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
@@ -28,6 +29,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 final class DriverHistory extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-chart-bar';
 

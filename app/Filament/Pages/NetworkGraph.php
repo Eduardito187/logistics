@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use Filament\Pages\Page;
 use Logistics\Network\Application\Query\GetNetworkGraph\GetNetworkGraph;
 use Logistics\Network\Application\ReadModel\NetworkGraphView;
@@ -25,6 +26,7 @@ final class NetworkGraph extends Page
 {
     // Herramienta de red/operaciones: solo oficina (administrador/supervisor).
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-share';
 

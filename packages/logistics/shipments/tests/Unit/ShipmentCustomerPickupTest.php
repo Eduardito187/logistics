@@ -98,6 +98,34 @@ it('requires a reference and who captured the customer evidence', function (): v
         ->toThrow(ShipmentsException::class);
 });
 
+it('closes offline with a pending photo (empty reference) and still records who captured it', function (): void {
+    // Offline-first (igual que el POD asíncrono): sin red la foto todavía no subió, así que no hay
+    // referencia; el cierre se registra como foto PENDIENTE y el binario llega después por la cola de fotos.
+    $evidence = CustomerPickupEvidence::photoPending('Juan Mamani (CI 1023456 SC)');
+
+    expect($evidence->kind)->toBe(CustomerPickupProofKind::Photo)
+        ->and($evidence->isPhotoPending())->toBeTrue()
+        ->and($evidence->reference)->toBe('');
+
+    $shipment = pickupShipment(TransportMode::CustomerPickupOwnVehicle);
+    $shipment->releaseEvents();
+    $shipment->closeByCustomerPickup($evidence);
+
+    expect($shipment->status())->toBe(ShipmentStatus::Delivered);
+
+    $events = $shipment->releaseEvents();
+    /** @var ShipmentPickedUpByCustomer $event */
+    $event = $events[0];
+    expect($event->payload()['evidence_kind'])->toBe('photo')
+        ->and($event->payload()['evidence_reference'])->toBe('')
+        ->and($event->payload()['captured_by'])->toBe('Juan Mamani (CI 1023456 SC)');
+});
+
+it('still requires who captured the pending-photo evidence', function (): void {
+    expect(fn () => CustomerPickupEvidence::photoPending('   '))
+        ->toThrow(ShipmentsException::class);
+});
+
 it('overrides the transport mode per order while not in execution', function (): void {
     $shipment = pickupShipment(TransportMode::OwnFleet);
 

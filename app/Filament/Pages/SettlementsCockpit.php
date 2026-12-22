@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Support\Cockpit\SettlementsBoard;
 use BackedEnum;
 use Filament\Pages\Page;
@@ -23,6 +24,7 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
 final class SettlementsCockpit extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-document-currency-dollar';
 

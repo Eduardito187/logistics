@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Telemetry\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use DateTimeImmutable;
 use Filament\Notifications\Notification;
@@ -41,6 +42,7 @@ use Logistics\Telemetry\Presentation\Filament\Support\VehiclePlates;
 final class LiveFleetMap extends Page
 {
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-map';
 

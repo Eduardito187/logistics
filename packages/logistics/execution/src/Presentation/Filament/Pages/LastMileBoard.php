@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Execution\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
@@ -48,6 +49,7 @@ final class LastMileBoard extends Page
 {
     use ResolvesUserRoles;
     use ScopesToUserCity;
+    use TuckedUnderHub;
 
     /**
      * Tablero de última milla: la oficina despacha, el chofer trabaja su cola de entregas del día y el

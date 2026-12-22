@@ -23,14 +23,17 @@ it('Admin recibe el catálogo completo (all)', function (): void {
     expect(RoleCapabilities::for(Role::Admin))->toBe(RoleCapabilities::all());
 });
 
-it('las capacidades opcionales solo aparecen con su bandera encendida', function (): void {
-    $sinFlag = RoleCapabilities::for(Role::Chofer);
-    $conFlag = RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]);
+it('la bandera service_orders enciende service.view para el chofer (capacidad opcional)', function (): void {
+    // El técnico de servicio entra como chofer: la agenda de servicio es una capacidad OPCIONAL que solo
+    // aparece con la bandera `service_orders` encendida. Sin ella (o con cualquier otra bandera), el chofer
+    // mantiene exactamente su set base (cero regresión).
+    $base = RoleCapabilities::for(Role::Chofer);
 
-    expect($sinFlag)->not->toContain(RoleCapabilities::DELIVERY_SIGNATURE)
-        ->and($conFlag)->toContain(RoleCapabilities::DELIVERY_SIGNATURE)
-        // La bandera en false no agrega la opcional.
-        ->and(RoleCapabilities::for(Role::Chofer, ['pod_signature' => false]))->not->toContain(RoleCapabilities::DELIVERY_SIGNATURE);
+    expect($base)->not->toContain(RoleCapabilities::SERVICE_VIEW)
+        ->and(RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]))->toBe($base)
+        ->and(RoleCapabilities::for(Role::Chofer, ['cualquier_flag' => true]))->toBe($base)
+        ->and(RoleCapabilities::for(Role::Chofer, ['service_orders' => true]))->toContain(RoleCapabilities::SERVICE_VIEW)
+        ->and(RoleCapabilities::for(Role::Chofer, ['service_orders' => false]))->toBe($base);
 });
 
 it('Almacenero expone las capacidades operativas de piso', function (): void {

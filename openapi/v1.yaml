@@ -435,16 +435,31 @@ paths:
           application/json:
             schema:
               type: object
-              required: [proof_kind, proof_reference, captured_by]
+              required: [proof_kind, captured_by]
               properties:
                 proof_kind: { type: string, enum: [photo, signature] }
-                proof_reference: { type: string }
+                proof_reference:
+                  type: string
+                  description: >
+                    URL/path de la foto o firma ya subida. OPCIONAL en el cierre offline-first: si no viene,
+                    hace falta `has_photo: true` con `proof_kind: photo` (la foto llega después por la cola de
+                    fotos del envío, POST /app/deliveries/photos). Online, la app sube la foto primero y manda
+                    el path real acá.
+                has_photo:
+                  type: boolean
+                  description: >
+                    Offline-first (igual que el POD asíncrono): true cuando se cerró con una foto que todavía
+                    no subió. Vale como prueba cumplida cuando NO viene `proof_reference` (solo con
+                    `proof_kind: photo`); el binario se liga async por POST /app/deliveries/photos.
                 captured_by: { type: string }
                 occurred_at: { type: string, format: date-time }
       responses:
         '200':
           description: Delivered
           content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { shipment_id: { type: string, format: uuid }, status: { type: string }, balance: { nullable: true, allOf: [ { $ref: '#/components/schemas/ShipmentBalance' } ] } } } } } } }
+        '422':
+          description: Missing proof (neither proof_reference nor has_photo=true with proof_kind=photo)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
         '409':
           description: Not in customer_pickup_own_vehicle mode or already closed
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
@@ -556,6 +571,61 @@ paths:
           description: Accepted
         '422':
           description: Validation / business rule
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+      security:
+      - appBearer: []
+  /app/service/orders/{serviceOrderId}/photos:
+    post:
+      tags: [Service]
+      summary: Upload a service order evidence photo and get its reference
+      description: >
+        Sube una foto de evidencia de la orden de servicio y devuelve su referencia (`data.url`), que luego
+        viaja en `resolve.photo_urls`. Existe porque una orden de servicio puede no tener envío, y el uploader
+        de prueba de entrega (`POST /app/deliveries/photos`) exige `shipment_id`. Idempotente por
+        `Idempotency-Key` (header) o `idempotency_key` (campo): la misma clave devuelve la referencia original
+        sin duplicar la foto.
+      operationId: uploadServiceOrderPhoto
+      parameters:
+      - { name: serviceOrderId, in: path, required: true, schema: { type: string, format: uuid } }
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: Same key returns the original stored reference (201); the photo is never stored twice.
+        schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary, description: 'Image only; max 10 MB.' }
+                idempotency_key:
+                  type: string
+                  maxLength: 255
+                  description: Fallback for the Idempotency-Key header. Same key returns the original reference.
+      responses:
+        '201':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [url, path, disk]
+                    properties:
+                      url: { type: string, description: 'Referencia a usar en resolve.photo_urls (URL pública del disco, o el path si el disco es privado).' }
+                      path: { type: string, description: 'Referencia durable relativa al disco.' }
+                      disk: { type: string }
+        '422':
+          description: Validation (missing/invalid photo)
+          content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+        '500':
+          description: Upload failed (service_photo_upload_failed)
           content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
       security:
       - appBearer: []
@@ -17170,7 +17240,8 @@ components:
           type: integer
         signature_required:
           type: boolean
-          description: Si la captura de firma es obligatoria en el POD a domicilio (field.signature_required de app-config).
+          deprecated: true
+          description: Obsoleto. La firma del cliente en el POD se retiró; la prueba es la foto. Se conserva por compatibilidad y SIEMPRE es false.
     ProofOfDeliveryMultipartRequest:
       type: object
       description: Prueba de entrega enviada como multipart/form-data (foto en el campo `photo`). La clave de idempotencia va SOLO en el header Idempotency-Key.
@@ -20410,10 +20481,10 @@ components:
             - delivery.handoff
             - delivery.fail
             - odometer.record
-            - delivery.signature
             - delivery.skip
             - issue.report
             - vehicle.incident
+            - service.view
             - worklist.view
             - picking.scan
             - labels.print

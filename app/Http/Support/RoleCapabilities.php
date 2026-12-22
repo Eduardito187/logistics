@@ -30,7 +30,7 @@ final class RoleCapabilities
     /** Ver la ruta/hoja del día del camión. */
     public const ROUTE_VIEW = 'route.view';
 
-    /** Registrar la prueba de entrega (foto y/o firma del cliente). */
+    /** Registrar la prueba de entrega (foto del cliente). */
     public const DELIVERY_POD = 'delivery.pod';
 
     /** Entregar (handoff) la carga a una transportadora tercera. */
@@ -42,9 +42,6 @@ final class RoleCapabilities
     /** Registrar el odómetro del vehículo. */
     public const ODOMETER_RECORD = 'odometer.record';
 
-    /** Capturar la firma digital del cliente como parte del POD (opcional, bandera `pod_signature`). */
-    public const DELIVERY_SIGNATURE = 'delivery.signature';
-
     /** Saltar una parada de la ruta (se regulariza con unskip). Menú "Ayuda" del chofer. */
     public const DELIVERY_SKIP = 'delivery.skip';
 
@@ -53,6 +50,13 @@ final class RoleCapabilities
 
     /** Reportar un problema/incidente del vehículo. Menú "Ayuda" del chofer. */
     public const VEHICLE_INCIDENT = 'vehicle.incident';
+
+    /**
+     * Ver la agenda de órdenes de servicio técnico (OLA 5.1). Capacidad OPCIONAL del chofer: solo aparece
+     * cuando la bandera `service_orders` viene encendida (el técnico entra como chofer). Sin la bandera,
+     * ningún chofer la ve (cero regresión).
+     */
+    public const SERVICE_VIEW = 'service.view';
 
     // --- Preparador (preparación en el nodo) -------------------------------------------------------------
     /** Ver la worklist de pedidos "por preparar". */
@@ -195,10 +199,10 @@ final class RoleCapabilities
             self::DELIVERY_HANDOFF,
             self::DELIVERY_FAIL,
             self::ODOMETER_RECORD,
-            self::DELIVERY_SIGNATURE,
             self::DELIVERY_SKIP,
             self::ISSUE_REPORT,
             self::VEHICLE_INCIDENT,
+            self::SERVICE_VIEW,
             self::WORKLIST_VIEW,
             self::PICKING_SCAN,
             self::LABELS_PRINT,
@@ -311,10 +315,11 @@ final class RoleCapabilities
      */
     private static function optionalFor(Role $role): array
     {
+        // La agenda de servicio técnico es OPCIONAL para el chofer: la enciende la bandera `service_orders`
+        // (por defecto apagada). Así el técnico —que entra como chofer— ve la agenda sin cambiar el set base
+        // del rol ni mostrarla a los demás choferes.
         return match ($role) {
-            // La firma digital en el POD es opcional: la enciende la bandera `pod_signature` (va de la mano con
-            // la política de firma del contexto execution). Apagada, el chofer solo adjunta foto.
-            Role::Chofer => [self::DELIVERY_SIGNATURE => 'pod_signature'],
+            Role::Chofer => [self::SERVICE_VIEW => 'service_orders'],
             default => [],
         };
     }

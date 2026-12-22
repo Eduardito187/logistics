@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Logistics\Warehouse\Presentation\Filament\Pages;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -50,6 +51,7 @@ final class AutoSlottingPlanner extends Page implements HasActions, HasForms
 {
     use InteractsWithActions;
     use InteractsWithForms;
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     /** Tope de sugerencias que pide el plan (las de mayor ganancia primero). */
