@@ -118,4 +118,26 @@ abstract class AbstractGeneratorCommand extends Command
     {
         return str_replace(' ', '', ucwords(str_replace(['-', '_'], ' ', $value)));
     }
+
+    /**
+     * Devuelve un argumento de consola como string (vacío si no es escalar): el tipo de `argument()`
+     * incluye array, que no se puede castear a string.
+     */
+    protected function stringArgument(string $key): string
+    {
+        $value = $this->argument($key);
+
+        return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * Devuelve una opción de consola como string (vacía si no es escalar), por el mismo motivo que
+     * `stringArgument()`.
+     */
+    protected function stringOption(string $key): string
+    {
+        $value = $this->option($key);
+
+        return is_scalar($value) ? (string) $value : '';
+    }
 }

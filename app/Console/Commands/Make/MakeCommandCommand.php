@@ -21,8 +21,8 @@ final class MakeCommandCommand extends AbstractGeneratorCommand
 
     public function handle(): int
     {
-        $context = (string) $this->argument('context');
-        $name = $this->studly((string) $this->argument('name'));
+        $context = $this->stringArgument('context');
+        $name = $this->studly($this->stringArgument('name'));
 
         $package = $this->resolvePackage($context);
         if ($package === null) {

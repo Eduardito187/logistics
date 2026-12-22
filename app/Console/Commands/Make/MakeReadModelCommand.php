@@ -22,8 +22,8 @@ final class MakeReadModelCommand extends AbstractGeneratorCommand
 
     public function handle(): int
     {
-        $context = (string) $this->argument('context');
-        $name = $this->studly((string) $this->argument('name'));
+        $context = $this->stringArgument('context');
+        $name = $this->studly($this->stringArgument('name'));
 
         $package = $this->resolvePackage($context);
         if ($package === null) {
@@ -32,7 +32,7 @@ final class MakeReadModelCommand extends AbstractGeneratorCommand
             return self::FAILURE;
         }
 
-        $table = (string) ($this->option('table') ?: $this->snake($name));
+        $table = $this->stringOption('table') ?: $this->snake($name);
         $replacements = ['rootNamespace' => $package['namespace'], 'name' => $name, 'table' => $table];
 
         $created = 0;

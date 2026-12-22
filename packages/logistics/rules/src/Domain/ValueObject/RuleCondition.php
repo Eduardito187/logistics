@@ -85,8 +85,8 @@ final readonly class RuleCondition
             RuleOperator::GreaterThan => ($cmp = $this->compareNumeric($found, $raw)) !== null && $cmp > 0,
             RuleOperator::GreaterThanOrEqual => ($cmp = $this->compareNumeric($found, $raw)) !== null && $cmp >= 0,
             RuleOperator::LessThan => ($cmp = $this->compareNumeric($found, $raw)) !== null && $cmp < 0,
+            // `Always` ya retornó arriba; aquí el operador nunca puede serlo, así que no lleva arm.
             RuleOperator::LessThanOrEqual => ($cmp = $this->compareNumeric($found, $raw)) !== null && $cmp <= 0,
-            RuleOperator::Always => true,
         };
     }
 

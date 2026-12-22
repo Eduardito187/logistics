@@ -168,6 +168,7 @@ final class EventLog extends Page implements HasForms, HasTable
             $recordsPerPage,
         ));
 
+        /** @var array<string, array<string, mixed>> $records */
         $records = [];
         foreach ($view->entries as $entry) {
             $records['event:'.$entry->eventId] = $entry->toArray();

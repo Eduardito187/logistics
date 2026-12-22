@@ -9,8 +9,14 @@ use Illuminate\Support\Facades\Schedule;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Warehouse\Application\Command\ReleaseExpiredPickReservations\ReleaseExpiredPickReservations;
 
-/** Zona horaria operativa del negocio para las tareas programadas (fecha operativa en America/La_Paz). */
-const SCHEDULE_TIMEZONE = 'America/La_Paz';
+/**
+ * Zona horaria operativa del negocio para las tareas programadas (fecha operativa en America/La_Paz).
+ * Se define con guarda porque en la suite de tests el archivo de rutas de consola se incluye más de una
+ * vez (un `const` a nivel de archivo lanzaría "already defined"); `define()` guardado es idempotente.
+ */
+if (!defined('SCHEDULE_TIMEZONE')) {
+    define('SCHEDULE_TIMEZONE', 'America/La_Paz');
+}
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());

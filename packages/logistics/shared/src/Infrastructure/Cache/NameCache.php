@@ -138,7 +138,7 @@ final class NameCache
 
         try {
             /** @var TValue */
-            return Cache::remember($key, $this->ttlSeconds, $resolver);
+            return Cache::remember($key, $this->ttlSeconds, static fn () => $resolver());
         } catch (\Throwable) {
             // Fail-open: Valkey no disponible → se resuelve con el closure (queda en el memo por-request).
             return $resolver();
