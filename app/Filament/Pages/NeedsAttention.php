@@ -23,8 +23,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class NeedsAttention extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Bandeja / triage (heroicons v2).
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-inbox-stack';

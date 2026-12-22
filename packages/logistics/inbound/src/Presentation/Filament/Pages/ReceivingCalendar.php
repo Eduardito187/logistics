@@ -21,8 +21,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class ReceivingCalendar extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-calendar';
 

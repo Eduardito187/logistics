@@ -22,8 +22,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class TransportManagement extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';
 

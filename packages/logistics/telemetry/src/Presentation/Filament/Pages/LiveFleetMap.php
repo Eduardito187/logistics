@@ -41,8 +41,8 @@ use Logistics\Telemetry\Presentation\Filament\Support\VehiclePlates;
  */
 final class LiveFleetMap extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-map';
 

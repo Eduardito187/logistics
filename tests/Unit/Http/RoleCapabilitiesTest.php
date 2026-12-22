@@ -23,14 +23,14 @@ it('Admin recibe el catálogo completo (all)', function (): void {
     expect(RoleCapabilities::for(Role::Admin))->toBe(RoleCapabilities::all());
 });
 
-it('las capacidades opcionales solo aparecen con su bandera encendida', function (): void {
-    $sinFlag = RoleCapabilities::for(Role::Chofer);
-    $conFlag = RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]);
+it('una feature flag no agrega capacidades (no hay opcionales por ahora)', function (): void {
+    // La firma del POD se retiró, así que hoy ningún rol tiene capacidades opcionales: una bandera
+    // encendida (incluida la antigua `pod_signature`) no cambia el set base. El mecanismo sigue vivo
+    // para futuras capacidades.
+    $base = RoleCapabilities::for(Role::Chofer);
 
-    expect($sinFlag)->not->toContain(RoleCapabilities::DELIVERY_SIGNATURE)
-        ->and($conFlag)->toContain(RoleCapabilities::DELIVERY_SIGNATURE)
-        // La bandera en false no agrega la opcional.
-        ->and(RoleCapabilities::for(Role::Chofer, ['pod_signature' => false]))->not->toContain(RoleCapabilities::DELIVERY_SIGNATURE);
+    expect(RoleCapabilities::for(Role::Chofer, ['pod_signature' => true]))->toBe($base)
+        ->and(RoleCapabilities::for(Role::Chofer, ['cualquier_flag' => true]))->toBe($base);
 });
 
 it('Almacenero expone las capacidades operativas de piso', function (): void {

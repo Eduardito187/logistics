@@ -52,10 +52,10 @@ use Throwable;
  */
 final class PickingWorklist extends Page implements HasActions, HasForms, HasTable
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     /** Tope de resultados por búsqueda de un select server-side (no vuelca el maestro completo en memoria). */

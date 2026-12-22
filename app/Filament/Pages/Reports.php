@@ -25,8 +25,8 @@ use Throwable;
  */
 final class Reports extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-document-arrow-down';
 

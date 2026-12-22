@@ -137,7 +137,6 @@ use Logistics\Execution\Domain\Contract\FailureReasonRepository;
 use Logistics\Execution\Domain\Contract\LabelVerificationGateway;
 use Logistics\Execution\Domain\Contract\NodeReceptionRepository;
 use Logistics\Execution\Domain\Contract\PickTaskRepository;
-use Logistics\Execution\Domain\Contract\SignaturePolicy;
 use Logistics\Execution\Domain\Contract\VehicleIncidentRepository;
 use Logistics\Execution\Domain\Contract\VehicleRouteRepository;
 use Logistics\Execution\Infrastructure\Console\AdvanceStuckDeliveriesCommand;
@@ -178,14 +177,11 @@ use Logistics\Execution\Infrastructure\ReadModel\QueryBusLiveRouteStateReader;
 use Logistics\Execution\Infrastructure\ReadModel\QueryBusTransferDestinationReader;
 use Logistics\Execution\Infrastructure\ReadModel\QueryBusWarehouseLocationReader;
 use Logistics\Execution\Infrastructure\Routing\OsrmStreetGeometry;
-use Logistics\Execution\Infrastructure\Settings\SettingsSignaturePolicy;
 use Logistics\Execution\Infrastructure\Storage\FilesystemEvidenceStorage;
 use Logistics\Execution\Presentation\Console\ReconcileRouteStopsCommand;
-use Logistics\Execution\Presentation\Filament\Configuration\PodSignatureSection;
 use Logistics\Execution\Presentation\Http\ServeEvidenceFileController;
 use Logistics\Execution\Presentation\Support\EvidenceFileUrl;
 use Logistics\Outbox\Application\RecordDomainEvents;
-use Logistics\Settings\Presentation\Filament\Configuration\ConfigurationRegistry;
 use Logistics\Shared\Application\Command\CommandBus;
 use Logistics\Shared\Application\HandlerRegistry;
 use Logistics\Shared\Application\Query\Query;
@@ -402,11 +398,6 @@ final class ExecutionServiceProvider extends ServiceProvider
             return new DbOrderLabelsGate($app->make('db')->connection());
         });
 
-        // Política de firma en el POD (switch global on/off desde settings, default off).
-        $this->app->bind(SignaturePolicy::class, static function ($app): SignaturePolicy {
-            return new SettingsSignaturePolicy($app->make(QueryBus::class));
-        });
-
         // Handler de SALIDA: explícito para inyectar el flag de bloqueo (default apagado: no traba la salida).
         $this->app->bind(MarkShipmentDepartedHandler::class, static function ($app): MarkShipmentDepartedHandler {
             return new MarkShipmentDepartedHandler(
@@ -620,9 +611,6 @@ final class ExecutionServiceProvider extends ServiceProvider
         foreach (self::NODE_RECEPTION_HANDLERS as $message => $handler) {
             $registry->register($message, $handler);
         }
-
-        // Configuración estilo Magento: sección de firma del POD.
-        $this->app->make(ConfigurationRegistry::class)->register(PodSignatureSection::class);
 
         // Comandos de ops (no se agendan: manual/ops). Poda de escaneos (C7) y backfill de consistencia que
         // avanza las entregas atascadas en PENDING a LOADED.

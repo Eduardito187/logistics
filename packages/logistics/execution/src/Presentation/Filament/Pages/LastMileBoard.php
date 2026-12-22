@@ -47,9 +47,9 @@ use Logistics\Shipments\Infrastructure\Persistence\Eloquent\PhysicalUnitRecord;
  */
 final class LastMileBoard extends Page
 {
-    use TuckedUnderHub;
     use ResolvesUserRoles;
     use ScopesToUserCity;
+    use TuckedUnderHub;
 
     /**
      * Tablero de última milla: la oficina despacha, el chofer trabaja su cola de entregas del día y el

@@ -17170,7 +17170,8 @@ components:
           type: integer
         signature_required:
           type: boolean
-          description: Si la captura de firma es obligatoria en el POD a domicilio (field.signature_required de app-config).
+          deprecated: true
+          description: Obsoleto. La firma del cliente en el POD se retiró; la prueba es la foto. Se conserva por compatibilidad y SIEMPRE es false.
     ProofOfDeliveryMultipartRequest:
       type: object
       description: Prueba de entrega enviada como multipart/form-data (foto en el campo `photo`). La clave de idempotencia va SOLO en el header Idempotency-Key.
@@ -20410,7 +20411,6 @@ components:
             - delivery.handoff
             - delivery.fail
             - odometer.record
-            - delivery.signature
             - delivery.skip
             - issue.report
             - vehicle.incident

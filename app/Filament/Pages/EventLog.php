@@ -36,10 +36,10 @@ use Logistics\Shared\Application\Query\QueryBus;
  */
 final class EventLog extends Page implements HasForms, HasTable
 {
-    use TuckedUnderHub;
     use AdminOnly;
     use InteractsWithForms;
     use InteractsWithTable;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-clock';
 

@@ -38,11 +38,11 @@ use Throwable;
  */
 final class PersonnelDirectory extends Page implements HasActions, HasForms, HasTable
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-users';
 

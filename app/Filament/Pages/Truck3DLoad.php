@@ -29,8 +29,8 @@ use Throwable;
  */
 final class Truck3DLoad extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-truck';
 

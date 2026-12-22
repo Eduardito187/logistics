@@ -69,8 +69,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\PlanningOffice;
  */
 final class DispatchCalendar extends Page
 {
-    use TuckedUnderHub;
     use PlanningOffice;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-calendar-days';
 

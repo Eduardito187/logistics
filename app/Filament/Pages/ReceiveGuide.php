@@ -35,8 +35,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class ReceiveGuide extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Fuera del menú lateral: se llega por la tarjeta del Modo simple, no por navegación.
     protected static string $routePath = '/receive-guide';

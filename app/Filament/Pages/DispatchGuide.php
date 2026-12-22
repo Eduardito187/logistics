@@ -35,8 +35,8 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class DispatchGuide extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Destino de tarjeta del Modo simple, no un ítem de menú: ruta propia y fuera de la navegación.
     protected static string $routePath = '/dispatch-guide';

@@ -49,9 +49,9 @@ use Throwable;
  */
 final class AutoSlottingPlanner extends Page implements HasActions, HasForms
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     /** Tope de sugerencias que pide el plan (las de mayor ganancia primero). */

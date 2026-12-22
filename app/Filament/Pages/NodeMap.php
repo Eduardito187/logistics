@@ -19,10 +19,10 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class NodeMap extends Page
 {
-    use TuckedUnderHub;
     // Herramienta de red: solo oficina (administrador/supervisor). Una tienda o un rol de campo no
     // necesita el mapa global de nodos.
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-map-pin';
 

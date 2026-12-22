@@ -62,9 +62,9 @@ use Throwable;
  */
 final class FleetCostDashboard extends Page
 {
-    use TuckedUnderHub;
     use BuildsFleetMaintenanceActions;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     /**
      * Clave de caché de la proyección "última lectura por vehículo" (se invalida al registrar una lectura).

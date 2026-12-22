@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Navigation;
 
+use App\Filament\Concerns\TuckedUnderHub;
 use App\Filament\Pages\AccessControlHub;
 use App\Filament\Pages\Agenda;
 use App\Filament\Pages\Analytics;
@@ -111,8 +112,8 @@ use Throwable;
  *
  *   1. Estado ACTIVO del menú: cuando se entra a un hijo (p. ej. el Calendario de recepción), el ítem del
  *      hub padre (p. ej. «Receiving & supply») queda resaltado y su grupo abierto — porque el patrón de ruta
- *      activa del hub incluye las rutas de sus hijos (ver {@see \App\Filament\Pages\SectionHubPage}).
- *   2. BREADCRUMBS de las páginas hijas: el trait {@see \App\Filament\Concerns\TuckedUnderHub} arma el rastro
+ *      activa del hub incluye las rutas de sus hijos (ver {@see SectionHubPage}).
+ *   2. BREADCRUMBS de las páginas hijas: el trait {@see TuckedUnderHub} arma el rastro
  *      «Grupo → Hub → Página» usando este mapa, para saber siempre dónde se está.
  *
  * Mantener en sync con las tarjetas de cada hub (su `cards()`). Es solo navegación/presentación: no toca

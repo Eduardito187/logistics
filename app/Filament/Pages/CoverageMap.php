@@ -31,10 +31,10 @@ use Throwable;
  */
 final class CoverageMap extends Page
 {
-    use TuckedUnderHub;
     // Herramienta de planificación de red: solo oficina (administrador/supervisor). Una tienda o un rol
     // de campo no gestiona zonas de cobertura.
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-map';
 

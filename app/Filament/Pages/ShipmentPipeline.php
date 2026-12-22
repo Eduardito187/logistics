@@ -25,6 +25,7 @@ use Throwable;
 final class ShipmentPipeline extends Page
 {
     use TuckedUnderHub;
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-view-columns';
 
     // Primero del grupo de operaciones (tablero de entrada).

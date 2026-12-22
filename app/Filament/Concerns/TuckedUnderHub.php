@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Concerns;
 
 use App\Filament\Navigation\SectionHubMap;
+use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Throwable;
 
@@ -17,7 +18,7 @@ use Throwable;
  * además queda resaltado en el menú (eso lo resuelve el patrón de ruta activa del hub, ver SectionHubMap).
  * Solo presentación.
  *
- * @phpstan-require-extends \Filament\Pages\Page
+ * @phpstan-require-extends Page
  */
 trait TuckedUnderHub
 {

@@ -27,9 +27,9 @@ use Throwable;
  */
 final class Analytics extends Page
 {
-    use TuckedUnderHub;
     // Alcance operativo global: administrador y supervisor (igual que el resto del backoffice).
     use OfficeOnly;
+    use TuckedUnderHub;
 
     // Icono de analítica (heroicons v2).
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-chart-bar';

@@ -24,9 +24,9 @@ use Logistics\Tracking\Application\ReadModel\TrackingStateFlowView;
  */
 final class NetworkGraph extends Page
 {
-    use TuckedUnderHub;
     // Herramienta de red/operaciones: solo oficina (administrador/supervisor).
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-share';
 

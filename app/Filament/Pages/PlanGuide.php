@@ -35,9 +35,9 @@ use Throwable;
  */
 final class PlanGuide extends Page
 {
-    use TuckedUnderHub;
     use ResolvesUserRoles;
     use ScopesToUserCity;
+    use TuckedUnderHub;
 
     // Paso actual del asistente (1 elegir día, 2 armar la ruta, 3 revisar y publicar, 4 listo).
     public int $step = 1;

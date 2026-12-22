@@ -28,8 +28,8 @@ use Throwable;
  */
 final class CustomerProfile extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-identification';
 

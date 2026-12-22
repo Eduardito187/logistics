@@ -51,9 +51,9 @@ use Throwable;
  */
 final class PutAwayScan extends Page implements HasActions, HasForms
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
+    use TuckedUnderHub;
     use WarehouseKeeperOnly;
 
     /** Tope de resultados por búsqueda de un select server-side (no vuelca el maestro completo en memoria). */

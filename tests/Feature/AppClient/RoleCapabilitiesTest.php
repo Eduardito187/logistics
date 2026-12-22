@@ -46,10 +46,11 @@ it('el chofer devuelve su set base (entrega en curso + Ayuda, sin la firma apaga
     ]);
 });
 
-it('una feature flag enciende una capacidad opcional del chofer (firma en el POD)', function (): void {
+it('la antigua bandera de firma en el POD ya no agrega capacidades (se retiró)', function (): void {
     config()->set('app_client.feature_flags', ['pod_signature' => true]);
     Sanctum::actingAs(rcUser(Role::Chofer));
 
+    // Con la firma retirada, el chofer mantiene su set base aunque la bandera `pod_signature` venga en true.
     $this->getJson('/api/v1/app/auth/me')
         ->assertOk()
         ->assertJsonPath('capabilities', [
@@ -61,7 +62,6 @@ it('una feature flag enciende una capacidad opcional del chofer (firma en el POD
             RoleCapabilities::DELIVERY_SKIP,
             RoleCapabilities::ISSUE_REPORT,
             RoleCapabilities::VEHICLE_INCIDENT,
-            RoleCapabilities::DELIVERY_SIGNATURE,
         ]);
 });
 

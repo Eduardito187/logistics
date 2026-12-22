@@ -44,11 +44,11 @@ use Throwable;
  */
 final class StockVelocityDashboard extends Page implements HasActions, HasForms, HasTable
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-chart-bar';
 

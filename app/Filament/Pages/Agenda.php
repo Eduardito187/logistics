@@ -31,8 +31,8 @@ use Throwable;
  */
 final class Agenda extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-check-circle';
 

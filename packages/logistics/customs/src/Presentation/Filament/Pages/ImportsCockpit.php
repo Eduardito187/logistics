@@ -40,11 +40,11 @@ use Logistics\Shared\Presentation\Filament\Concerns\OfficeOnly;
  */
 final class ImportsCockpit extends Page implements HasActions, HasForms, HasTable
 {
-    use TuckedUnderHub;
     use InteractsWithActions;
     use InteractsWithForms;
     use InteractsWithTable;
     use OfficeOnly;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-globe-americas';
 

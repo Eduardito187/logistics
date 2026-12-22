@@ -30,8 +30,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  */
 final class Configuration extends Page implements HasForms
 {
-    use TuckedUnderHub;
     use InteractsWithForms;
+    use TuckedUnderHub;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cog-6-tooth';
 

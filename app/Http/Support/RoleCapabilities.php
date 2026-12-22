@@ -30,7 +30,7 @@ final class RoleCapabilities
     /** Ver la ruta/hoja del día del camión. */
     public const ROUTE_VIEW = 'route.view';
 
-    /** Registrar la prueba de entrega (foto y/o firma del cliente). */
+    /** Registrar la prueba de entrega (foto del cliente). */
     public const DELIVERY_POD = 'delivery.pod';
 
     /** Entregar (handoff) la carga a una transportadora tercera. */
@@ -41,9 +41,6 @@ final class RoleCapabilities
 
     /** Registrar el odómetro del vehículo. */
     public const ODOMETER_RECORD = 'odometer.record';
-
-    /** Capturar la firma digital del cliente como parte del POD (opcional, bandera `pod_signature`). */
-    public const DELIVERY_SIGNATURE = 'delivery.signature';
 
     /** Saltar una parada de la ruta (se regulariza con unskip). Menú "Ayuda" del chofer. */
     public const DELIVERY_SKIP = 'delivery.skip';
@@ -195,7 +192,6 @@ final class RoleCapabilities
             self::DELIVERY_HANDOFF,
             self::DELIVERY_FAIL,
             self::ODOMETER_RECORD,
-            self::DELIVERY_SIGNATURE,
             self::DELIVERY_SKIP,
             self::ISSUE_REPORT,
             self::VEHICLE_INCIDENT,
@@ -311,10 +307,9 @@ final class RoleCapabilities
      */
     private static function optionalFor(Role $role): array
     {
+        // Sin capacidades opcionales por ahora (la firma del POD se retiró). El mecanismo se conserva para
+        // futuras capacidades que una feature flag pueda encender según el rol.
         return match ($role) {
-            // La firma digital en el POD es opcional: la enciende la bandera `pod_signature` (va de la mano con
-            // la política de firma del contexto execution). Apagada, el chofer solo adjunta foto.
-            Role::Chofer => [self::DELIVERY_SIGNATURE => 'pod_signature'],
             default => [],
         };
     }

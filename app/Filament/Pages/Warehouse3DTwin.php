@@ -53,8 +53,8 @@ use Throwable;
  */
 final class Warehouse3DTwin extends Page
 {
-    use TuckedUnderHub;
     use OfficeOnly;
+    use TuckedUnderHub;
     use WithFileUploads;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-cube-transparent';
